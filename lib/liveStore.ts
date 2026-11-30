@@ -35,6 +35,7 @@ import {
   isStartableFixture,
   parseMvpNominations,
   parseMvpGrantees,
+  resolutionBegun,
   parseResolutionState,
   EMPTY_MVP_NOMINATIONS,
   EMPTY_RESOLUTION_STATE,
@@ -1721,6 +1722,11 @@ export async function drawLiveMvp(
   if (row.status !== "finished") {
     throw Object.assign(new Error("match not finished"), { status: 409 });
   }
+  // One closing flow per match: the classic resolution wizard applies its steps
+  // as it goes and shares these fields, so once begun it owns the close.
+  if (resolutionBegun(parseResolutionState(row.resolutionState))) {
+    throw Object.assign(new Error("classic resolution in progress"), { status: 409 });
+  }
   const draws = parseMvpDraws(row.pendingResolution);
   if (draws[input.side]) {
     throw Object.assign(new Error("already drawn"), { status: 409 });
@@ -1998,6 +2004,7 @@ export async function resolveLiveMatch(
   if (row.status !== "finished") {
     throw Object.assign(new Error("match not finished"), { status: 409 });
   }
+  assertNoClosingPhase(row);
   const wizardRaw = row.resolutionState;
   const wizard = parseResolutionState(wizardRaw);
   if (wizardRaw != null) {
@@ -2823,7 +2830,16 @@ async function loadResolutionRow(
 ): Promise<LiveMatch> {
   const row = await deps.prisma.liveMatch.findFirst({ where: { fixtureId } });
   if (!row) throw Object.assign(new Error("not found"), { status: 404 });
+  assertNoClosingPhase(row);
   return row;
+}
+
+/** The mirror of the draw guard: once a side has drawn, the closing phase owns
+ * the close and every classic resolution path is refused. */
+function assertNoClosingPhase(row: Pick<LiveMatch, "pendingResolution">): void {
+  if (hasMvpDraw(row.pendingResolution)) {
+    throw Object.assign(new Error("closing phase in progress"), { status: 409 });
+  }
 }
 
 /** Persists the next per-side cursor under the optimistic `seq` guard (0 rows →
@@ -3092,9 +3108,6 @@ export async function resolutionMvpReveal(
   const row = await loadResolutionRow(input.fixtureId, deps);
   if (row.status !== "finished") {
     throw Object.assign(new Error("match not finished"), { status: 409 });
-  }
-  if (hasMvpDraw(row.pendingResolution) && !parseMvpGrantees(row.pendingResolution).home) {
-    throw Object.assign(new Error("mvp draw in progress"), { status: 409 });
   }
   const current = parseResolutionState(row.resolutionState);
   const nominations = parseMvpNominations(row.mvpNominations);

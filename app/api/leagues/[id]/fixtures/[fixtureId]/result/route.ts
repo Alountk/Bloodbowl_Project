@@ -57,6 +57,9 @@ class ResolutionStartedError extends Error {
   }
 }
 
+/** A side drew while the report was being saved: it must be rebuilt. */
+class DrawChangedError extends Error {}
+
 interface TeamResultBody {
   score: number;
   heldBall: boolean;
@@ -185,7 +188,11 @@ function asPlayerActions(raw: unknown): ResultPlayerAction[] {
 
 /** `drawnMvp` is the server-side closing-phase draw: when present it IS the
  * grantee (journeymen included) and whatever the client sent is ignored. */
-function parseTeamResult(raw: unknown, drawnMvp?: string): TeamResultBody | null {
+function parseTeamResult(
+  raw: unknown,
+  drawnMvp?: string,
+  savedMvp?: string,
+): TeamResultBody | null {
   if (typeof raw !== "object" || raw === null) return null;
   const team = raw as Record<string, unknown>;
   const score = team.score;
@@ -214,7 +221,9 @@ function parseTeamResult(raw: unknown, drawnMvp?: string): TeamResultBody | null
   if (drawnMvp !== undefined) {
     // Already validated when it was drawn.
   } else if (grantee != null) {
-    if (grantee === "" || isJourneymanId(grantee)) return null;
+    // A correction may keep a journeyman who is already the saved MVP (a
+    // closing-phase draw can pick one); it can never hand it to another.
+    if (grantee === "" || (isJourneymanId(grantee) && grantee !== savedMvp)) return null;
   } else if (nominations.length !== 6) {
     return null;
   }
@@ -603,12 +612,23 @@ export async function POST(
       // a begun wizard rejects with 409 before any mutation. (The reverse order
       // is safe: the wizard's own `matchResult` guard 409s after this commit.)
       if (fixture.liveMatch) {
+        // Lock the live row first (a no-op write): a draw now either committed
+        // already, and the re-read sees it, or waits and then fails its own
+        // sequence guard against the bump below.
+        await tx.liveMatch.updateMany({
+          where: { id: fixture.liveMatch.id },
+          data: { seq: { increment: 0 } },
+        });
         const progress = await tx.liveMatch.findUnique({
           where: { id: fixture.liveMatch.id },
-          select: { resolutionState: true },
+          select: { resolutionState: true, pendingResolution: true },
         });
         if (resolutionBegun(parseResolutionState(progress?.resolutionState ?? null))) {
           throw new ResolutionStartedError();
+        }
+        const current = parseMvpDraws(finishedLive ? progress?.pendingResolution : null);
+        if (JSON.stringify(current) !== JSON.stringify(draws)) {
+          throw new DrawChangedError();
         }
       }
       // D20/LM-mvp: a fixture with a LiveMatch appends the home+away MJP grantee
@@ -731,6 +751,12 @@ export async function POST(
     if (error instanceof ResolutionStartedError) {
       return NextResponse.json(
         { error: "Match resolution already in progress" },
+        { status: 409 },
+      );
+    }
+    if (error instanceof DrawChangedError) {
+      return NextResponse.json(
+        { error: "The MVP draw changed, reload the match" },
         { status: 409 },
       );
     }
@@ -909,8 +935,9 @@ export async function PUT(
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   const raw = rawBody as Record<string, unknown>;
-  const home = parseTeamResult(raw.home);
-  const away = parseTeamResult(raw.away);
+  const savedMvp = (fixture.result.scores as unknown as CorrectionSnapshot | null)?.mvp;
+  const home = parseTeamResult(raw.home, undefined, savedMvp?.home);
+  const away = parseTeamResult(raw.away, undefined, savedMvp?.away);
   if (!home || !away) {
     return NextResponse.json({ error: "Invalid result payload" }, { status: 400 });
   }

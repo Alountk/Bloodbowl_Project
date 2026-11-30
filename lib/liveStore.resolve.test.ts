@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { PE_MVP } from "./rules/pe";
 import {
   drawLiveMvp,
+  resolutionMvpReveal,
+  resolutionMvpConfirm,
+  resolutionWinningsSeen,
   nominateMvpLiveMatch,
   resolveLiveMatch,
   rollLiveMvp,
@@ -930,6 +933,55 @@ describe("drawLiveMvp", () => {
       mvpDraws: { home: { playerId: "h3", roll: 3 }, away: { playerId: "a6", roll: 6 } },
       mvp: { home: "h3", away: "a6" },
     });
+  });
+
+  // One closing flow per match: the draws and the classic resolution wizard
+  // share the same stored fields, so whichever starts first owns the close.
+  const begun = {
+    home: { step: "fans", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
+    away: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
+  };
+  const oneDraw = { mvpDraws: { home: { playerId: "h3", roll: 3 } } };
+
+  it("rejects a draw once the classic resolution wizard has begun", async () => {
+    const { deps, liveMatchUpdateMany } = makeResolveDeps({
+      row: openRow({
+        resolutionState: begun,
+        pendingResolution: { mvp: { home: "h2", away: "a2" } },
+      }),
+    });
+
+    await expect(drawLiveMvp(input, deps)).rejects.toMatchObject({ status: 409 });
+    expect(liveMatchUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["resolutionWinningsSeen", resolutionWinningsSeen],
+    ["resolutionMvpConfirm", resolutionMvpConfirm],
+    ["resolutionMvpReveal", resolutionMvpReveal],
+  ] as const)("refuses the classic %s once a side has drawn", async (_name, command) => {
+    const { deps, liveMatchUpdateMany } = makeResolveDeps({
+      row: openRow({ pendingResolution: oneDraw }),
+    });
+
+    await expect(
+      command({ fixtureId: "f-1", teamId: "home-t", side: "home", now: 6000 } as never, deps),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(liveMatchUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses the legacy one-shot resolve once a side has drawn", async () => {
+    const { deps, liveMatchUpdateMany } = makeResolveDeps({
+      row: openRow({
+        mvpNominations: { home: homeSix, away: awaySix },
+        pendingResolution: oneDraw,
+      }),
+    });
+
+    await expect(
+      resolveLiveMatch({ fixtureId: "f-1", userId: "u-1", now: 6000 } as never, deps),
+    ).rejects.toMatchObject({ status: 409, message: "closing phase in progress" });
+    expect(liveMatchUpdateMany).not.toHaveBeenCalled();
   });
 
   it("rejects a second draw for the same side with 409 and writes nothing", async () => {

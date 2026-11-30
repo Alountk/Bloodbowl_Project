@@ -36,6 +36,16 @@ The live route command `drawMvp {side, players}` MUST accept exactly six distinc
 - WHEN another draw is requested for it
 - THEN the route returns 409 and the stored draw is unchanged
 
+### Requirement: MCP-7 · One Closing Flow per Match
+
+The draws and the classic resolution wizard MUST be mutually exclusive, whichever starts first. With the classic wizard begun, a draw MUST return 409. With any draw, every classic resolution path, including the one-shot resolve, MUST return 409 and write nothing. A result save MUST re-read the draws inside its transaction, after locking the live row, and return 409 if they changed. A correction MUST accept a journeyman MVP only when that journeyman is already the saved MVP of that side.
+
+#### Scenario: Draw after the classic wizard started
+
+- GIVEN a side has taken a classic resolution step
+- WHEN either side draws
+- THEN it returns 409 and nothing changes
+
 ### Requirement: MCP-4 · Each MVP Shows at Once
 
 A drawn MVP MUST show in the match's closing section as soon as it exists, while the other side is still pending.
