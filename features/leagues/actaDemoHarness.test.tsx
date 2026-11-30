@@ -1538,7 +1538,7 @@ describe("ActaDemoHarness — T14: close-out through the real closure form (L50)
 
     await signed();
     expect(closingSection().textContent).toContain("Ganancias");
-    expect(closingSection().textContent).toContain("Hinchas 1D6:");
+    expect(closingSection().textContent).toMatch(/Factor fan: (sube|baja|se mantiene)/);
     expect(within(closingSection()).queryAllByRole("button")).toHaveLength(0);
     expect(
       screen.getByText(/Resultado reportado por Colmillos del Caos/),

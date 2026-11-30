@@ -549,6 +549,8 @@ export async function POST(
   const scoreboard = {
     home: {
       score: home.score,
+      // The dedicated fans before the post-match roll, to tell the change.
+      fansBefore: homeFan.before,
       postFf: homeFan.after,
       winnings: homeWinnings,
       ff: homeFf,
@@ -563,6 +565,8 @@ export async function POST(
     },
     away: {
       score: away.score,
+      // The dedicated fans before the post-match roll, to tell the change.
+      fansBefore: awayFan.before,
       postFf: awayFan.after,
       winnings: awayWinnings,
       ff: awayFf,
@@ -755,6 +759,7 @@ export async function POST(
 /** One side of a persisted correction snapshot (the merge/guard baseline). */
 interface CorrectionSnapshotSide {
   score: number;
+  fansBefore?: number;
   postFf?: number;
   winnings?: number;
   ff?: number;
@@ -990,6 +995,9 @@ export async function PUT(
     const scoreboard = {
       home: {
         score: home.score,
+        ...(freshScores?.home?.fansBefore != null
+          ? { fansBefore: freshScores.home.fansBefore }
+          : {}),
         postFf: freshScores?.home?.postFf ?? 0,
         ...(homeWinnings != null ? { winnings: homeWinnings } : {}),
         ff: homeFf,
@@ -1008,6 +1016,9 @@ export async function PUT(
       },
       away: {
         score: away.score,
+        ...(freshScores?.away?.fansBefore != null
+          ? { fansBefore: freshScores.away.fansBefore }
+          : {}),
         postFf: freshScores?.away?.postFf ?? 0,
         ...(awayWinnings != null ? { winnings: awayWinnings } : {}),
         ff: awayFf,

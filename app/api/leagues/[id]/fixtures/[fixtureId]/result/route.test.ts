@@ -1211,6 +1211,21 @@ describe("PUT /api/.../[fixtureId]/result (correction)", () => {
     }
   });
 
+  it("PUT keeps the recorded fans from before the match", async () => {
+    authMock.mockResolvedValue({ user: { id: "user-admin" } });
+    const played = playedFixture();
+    Object.assign(played.result.scores.home, { fansBefore: 3 });
+    prismaMock.fixture.findFirst.mockResolvedValue(played);
+    prismaMock.player.updateMany.mockResolvedValue({ count: 1 });
+
+    const res = await callRoute("PUT", wizardBody());
+
+    expect(res.status).toBe(200);
+    const scores = prismaMock.matchResult.update.mock.calls[0][0].data.scores;
+    expect(scores.home.fansBefore).toBe(3);
+    expect(scores.away).not.toHaveProperty("fansBefore");
+  });
+
   it("s5a FIX-1: a legacy correction (winnings present, ff absent) keeps the winnings and never moves treasury", async () => {
     // The production case reachable TODAY: the legacy ResultModal sends no `ff`
     // and every production snapshot persists `winnings` with no `ff`. A correction
@@ -2030,6 +2045,17 @@ describe("POST /api/.../[fixtureId]/result — closing-phase MVP gate", () => {
     };
     return { ...fixture, liveMatch: { ...fixture.liveMatch, events } };
   }
+
+  it("records each team's fans before the post-match roll, to tell the change", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(drawnFixtureWith([recorded]));
+
+    const res = await callRoute("POST", validBody);
+
+    expect(res.status).toBe(200);
+    // Both fixture teams start with one dedicated fan.
+    expect(savedScores().home.fansBefore).toBe(1);
+    expect(savedScores().away.fansBefore).toBe(1);
+  });
 
   it("takes both attendance fan factors from the recorded pre-match roll", async () => {
     prismaMock.fixture.findFirst.mockResolvedValue(drawnFixtureWith([recorded]));

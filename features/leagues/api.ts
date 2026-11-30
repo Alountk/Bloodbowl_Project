@@ -576,6 +576,8 @@ export interface MatchTeamDetail {
 export interface MatchScoreboard {
   home: {
     score: number;
+    /** Dedicated fans before the post-match roll (absent on older rows). */
+    fansBefore?: number | null;
     postFf?: number | null;
     winnings?: number | null;
     casualties: { team: "home" | "away"; rosterPlayerId: string; outcome: { kind: string } }[];

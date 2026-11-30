@@ -37,7 +37,8 @@ export function demoClosingReport(
         ownTds: own,
         heldBall: payload[side].ballHeld,
       }),
-      fanRoll: FAN_DIE[side],
+      fanRoll: own === other ? null : FAN_DIE[side],
+      fansBefore: dedicatedFans[side],
       fans: postMatchFanFactor({
         ff: dedicatedFans[side],
         result: own > other ? "win" : own < other ? "loss" : "draw",

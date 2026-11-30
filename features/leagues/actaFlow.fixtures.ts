@@ -48,7 +48,7 @@ export const homeTeam: MatchTeamDetail = {
     player("k1", "Khalid el Impávido", "blitz-ra"),
     player("k2", "Ushtep el Mensajero", "thro-ra"),
     player("k3", "Neb el Silencioso", "skeleton-lineman"),
-    player("k4", "Amarath Guardián", "tomb-royal-guard"),
+    player("k4", "Amarath Guardián", "tomb-guardian"),
     player("k5", "Sefu el Veloz", "skeleton-lineman"),
     player("k6", "Khetra la Inmortal", "blitz-ra", { journeyman: true }),
     player("k7", "Ankhu el Paciente", "skeleton-lineman"),

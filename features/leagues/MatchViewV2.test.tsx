@@ -576,7 +576,7 @@ describe("MatchViewV2 full surface (slice 2, task 2.1 — consent/acta/timeline/
     const closing = screen.getByRole("region", { name: "Después del partido" });
     expect(closing.textContent).toContain("Acta firmada");
     expect(closing.textContent).toContain("Ganancias 45.000");
-    expect(closing.textContent).toContain("Hinchas → 4");
+    expect(closing.textContent).toContain("Factor fan: 4");
     // Never-both: the legacy row testids never appear in V2.
     expect(document.querySelector('[data-testid="summary-row-reported"]')).toBeNull();
     expect(document.querySelector('[data-testid="summary-row"]')).toBeNull();

@@ -91,8 +91,9 @@ export function canCloseActa(
 /** One side's automatic end-of-match results, once the report is signed. */
 export interface ClosingTeamReport {
   winnings: number | null;
-  /** The post-match dedicated-fans 1D6 and the value it left. */
+  /** The post-match dedicated-fans 1D6, the value before it and the one it left. */
   fanRoll: number | null;
+  fansBefore: number | null;
   fans: number | null;
   /** This team's injured players. */
   injuries: { playerId: string; kind: string }[];
@@ -106,11 +107,14 @@ export interface ClosingReport {
 /** The report as the saved result records it. */
 export function closingReportOf(result: MatchDetail["result"]): ClosingReport | null {
   if (!result) return null;
+  // A tied team does not roll for its fans, so there is no die to report.
+  const tied = result.scores.home.score === result.scores.away.score;
   const sideOf = (side: "home" | "away"): ClosingTeamReport => {
     const scores = result.scores[side];
     return {
       winnings: scores.winnings ?? null,
-      fanRoll: scores.fanRoll ?? null,
+      fanRoll: tied ? null : (scores.fanRoll ?? null),
+      fansBefore: scores.fansBefore ?? null,
       fans: scores.postFf ?? null,
       injuries: (scores.casualties ?? []).map((casualty) => ({
         playerId: casualty.rosterPlayerId,
@@ -156,6 +160,17 @@ const NO_DRAWS: MvpDraws = { home: null, away: null };
 /** Thousands grouping ("65.000"). */
 function formatGold(amount: number): string {
   return amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+/** «Factor fan: sube (3 → 4) · 1D6: 5»; older reports only know the value. */
+function fanFactorLine({ fansBefore, fans, fanRoll }: ClosingTeamReport): string {
+  const change =
+    fansBefore == null
+      ? `${fans}`
+      : fans === fansBefore
+        ? `se mantiene (${fans})`
+        : `${(fans as number) > fansBefore ? "sube" : "baja"} (${fansBefore} → ${fans})`;
+  return `Factor fan: ${change}${fanRoll == null ? "" : ` · 1D6: ${fanRoll}`}`;
 }
 
 /** The acta derived from the live capture plus the recorded fan factor. */
@@ -326,11 +341,7 @@ export function ActaClosingSection({
                       Ganancias {formatGold(team.winnings)} {t("acta.gold")}
                     </li>
                   )}
-                  {team.fans == null ? null : (
-                    <li>
-                      Hinchas {team.fanRoll == null ? "" : `1D6: ${team.fanRoll} `}→ {team.fans}
-                    </li>
-                  )}
+                  {team.fans == null ? null : <li>{fanFactorLine(team)}</li>}
                   {team.injuries.map((injury, index) => (
                     <li key={`${injury.playerId}-${index}`}>
                       {playerName(side, injury.playerId)}: {t(`acta.band.${injury.kind}`)}
@@ -398,6 +409,7 @@ export function ActaClosingSection({
                 key={side}
                 side={side}
                 teamName={names[side]}
+                raceId={(side === "home" ? detail.homeTeam : detail.awayTeam).raceId}
                 roster={draws[side] ? rosters[side] : nominable(side)}
                 draw={draws[side]}
                 nominees={

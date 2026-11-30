@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { positionName } from "../liveActionEntry";
 import type { RosterPlayerRef } from "../MatchResolveModal";
 import type { MvpDraw } from "../api";
 
@@ -9,6 +10,8 @@ const NOMINEES = 6;
 export interface ClosingMvpProps {
   side: "home" | "away";
   teamName: string;
+  /** Resolves each player's position name. */
+  raceId: string;
   /** The players who may be nominated: available roster and journeymen. */
   roster: RosterPlayerRef[];
   draw: MvpDraw | null;
@@ -27,6 +30,7 @@ export interface ClosingMvpProps {
 export function ClosingMvp({
   side,
   teamName,
+  raceId,
   roster,
   draw,
   nominees,
@@ -37,6 +41,11 @@ export function ClosingMvp({
   const [drawing, setDrawing] = useState(false);
   const [failed, setFailed] = useState(false);
   const nameOf = (id: string) => roster.find((player) => player.id === id)?.name ?? id;
+  const positionOf = (player: RosterPlayerRef | undefined) => {
+    if (!player?.positionalKey) return null;
+    const position = positionName(raceId, player.positionalKey);
+    return player.journeyman ? `${position} · Sustituto` : position;
+  };
 
   const toggle = (id: string) => {
     if (picked.includes(id)) onPickedChange(picked.filter((other) => other !== id));
@@ -73,7 +82,12 @@ export function ClosingMvp({
                     id === draw.playerId ? "border-navy bg-background font-bold" : "border-border"
                   }`}
                 >
-                  {`${index + 1} · ${nameOf(id)}${id === draw.playerId ? " — MVP" : ""}`}
+                  <span className="block">
+                    {`${index + 1} · ${nameOf(id)}${id === draw.playerId ? " — MVP" : ""}`}
+                  </span>
+                  <span className="block text-xs font-normal text-slate">
+                    {positionOf(roster.find((player) => player.id === id))}
+                  </span>
                 </li>
               ))}
             </ol>
@@ -102,9 +116,18 @@ export function ClosingMvp({
                       disabled={drawing || (!number && picked.length === NOMINEES)}
                       onChange={() => toggle(player.id)}
                       aria-label={label}
+                      aria-describedby={`closing-mvp-position-${side}-${player.id}`}
                       className="accent-navy"
                     />
-                    <span className="truncate">{label}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate">{label}</span>
+                      <span
+                        id={`closing-mvp-position-${side}-${player.id}`}
+                        className="block truncate text-xs text-slate"
+                      >
+                        {positionOf(player)}
+                      </span>
+                    </span>
                   </label>
                 </li>
               );

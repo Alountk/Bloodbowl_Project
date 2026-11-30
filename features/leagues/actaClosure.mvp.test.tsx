@@ -137,6 +137,18 @@ describe("Closing phase · in the match, like the pre-match", () => {
     expect(within(dialog()).queryByTestId("closing-mvp-away")).toBeNull();
   });
 
+  it("shows each player's position while choosing and after the draw", () => {
+    renderSection();
+    open();
+
+    const row = within(dialog()).getByRole("checkbox", { name: /Home 1/ }).closest("label")!;
+    expect(row.textContent).toContain("Human Lineman");
+    const journeyman = within(dialog())
+      .getByRole("checkbox", { name: /Novato Uno/ })
+      .closest("label")!;
+    expect(journeyman.textContent).toContain("Sustituto");
+  });
+
   it("keeps the picks when the coach leaves and comes back", () => {
     renderSection();
     open();
@@ -179,9 +191,11 @@ describe("Closing phase · in the match, like the pre-match", () => {
     expect(within(dialog()).queryAllByRole("checkbox")).toHaveLength(0);
     expect(within(dialog()).queryByRole("button", { name: "Sortear MVP" })).toBeNull();
     const nominees = within(panel("home")).getAllByRole("listitem");
-    expect(nominees.map((item) => item.textContent)).toEqual([
-      "1 · Home 1", "2 · Home 2", "3 · Home 3", "4 · Home 4 — MVP", "5 · Home 5", "6 · Home 6",
-    ]);
+    expect(nominees.map((item) => item.textContent)).toEqual(
+      [1, 2, 3, 4, 5, 6].map(
+        (n) => `${n} · Home ${n}${n === 4 ? " — MVP" : ""}Human Lineman`,
+      ),
+    );
   });
 
   it("reports a failed draw inside the dialog", async () => {
@@ -256,8 +270,9 @@ describe("Closing phase · signing", () => {
   });
 
   it("shows the automatic end-of-match rolls once signed, with no way back in", () => {
-    const side = (winnings: number, fanRoll: number, postFf: number) => ({
-      winnings, fanRoll, postFf, casualties: [] as unknown[],
+    const side = (winnings: number, fanRoll: number, fansBefore: number, postFf: number) => ({
+      score: postFf > fansBefore ? 1 : 0,
+      winnings, fanRoll, fansBefore, postFf, casualties: [] as unknown[],
     });
     renderSection({
       draws: BOTH,
@@ -265,10 +280,10 @@ describe("Closing phase · signing", () => {
         result: {
           scores: {
             home: {
-              ...side(65000, 4, 5),
+              ...side(65000, 4, 4, 5),
               casualties: [{ team: "home", rosterPlayerId: "h2", outcome: { kind: "grave" } }],
             },
-            away: side(40000, 2, 3),
+            away: side(40000, 2, 3, 2),
           },
         },
       } as unknown as Partial<MatchDetail>,
@@ -278,10 +293,34 @@ describe("Closing phase · signing", () => {
     expect(text).toContain("Acta firmada");
     expect(text).toContain("Reavers: MVP Novato Uno");
     expect(text).toContain("Ganancias 65.000 M.O.");
-    expect(text).toContain("Hinchas 1D6: 4 → 5");
+    expect(text).toContain("Factor fan: sube (4 → 5) · 1D6: 4");
+    expect(text).toContain("Factor fan: baja (3 → 2) · 1D6: 2");
     expect(text).toContain("Home 2: Herida grave");
     expect(within(section()).queryAllByRole("button")).toHaveLength(0);
     expect(submitResult).not.toHaveBeenCalled();
+  });
+
+  it("shows no fan die on a draw: a tied team does not roll", () => {
+    const side = { score: 1, fanRoll: 5, fansBefore: 4, postFf: 4, casualties: [] };
+    renderSection({
+      extra: { result: { scores: { home: side, away: side } } } as unknown as Partial<MatchDetail>,
+    });
+
+    expect(section().textContent).toContain("Factor fan: se mantiene (4)");
+    expect(section().textContent).not.toContain("1D6: 5");
+  });
+
+  it("says when the fan factor stays, and shows only the value on older reports", () => {
+    const result = {
+      scores: {
+        home: { score: 1, fanRoll: 3, fansBefore: 4, postFf: 4, casualties: [] },
+        away: { score: 0, fanRoll: 2, postFf: 3, casualties: [] },
+      },
+    };
+    renderSection({ extra: { result } as unknown as Partial<MatchDetail> });
+
+    expect(section().textContent).toContain("Factor fan: se mantiene (4) · 1D6: 3");
+    expect(section().textContent).toContain("Factor fan: 3 · 1D6: 2");
   });
 
   it("explains why it cannot sign when the touchdowns do not match the score", async () => {
