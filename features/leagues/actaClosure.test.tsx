@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import {
   submitResult,
   type LiveMatchView,
@@ -172,46 +172,17 @@ function renderClosure(
   return { detail, onClose, onSubmitted };
 }
 
-/** Fills the fan factor + fan 1D6 inputs for BOTH teams (the closure asks for
- *  them, MAW-2/MAW-7 — blank values are never server-rolled defaults). */
-function fillFans() {
-  fireEvent.change(screen.getByRole("spinbutton", { name: "Factor fan · Reavers" }), {
-    target: { value: "6" },
-  });
-  fireEvent.change(screen.getByRole("spinbutton", { name: "Factor fan · Dwarves" }), {
-    target: { value: "4" },
-  });
-  fireEvent.change(screen.getByRole("spinbutton", { name: "Afición · tirada 1D6 · Reavers" }), {
-    target: { value: "3" },
-  });
-  fireEvent.change(screen.getByRole("spinbutton", { name: "Afición · tirada 1D6 · Dwarves" }), {
-    target: { value: "5" },
-  });
-}
-
 describe("MAW-10 · Closure asks only missing data", () => {
-  it("GIVEN a fully captured live match with one pending casualty roll and no MVP assigned WHEN the coach closes the match THEN the closure surface asks only for the pending roll, MVP and fans", () => {
-    renderClosure();
+  it("a fully captured live match asks only for the two MVP draws", () => {
+    renderClosure({ live: finishedLive({ mvpDraws: { home: null, away: null } }) });
 
-    // The ONE pending casualty roll (the captured victim, 1D16 unset).
-    const rollRow = screen.getByTestId("acta-closure-roll-home-0");
-    expect(rollRow.textContent).toContain("Lineman D");
-    expect(within(rollRow).getByTestId("roll-stepper-16")).toBeTruthy();
-
-    // One closing-phase MVP panel per team.
     expect(screen.getByTestId("closing-mvp-home")).toBeTruthy();
     expect(screen.getByTestId("closing-mvp-away")).toBeTruthy();
-
-    // Fan factor / winnings inputs: the two FINAL FF values and the two fan
-    // 1D6 rolls (winnings themselves are read-only, MAW-7).
-    expect(screen.getByRole("spinbutton", { name: "Factor fan · Reavers" })).toBeTruthy();
-    expect(screen.getByRole("spinbutton", { name: "Factor fan · Dwarves" })).toBeTruthy();
-    expect(screen.getByRole("spinbutton", { name: "Afición · tirada 1D6 · Reavers" })).toBeTruthy();
-    expect(screen.getByRole("spinbutton", { name: "Afición · tirada 1D6 · Dwarves" })).toBeTruthy();
-
-    // ASKS ONLY those: no other editable field exists anywhere on the surface.
-    expect(screen.getAllByRole("spinbutton")).toHaveLength(4);
+    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
     expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+    // The pending casualty is rolled by the server, never typed.
+    expect(screen.queryByTestId("roll-stepper-16")).toBeNull();
+    expect(submitResult).not.toHaveBeenCalled();
   });
 
   it("MAW-10 · no re-entry: captured TD / completion / foul events never appear as editable fields", () => {
@@ -226,30 +197,18 @@ describe("MAW-10 · Closure asks only missing data", () => {
     expect(screen.getAllByText(/Anotación/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Pase completo/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Falta/).length).toBeGreaterThan(0);
-    // Exactly the missing-data inputs (FF × 2 + fan 1D6 × 2) are editable.
-    expect(screen.getAllByRole("spinbutton")).toHaveLength(4);
-    expect(screen.queryAllByRole("radio")).toHaveLength(0); // no direct MVP pick
-    // One pending-roll picker (16 chips), never one per captured event.
-    expect(screen.getAllByTestId("roll-stepper-16")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Guardar acta" })).toBeTruthy();
+    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
   });
 
   it("MAW-10 · the result posts from derived data: the submission payload equals the derived acta plus the asked missing data", async () => {
     renderClosure();
 
-    // Fill ONLY the missing data: the pending 1D16, both MVPs, both FFs + fans.
-    fireEvent.click(
-      within(screen.getByTestId("acta-closure-roll-home-0")).getByTestId("roll-option-8"),
-    );
-    fillFans();
-    fireEvent.click(screen.getByRole("button", { name: "Guardar acta" }));
-
     // The expected acta: the Slice E derived pipeline output + the missing data.
     const derived = actaPrefill(buildResultPrefill(finishedLive()));
     const expected = {
       ...derived,
-      home: { ...derived.home, mvpGrantee: "p1", ff: 6, fanRoll: 3, injuryRoll: [8] },
-      away: { ...derived.away, mvpGrantee: "p3", ff: 4, fanRoll: 5 },
+      home: { ...derived.home, mvpGrantee: "p1" },
+      away: { ...derived.away, mvpGrantee: "p3" },
     };
 
     await waitFor(() =>
@@ -302,76 +261,17 @@ describe("MAW-10 · Closure asks only missing data", () => {
     expect(payload.away.score).toBe(1);
   });
 
-  it("MAW-8 mirror: saving is blocked until the pending roll and BOTH MVPs are entered (visible validation)", () => {
-    const draws = { home: null, away: null };
-    renderClosure({ live: finishedLive({ mvpDraws: draws }) });
-    fillFans();
+  it("sends the recorded pre-match fan factor so the review can show winnings", async () => {
+    const fans = {
+      seq: 0, kind: "fan_factor" as const, side: null, playerRosterId: null, half: 1, turnNumber: 1,
+      payload: { home: { base: 5, dice: 1, total: 6 }, away: { base: 2, dice: 2, total: 4 } }, at: 1,
+    };
+    renderClosure({ live: finishedLive({ events: [fans, ...CAPTURED_EVENTS] }) });
 
-    const save = screen.getByRole("button", { name: "Guardar acta" });
-    expect(save.hasAttribute("disabled")).toBe(true);
-    // The visible error names the missing MVPs (MAW-8's validation).
-    expect(screen.getAllByText("Falta el MVP de Reavers.").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Falta el MVP de Dwarves.").length).toBeGreaterThan(0);
-
-    fireEvent.click(
-      within(screen.getByTestId("acta-closure-roll-home-0")).getByTestId("roll-option-8"),
-    );
-    // Rolls and fans are not enough: the report waits for both draws.
-    expect(screen.getByRole("button", { name: "Guardar acta" }).hasAttribute("disabled")).toBe(true);
-    expect(submitResult).not.toHaveBeenCalled();
-  });
-
-  it("MAW-10: the asked fan factor + fan 1D6 are REQUIRED — blank values never fall through to the server-rolled defaults", () => {
-    renderClosure();
-
-    // Everything except the fans is complete.
-    fireEvent.click(
-      within(screen.getByTestId("acta-closure-roll-home-0")).getByTestId("roll-option-8"),
-    );
-
-    // Blank FF / fan 1D6 → the save stays blocked with a visible hint (the
-    // closure ASKED for this data — the server's ?? rollD6()/preMatchFanFactor
-    // fallbacks must never silently resolve it).
-    expect(screen.getByRole("button", { name: "Guardar acta" }).hasAttribute("disabled")).toBe(true);
-    expect(screen.getByText(/Faltan el Factor fan/)).toBeTruthy();
-
-    fillFans();
-    expect(screen.getByRole("button", { name: "Guardar acta" }).hasAttribute("disabled")).toBe(false);
-    expect(submitResult).not.toHaveBeenCalled();
-  });
-
-  it("triangulate: a permanent-band pending roll asks the 1D6 too and keeps the save blocked until it lands", () => {
-    renderClosure();
-    fillFans();
-
-    fireEvent.click(
-      within(screen.getByTestId("acta-closure-roll-home-0")).getByTestId("roll-option-13"),
-    );
-    // 13-14 = Permanente → the +1D6 attribute roll appears (MAW-6).
-    const rollRow = screen.getByTestId("acta-closure-roll-home-0");
-    expect(within(rollRow).getByTestId("roll-stepper-6")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Guardar acta" }).hasAttribute("disabled")).toBe(true);
-
-    fireEvent.click(
-      within(within(rollRow).getByTestId("roll-stepper-6")).getByTestId("roll-option-5"),
-    );
-    expect(screen.getByRole("button", { name: "Guardar acta" }).hasAttribute("disabled")).toBe(false);
-  });
-
-  it("triangulate: a captured 1D16 is never re-asked — only the missing permanent 1D6", () => {
-    // The casualty was captured with roll16 = 13 (Permanente) but no 1D6.
-    const events = CAPTURED_EVENTS.map((event) =>
-      event.kind === "casualty"
-        ? { ...event, payload: { ...event.payload, roll16: 13 } }
-        : event,
-    );
-    renderClosure({ live: finishedLive({ events }) });
-
-    const rollRow = screen.getByTestId("acta-closure-roll-home-0");
-    // Never re-keyed: no 1D16 picker for a captured roll.
-    expect(within(rollRow).queryByTestId("roll-stepper-16")).toBeNull();
-    expect(within(rollRow).getByTestId("roll-stepper-6")).toBeTruthy();
-    expect(rollRow.textContent).toContain("Permanente");
+    await waitFor(() => expect(submitResult).toHaveBeenCalled());
+    const payload = vi.mocked(submitResult).mock.calls[0][2];
+    expect(payload.home.ff).toBe(6);
+    expect(payload.away.ff).toBe(4);
   });
 });
 

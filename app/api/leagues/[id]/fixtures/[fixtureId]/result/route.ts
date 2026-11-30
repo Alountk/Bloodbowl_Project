@@ -91,6 +91,12 @@ function attendanceFfOrNull(value: unknown): number | null {
   return ff >= MIN_ATTENDANCE_FAN_FACTOR && ff <= MAX_ATTENDANCE_FAN_FACTOR ? ff : null;
 }
 
+/** One side's total from a recorded `fan_factor` event payload, else null. */
+function recordedAttendanceFf(payload: unknown, side: "home" | "away"): number | null {
+  const sides = payload as Partial<Record<typeof side, { total?: unknown }>> | null | undefined;
+  return attendanceFfOrNull(sides?.[side]?.total);
+}
+
 /**
  * Reads a number array, else null. A non-numeric entry (the `null` a sparse JSON
  * array serializes to) becomes an `undefined` HOLE, so the array keeps its LENGTH
@@ -318,11 +324,21 @@ function resolveReportedCasualties(
   away: { injuryRoll: number[]; permanentRoll: number[] };
 } {
   const victims: CasualtyVictim[] = [...home.casualties, ...away.casualties];
-  const injuryRolls = [
-    ...home.casualties.map((_, i) => home.injuryRoll?.[i] ?? rollD16()),
-    ...away.casualties.map((_, i) => away.injuryRoll?.[i] ?? rollD16()),
-  ];
-  const clientPermanent = [...(home.permanentRoll ?? []), ...(away.permanentRoll ?? [])];
+  // Each victim keeps its causing team's client rolls. `permanentRoll` is
+  // compressed to the permanent victims the client knew about, so a casualty the
+  // server rolls never consumes one of those dice.
+  const reported = [home, away].flatMap((team) => {
+    let next = 0;
+    return team.casualties.map((_, i) => {
+      const client = team.injuryRoll?.[i];
+      const injuryRoll = client ?? rollD16();
+      const permanent = resolveInjury(injuryRoll, 0).kind === "permanent";
+      const clientPermanent =
+        permanent && client !== undefined ? team.permanentRoll?.[next++] : undefined;
+      return { injuryRoll, permanent, clientPermanent };
+    });
+  });
+  const injuryRolls = reported.map((roll) => roll.injuryRoll);
   const permanentRolls: number[] = [];
   const side = {
     home: { injuryRoll: [] as number[], permanentRoll: [] as number[] },
@@ -330,8 +346,8 @@ function resolveReportedCasualties(
   };
   victims.forEach((victim, i) => {
     side[victim.team].injuryRoll.push(injuryRolls[i]);
-    if (resolveInjury(injuryRolls[i], 0).kind !== "permanent") return;
-    const permanentRoll = clientPermanent[permanentRolls.length] ?? rollD6();
+    if (!reported[i].permanent) return;
+    const permanentRoll = reported[i].clientPermanent ?? rollD6();
     permanentRolls.push(permanentRoll);
     side[victim.team].permanentRoll.push(permanentRoll);
   });
@@ -402,6 +418,13 @@ export async function POST(
           id: true,
           status: true,
           pendingResolution: true,
+          // The pre-match attendance roll a finished live match reports.
+          events: {
+            where: { kind: "fan_factor" },
+            orderBy: { seq: "desc" },
+            take: 1,
+            select: { payload: true },
+          },
           half: true,
           turnNumber: true,
           finishedAt: true,
@@ -478,14 +501,18 @@ export async function POST(
 
   // RAU-122: winnings use the FINAL input FF as-is (no 1D3); a legacy payload
   // without FF falls back to the server-rolled pre-match attendance factor.
-  const homeFf = home.ff ?? preMatchFanFactor({ roll3: rollD3(), dedicatedFans: dedicatedFansOf(fixture.homeTeam) });
-  const awayFf = away.ff ?? preMatchFanFactor({ roll3: rollD3(), dedicatedFans: dedicatedFansOf(fixture.awayTeam) });
+  // A finished live match reports its recorded pre-match roll; the client or a
+  // server roll only fill in when none was recorded.
+  const attendance = finishedLive ? fixture.liveMatch?.events?.[0]?.payload : undefined;
+  const homeFf = recordedAttendanceFf(attendance, "home") ?? home.ff ?? preMatchFanFactor({ roll3: rollD3(), dedicatedFans: dedicatedFansOf(fixture.homeTeam) });
+  const awayFf = recordedAttendanceFf(attendance, "away") ?? away.ff ?? preMatchFanFactor({ roll3: rollD3(), dedicatedFans: dedicatedFansOf(fixture.awayTeam) });
   const homeOutcome: MatchOutcome = home.score > away.score ? "win" : home.score < away.score ? "loss" : "draw";
   const awayOutcome: MatchOutcome = away.score > home.score ? "win" : away.score < home.score ? "loss" : "draw";
   // The post-match fan-factor roll runs against the dedicated-fans ATTRIBUTE
-  // (mirrors the live `resolutionFanRoll`); the client 1D6 is used as-is.
-  const homeFan = rollPostMatchFanFactor({ ff: dedicatedFansOf(fixture.homeTeam), result: homeOutcome, roll6: home.fanRoll ?? rollD6() });
-  const awayFan = rollPostMatchFanFactor({ ff: dedicatedFansOf(fixture.awayTeam), result: awayOutcome, roll6: away.fanRoll ?? rollD6() });
+  // (mirrors the live `resolutionFanRoll`). The server rolls it for a finished
+  // live match; otherwise the client 1D6 is used as-is.
+  const homeFan = rollPostMatchFanFactor({ ff: dedicatedFansOf(fixture.homeTeam), result: homeOutcome, roll6: (finishedLive ? null : home.fanRoll) ?? rollD6() });
+  const awayFan = rollPostMatchFanFactor({ ff: dedicatedFansOf(fixture.awayTeam), result: awayOutcome, roll6: (finishedLive ? null : away.fanRoll) ?? rollD6() });
   const homeWinnings = computeWinnings({ ffHome: homeFf, ffAway: awayFf, ownTds: home.score, heldBall: home.heldBall });
   const awayWinnings = computeWinnings({ ffHome: awayFf, ffAway: homeFf, ownTds: away.score, heldBall: away.heldBall });
 

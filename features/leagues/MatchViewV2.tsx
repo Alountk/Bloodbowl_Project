@@ -673,8 +673,8 @@ function FinishedMatchBody({
                 hidden from a viewer that cannot load the result. */}
             <p className="text-sm font-bold text-navy">Cierre del acta</p>
             <p className="text-xs text-slate-600">
-              El acta se deriva de la captura en vivo. Revisa y completa solo
-              los datos pendientes para cerrar el partido.
+              Cada entrenador elige 6 jugadores para el MVP. El resto es
+              automático y el acta se guarda cuando los dos hayan sorteado.
             </p>
           </div>
           <button
@@ -716,7 +716,6 @@ function FinishedMatchBody({
           detail={detail}
           league={league}
           viewer={viewer}
-          fixtureId={detail.fixture.id}
           onClose={onCloseClosure}
           onSubmitted={onRefresh}
           onRefresh={onRefresh}

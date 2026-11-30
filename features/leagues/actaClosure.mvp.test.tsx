@@ -77,17 +77,18 @@ function renderPhase({
 }: { viewerId?: string; ownerId?: string; draws?: MvpDraws } = {}) {
   const onClose = vi.fn();
   const onRefresh = vi.fn(() => Promise.resolve());
+  const onSubmitted = vi.fn();
   render(
     <ActaClosure
       detail={detailWith(draws)}
       league={{ name: "L", ownerId, status: "started" }}
       viewer={{ id: viewerId, role: "user" }}
       onClose={onClose}
-      onSubmitted={vi.fn()}
+      onSubmitted={onSubmitted}
       onRefresh={onRefresh}
     />,
   );
-  return { onClose, onRefresh };
+  return { onClose, onRefresh, onSubmitted };
 }
 
 const panel = (side: "home" | "away") => screen.getByTestId(`closing-mvp-${side}`);
@@ -182,42 +183,48 @@ describe("Closing phase · absent coach", () => {
   });
 });
 
-describe("Closing phase · the report waits for both draws", () => {
-  const save = () => screen.getByRole("button", { name: "Guardar acta" });
+describe("Closing phase · the report saves itself", () => {
+  const BOTH: MvpDraws = {
+    home: { playerId: "journeyman-t1-1", roll: 6 },
+    away: { playerId: "a2", roll: 2 },
+  };
 
-  function fillFans() {
-    for (const [name, value] of [
-      ["Factor fan · Reavers", "6"],
-      ["Factor fan · Dwarves", "4"],
-      ["Afición · tirada 1D6 · Reavers", "3"],
-      ["Afición · tirada 1D6 · Dwarves", "5"],
-    ]) {
-      fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value } });
-    }
-  }
+  it("does not save with only one draw", async () => {
+    renderPhase({ draws: { home: BOTH.home, away: null } });
 
-  it("keeps the save blocked with only one draw", () => {
-    renderPhase({ draws: { home: { playerId: "h1", roll: 1 }, away: null } });
-    fillFans();
+    await act(async () => {});
 
-    expect(save().hasAttribute("disabled")).toBe(true);
+    expect(submitResult).not.toHaveBeenCalled();
   });
 
-  it("sends the drawn players as MVPs once both exist", async () => {
-    renderPhase({
-      draws: {
-        home: { playerId: "journeyman-t1-1", roll: 6 },
-        away: { playerId: "a2", roll: 2 },
-      },
-    });
-    fillFans();
+  it("saves once, with the drawn players as MVPs, when both exist", async () => {
+    const { onSubmitted } = renderPhase({ draws: BOTH });
 
-    fireEvent.click(save());
+    await waitFor(() => expect(onSubmitted).toHaveBeenCalled());
 
-    await waitFor(() => expect(submitResult).toHaveBeenCalled());
+    expect(submitResult).toHaveBeenCalledTimes(1);
     const payload = vi.mocked(submitResult).mock.calls[0][2];
     expect(payload.home.mvp.grantee).toBe("journeyman-t1-1");
     expect(payload.away.mvp.grantee).toBe("a2");
+  });
+
+  it("asks for no dice or fan factor", () => {
+    renderPhase();
+
+    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
+    expect(screen.queryByTestId("roll-stepper-16")).toBeNull();
+  });
+
+  it("offers a retry when saving fails, and refreshes", async () => {
+    vi.mocked(submitResult).mockRejectedValueOnce(Object.assign(new Error("x"), { status: 500 }));
+    const { onRefresh, onSubmitted } = renderPhase({ draws: BOTH });
+
+    const retry = await screen.findByRole("button", { name: "Reintentar" });
+    expect(onRefresh).toHaveBeenCalled();
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(onSubmitted).toHaveBeenCalled());
+    expect(submitResult).toHaveBeenCalledTimes(2);
   });
 
   it("refreshes periodically while a draw is missing", async () => {

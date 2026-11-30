@@ -591,7 +591,7 @@ describe("MatchViewV2 full surface (slice 2, task 2.1 — consent/acta/timeline/
     // legacy resolve modal is gone from V2 (Slice F / MAW-10).
     expect(await screen.findByTestId("acta-closure")).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Resolver partido" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Guardar acta" })).toBeTruthy();
+    expect(screen.getByTestId("closing-mvp-home")).toBeTruthy();
   });
 
   it("finished unresolved: a non-playable viewer gets no closure CTA (MAW-1 visibility guard)", async () => {

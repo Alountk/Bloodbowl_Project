@@ -2015,6 +2015,82 @@ describe("POST /api/.../[fixtureId]/result — closing-phase MVP gate", () => {
     expect(prismaMock.matchResult.create).not.toHaveBeenCalled();
   });
 
+  const drawnBoth = {
+    mvpDraws: { home: draw("drawn-home"), away: draw("drawn-away") },
+    mvp: { home: "drawn-home", away: "drawn-away" },
+  };
+  const recorded = {
+    payload: { home: { base: 5, dice: 2, total: 7 }, away: { base: 2, dice: 3, total: 5 } },
+  };
+  const savedScores = () => prismaMock.matchResult.create.mock.calls[0][0].data.scores;
+
+  function drawnFixtureWith(events: unknown[]) {
+    const fixture = finishedLiveFixture(drawnBoth) as ReturnType<typeof buildFixture> & {
+      liveMatch: object;
+    };
+    return { ...fixture, liveMatch: { ...fixture.liveMatch, events } };
+  }
+
+  it("takes both attendance fan factors from the recorded pre-match roll", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(drawnFixtureWith([recorded]));
+
+    const res = await callRoute("POST", {
+      ...validBody,
+      home: { ...validBody.home, ff: 2 },
+      away: { ...validBody.away, ff: 2 },
+    });
+
+    expect(res.status).toBe(200);
+    expect(savedScores().home.ff).toBe(7);
+    expect(savedScores().away.ff).toBe(5);
+  });
+
+  it("rolls the post-match fan die on the server, ignoring the client's", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(drawnFixtureWith([recorded]));
+    randomMock.rollD6.mockReset();
+    randomMock.rollD6.mockReturnValue(4);
+
+    const res = await callRoute("POST", {
+      ...validBody,
+      home: { ...validBody.home, fanRoll: 1 },
+      away: { ...validBody.away, fanRoll: 1 },
+    });
+
+    expect(res.status).toBe(200);
+    expect(savedScores().home.fanRoll).toBe(4);
+    expect(savedScores().away.fanRoll).toBe(4);
+  });
+
+  it("never hands a captured 1D6 to a casualty the server rolled", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(drawnFixtureWith([recorded]));
+    // The home casualty is pending and the server rolls it permanent (13); the
+    // away one was captured permanent with its 1D6 (5).
+    randomMock.rollD16.mockReturnValue(13);
+    randomMock.rollD6.mockReset();
+    randomMock.rollD6.mockReturnValue(1);
+
+    const res = await callRoute("POST", {
+      ...validBody,
+      home: {
+        ...validBody.home,
+        casualties: [{ team: "away", rosterPlayerId: "a1" }],
+        injuryRoll: [null],
+        permanentRoll: [],
+      },
+      away: {
+        ...validBody.away,
+        casualties: [{ team: "home", rosterPlayerId: "h1" }],
+        injuryRoll: [13],
+        permanentRoll: [5],
+      },
+    });
+
+    expect(res.status).toBe(200);
+    // Rolls are persisted under the victim's team.
+    expect(savedScores().away.permanentRoll).toEqual([1]);
+    expect(savedScores().home.permanentRoll).toEqual([5]);
+  });
+
   it("saves the drawn grantees, journeymen included, ignoring whatever the client sent", async () => {
     prismaMock.fixture.findFirst.mockResolvedValue(
       finishedLiveFixture({

@@ -2,8 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
-import { MAX_ATTENDANCE_FAN_FACTOR, MIN_ATTENDANCE_FAN_FACTOR } from "@/lib/rules";
-import { permanentAttribute } from "@/lib/rules/injuries";
 import { isOwnerEquivalent } from "./access";
 import {
   drawMvp,
@@ -15,7 +13,7 @@ import {
 } from "./api";
 import type { LeagueAccess } from "./useLeagueName";
 import { buildResultPrefill } from "./resultPrefill";
-import { inducementsOf, latestWeather } from "./actaPreMatch";
+import { fanFactorOf, inducementsOf, latestWeather } from "./actaPreMatch";
 import {
   actaPrefill,
   buildActaPayload,
@@ -23,25 +21,9 @@ import {
   weatherOptionForKind,
   type ActaState,
 } from "./acta/actaState";
-import {
-  planBajas,
-  setInjuryRoll,
-  setPermanentRoll,
-  type BajasCasualty,
-} from "./acta/bajasPlan";
-import {
-  actaDraftKey,
-  clearActaDraft,
-  collectClosureInputs,
-  readActaDraft,
-  restoreClosureInputs,
-  writeActaDraft,
-} from "./acta/actaDraft";
 import { ClosingMvp } from "./acta/ClosingMvp";
 import { PhaseDialog } from "./phaseDialog";
-import { StepFinal } from "./acta/StepFinal";
 import { StepRevisar, validateActa } from "./acta/StepRevisar";
-import { RollStepper, ROLL6_VALUES, roll6OptionLabel } from "./rollStepper";
 import { eligiblePlayers } from "./liveActionEntry";
 import type { RosterPlayerRef } from "./MatchResolveModal";
 
@@ -52,16 +34,14 @@ import type { RosterPlayerRef } from "./MatchResolveModal";
  * both legacy modals byte-identical).
  *
  * The acta is DERIVED from the live capture through the Slice E pipeline
- * (`buildResultPrefill` → `actaPrefill`/`planBajas`) and the surface asks ONLY
- * the missing data: pending casualty rolls (1D16 + the permanent-band 1D6 via
- * `RollStepper`/`planBajas`), each coach's six MVP nominees (drawn by the
- * server, `ClosingMvp`; the report waits for both draws) and the
- * fan factor / winnings inputs (FINAL FF + fan 1D6, read-only winnings preview —
- * MAW-2/MAW-7, `StepFinal`). Events captured live are NEVER re-keyed: their
- * rows only ever appear in the read-only review (`StepRevisar`). Submission
- * goes through the EXISTING acta/result path — `buildActaPayload` (the same
- * payload the `MatchActaWizard` assembles) → `submitResult` (POST /result,
- * same request shape and server guards; the server stays authoritative).
+ * (`buildResultPrefill` → `actaPrefill`). The only thing a coach does here is
+ * nominate six players for the MVP draw (`ClosingMvp`). Everything else is
+ * automatic: the attendance fan factor comes from the recorded pre-match roll,
+ * the server rolls the pending casualty dice and the fan 1D6, and the report is
+ * saved as soon as both teams have drawn. Events captured live are NEVER
+ * re-keyed: they only appear in the read-only review (`StepRevisar`).
+ * Submission goes through the acta/result path (`buildActaPayload` →
+ * `submitResult`); the server stays authoritative.
  *
  * `canCloseActa` mirrors the MAW-1 guards client-side exactly as the legacy
  * surfaces do (MatchCard's `canLoadResult` actor/lifecycle clauses + the result
@@ -121,15 +101,6 @@ export interface ActaClosureProps {
   onSubmitted: () => void | Promise<void>;
   /** Re-reads the match: after a draw, and while the other one is missing. */
   onRefresh?: () => void | Promise<void>;
-  /**
-   * Enables per-fixture draft persistence (T6 · G1): the ASKED inputs (pending
-   * rolls, MVP, FF + fan 1D6) autosave to `bb-acta-draft:cierre:<fixtureId>` and
-   * restore on mount, so a refresh mid-closure never loses them (S3). The
-   * derived acta always re-derives from the live capture and the draft only
-   * restores answers that are still asked/valid. Cleared on successful submit
-   * (collapse/close keeps it — it is not a discard). Omitted → draft OFF.
-   */
-  fixtureId?: string;
 }
 
 /** The roster refs for one team: id/name (+ dorsal/positional for pickers). */
@@ -154,121 +125,6 @@ const DRAW_POLL_MS = 5000;
 
 const NO_DRAWS: MvpDraws = { home: null, away: null };
 
-/** The roster name for a victim/actor id (falls back to the id). */
-function nameOf(roster: RosterPlayerRef[], id: string): string {
-  return roster.find((player) => player.id === id)?.name ?? id;
-}
-
-/** Parses a 1..10 attendance FF; anything else (empty, out of range) clears. */
-function parseFf(raw: string): number | undefined {
-  const value = Number(raw);
-  return Number.isInteger(value) &&
-    value >= MIN_ATTENDANCE_FAN_FACTOR &&
-    value <= MAX_ATTENDANCE_FAN_FACTOR
-    ? value
-    : undefined;
-}
-
-/**
- * The 1D6-only picker for a casualty whose 1D16 was CAPTURED live on the
- * permanent band (13-14) without the attribute roll: only the missing 1D6 is
- * asked — a captured roll is never re-keyed (Slice E). Same chip vocabulary and
- * testids as `RollStepper`'s 1D6 group (`roll-stepper-6` / `roll-option-N`),
- * scoped by the surrounding roll row.
- */
-function PermanentRoll6({
-  value,
-  onRoll,
-}: {
-  value: number | null;
-  onRoll: (n: number) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <div aria-label="1D6" data-testid="roll-stepper-6" className="flex flex-wrap gap-1.5">
-      {ROLL6_VALUES.map((n) => (
-        <button
-          key={n}
-          type="button"
-          data-testid={`roll-option-${n}`}
-          aria-label={roll6OptionLabel(n, t)}
-          aria-pressed={value === n}
-          onClick={() => onRoll(n)}
-          className={`rounded border px-2 py-1 text-xs font-bold ${
-            value === n
-              ? "border-red bg-red text-white"
-              : "border-border bg-panel text-navy hover:bg-background"
-          }`}
-        >
-          {n}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/**
- * ONE pending casualty roll: the full 1D16(+1D6) `RollStepper` while the injury
- * roll is unset, or just the 1D6 chips when only the permanent-attribute roll
- * is missing. The band read-out mirrors StepBajas (`acta.bajas.band` +
- * `acta.band.*`).
- */
-function PendingRollRow({
-  casualty,
-  victimName,
-  victimTeamName,
-  onInjuryRoll,
-  onPermanentRoll,
-}: {
-  casualty: BajasCasualty;
-  victimName: string;
-  victimTeamName: string;
-  onInjuryRoll: (roll: number) => void;
-  onPermanentRoll: (roll: number) => void;
-}) {
-  const { t } = useI18n();
-  const bandLabel = casualty.band ? t(`acta.band.${casualty.band}`) : null;
-  const attribute =
-    casualty.permanentRoll == null
-      ? null
-      : permanentAttribute(casualty.permanentRoll).toUpperCase();
-  return (
-    <div
-      data-testid={`acta-closure-roll-${casualty.causingTeam}-${casualty.index}`}
-      className="border-b border-dashed border-border pb-3 last:border-b-0"
-    >
-      <p className="text-sm text-ink">
-        {t("acta.bajas.over")} <b>{victimName}</b>{" "}
-        <span className="text-slate">({victimTeamName})</span>
-      </p>
-      <div className="mt-2">
-        {casualty.injuryRoll == null ? (
-          <RollStepper
-            roll16=""
-            roll6={casualty.permanentRoll ?? ""}
-            onRoll16={onInjuryRoll}
-            onRoll6={onPermanentRoll}
-            fn={t}
-          />
-        ) : (
-          <PermanentRoll6 value={casualty.permanentRoll} onRoll={onPermanentRoll} />
-        )}
-      </div>
-      {bandLabel ? (
-        <p className="mt-1 text-[11px] text-slate">
-          {t("acta.bajas.band")} <b className="text-ink">{bandLabel}</b>
-          {attribute ? (
-            <>
-              {" "}
-              {t("acta.bajas.attribute")} <b className="text-ink">−{attribute}</b>
-            </>
-          ) : null}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 export function ActaClosure({
   detail,
   league,
@@ -276,49 +132,29 @@ export function ActaClosure({
   onClose,
   onSubmitted,
   onRefresh,
-  fixtureId,
 }: ActaClosureProps) {
   const { t } = useI18n();
   // MAW-10 "Guards preserved": a fixture that is not playable by the current
   // viewer is denied exactly as the MAW-1 guards require — no form, no submit.
   const allowed = canCloseActa(detail, league, viewer);
 
-  // The DERIVED acta (Slice E pipeline), seeded once at mount; everything the
-  // capture already carries is read-only from here on. The draft layer (T6 · G1)
-  // persists ONLY the asked inputs on top of this seed: on a remount the seed
-  // re-derives from the live capture and recorded answers restore where they
-  // are still asked (a captured/renamed/vanished field drops the stale answer).
-  const draftKey = fixtureId ? actaDraftKey("cierre", fixtureId) : null;
-  const [seed] = useState<ActaState>(() =>
-    detail.live
-      ? actaPrefill(
-          buildResultPrefill(detail.live),
-          weatherOptionForKind(latestWeather(detail.live.events, null).value),
-        )
-      : emptyActaState(),
-  );
-  const [state, setState] = useState<ActaState>(() =>
-    draftKey
-      ? restoreClosureInputs(readActaDraft(draftKey, "cierre"), seed, {
-          home: rosterRefsOf(detail.homeTeam, true),
-          away: rosterRefsOf(detail.awayTeam, true),
-        })
-      : seed,
-  );
-  // M1: once the server owns the result the draft is spent for good. The latch
-  // stops the write effect dead, so an edit made while `onSubmitted()` is still
-  // pending (inputs stay enabled — only the save button locks) can never
-  // re-write and RESURRECT a draft that was just cleared (it would come back
-  // after a fixture reset).
-  const submittedRef = useRef(false);
-  useEffect(() => {
-    if (!draftKey || submittedRef.current) return;
-    // Written on input change; self-healing — once nothing asked is left
-    // recorded the key is removed so nothing stale can ever restore.
-    writeActaDraft(draftKey, collectClosureInputs(seed, state));
-  }, [draftKey, seed, state]);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+
+  // The DERIVED acta (Slice E pipeline), seeded once at mount, plus the
+  // recorded pre-match fan factor. Nothing in it is editable.
+  const [state] = useState<ActaState>(() => {
+    if (!detail.live) return emptyActaState();
+    const derived = actaPrefill(
+      buildResultPrefill(detail.live),
+      weatherOptionForKind(latestWeather(detail.live.events, null).value),
+    );
+    const events = detail.live.events;
+    return {
+      ...derived,
+      home: { ...derived.home, ff: fanFactorOf(events, "home")?.total },
+      away: { ...derived.away, ff: fanFactorOf(events, "away")?.total },
+    };
+  });
 
   const homeName = detail.homeTeam.name;
   const awayName = detail.awayTeam.name;
@@ -376,142 +212,75 @@ export function ActaClosure({
     away: { ...state.away, mvpGrantee: draws.away?.playerId ?? "" },
   };
 
-  const plan = planBajas(state);
-  const casualties = [...plan.home, ...plan.away];
-  const pendingRolls = casualties.filter(
-    (c) => c.injuryRoll == null || (c.permanent && c.permanentRoll == null),
-  );
-  const rollsComplete = casualties.every(
-    (c) => c.injuryRoll != null && (!c.permanent || c.permanentRoll != null),
-  );
-  // The fan data the surface ASKS for (MAW-2/MAW-7): the FINAL FF and the
-  // post-match fan 1D6 per team. Blank values must NOT fall through to the
-  // server's `?? preMatchFanFactor()` / `?? rollD6()` defaults — silently
-  // resolved data the closure asked for (verifier Minor B).
-  const fansComplete =
-    state.home.ff !== undefined &&
-    state.away.ff !== undefined &&
-    state.home.fanRoll != null &&
-    state.away.fanRoll != null;
-
-  // MAW-8's save block (`validateActa`: Σ anotaciones == marcador + both MVPs)
-  // PLUS the pending rolls and the fan inputs this surface exists to ask — the
-  // server's `?? rollD16()` fallback must never silently resolve a roll the
-  // closure could have asked for (Slice E "never silently resolved").
+  // The report waits for both draws; `validateActa` also checks that the
+  // captured touchdowns add up to the score.
   const validation = validateActa(acta, homeName, awayName);
-  const canSave = validation.ok && rollsComplete && fansComplete && !submitting;
-
-  const setFf = (side: "home" | "away", raw: string) => {
-    const ff = parseFf(raw);
-    setState((prev) => ({ ...prev, [side]: { ...prev[side], ff } }));
-  };
+  const ready = allowed && Boolean(draws.home && draws.away) && validation.ok;
 
   const submitActa = async () => {
-    if (!canSave) return;
     setSubmitError(null);
-    setSubmitting(true);
     try {
-      // The EXISTING acta/result submission path: the wizard's payload builder
-      // + `submitResult` (POST /result). Same request shape, same guards.
       const payload: ResultPayload = buildActaPayload(acta);
       await submitResult(detail.fixture.leagueId, detail.fixture.id, payload);
-      // The draft is spent the moment the server owns the result (T6 · G1).
-      // Latch BEFORE the clear so nothing can re-write during `onSubmitted()`.
-      submittedRef.current = true;
-      if (draftKey) clearActaDraft(draftKey);
       await onSubmitted();
     } catch {
       setSubmitError(t("acta.saveError"));
-    } finally {
-      setSubmitting(false);
+      // The rival's screen may have saved it first: the refresh settles it.
+      await onRefresh?.();
     }
   };
 
-  const ffFieldClass =
-    "mt-1 w-full border border-border bg-background px-2 py-1.5 text-sm text-ink";
-  const ffLabelClass =
-    "block text-[10px] font-bold uppercase tracking-[0.06em] text-slate";
+  // Saves by itself, once; a failure leaves the manual retry.
+  const submitRef = useRef(submitActa);
+  useEffect(() => {
+    submitRef.current = submitActa;
+  });
+  const autoSavedRef = useRef(false);
+  useEffect(() => {
+    if (!ready || autoSavedRef.current) return;
+    autoSavedRef.current = true;
+    queueMicrotask(() => void submitRef.current());
+  }, [ready]);
 
   return (
     <PhaseDialog label="Cierre del partido" onClose={onClose}>
-    <section
-      data-testid="acta-closure"
-      aria-label="Cierre del acta"
-      className="space-y-4 bg-background px-3.5 py-4"
-    >
-      {!allowed ? (
-        <div
-          data-testid="acta-closure-denied"
-          role="alert"
-          className="border border-red bg-panel px-4 py-4"
-        >
-          <p className="font-display text-sm font-bold text-red">Cierre no disponible</p>
-          <p className="mt-1 text-sm text-slate-700">
-            Solo los entrenadores participantes o el administrador de la liga
-            pueden cerrar el acta de este partido.
-          </p>
-        </div>
-      ) : (
-        <>
-          <header className="border border-border bg-panel px-4 py-3">
-            <h2 className="font-display text-sm font-bold text-navy">Cierre del acta</h2>
-            <p className="mt-1 text-xs text-slate-600">
-              El acta se deriva de la captura en vivo. Solo faltan los datos
-              pendientes: las tiradas de bajas, el MVP y la afición.
+      <section
+        data-testid="acta-closure"
+        aria-label="Cierre del acta"
+        className="space-y-4 bg-background px-3.5 py-4"
+      >
+        {!allowed ? (
+          <div
+            data-testid="acta-closure-denied"
+            role="alert"
+            className="border border-red bg-panel px-4 py-4"
+          >
+            <p className="font-display text-sm font-bold text-red">Cierre no disponible</p>
+            <p className="mt-1 text-sm text-slate-700">
+              Solo los entrenadores participantes o el administrador de la liga
+              pueden cerrar el acta de este partido.
             </p>
-            <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.06em] text-slate">
-              Marcador final · derivado del directo
-            </p>
-            <p className="font-display text-2xl font-semibold leading-none text-navy">
-              {homeName} {state.home.score} <span className="text-endzone">–</span>{" "}
-              {state.away.score} {awayName}
-            </p>
-          </header>
+          </div>
+        ) : (
+          <>
+            <header className="border border-border bg-panel px-4 py-3">
+              <h2 className="font-display text-sm font-bold text-navy">Cierre del acta</h2>
+              <p className="mt-1 text-xs text-slate-600">
+                El acta se deriva de la captura en vivo. Cada entrenador elige 6 jugadores
+                para el MVP; las tiradas pendientes y la afición son automáticas.
+              </p>
+              <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.06em] text-slate">
+                Marcador final · derivado del directo
+              </p>
+              <p className="font-display text-2xl font-semibold leading-none text-navy">
+                {homeName} {state.home.score} <span className="text-endzone">–</span>{" "}
+                {state.away.score} {awayName}
+              </p>
+            </header>
 
-          <section aria-label={t("acta.step.bajas")} className="border border-border bg-panel p-3">
-            <h3 className="font-display text-sm font-bold text-navy">{t("acta.step.bajas")}</h3>
-            <p className="mt-1 text-[11px] text-slate">
-              Bajas derivadas de la captura en vivo. Solo se introducen las
-              tiradas pendientes.
-            </p>
-            {pendingRolls.length === 0 ? (
-              <p className="mt-2 text-[11px] text-slate">Sin tiradas pendientes.</p>
-            ) : (
+            <section aria-label={t("acta.step.mvp")} className="border border-border bg-panel p-3">
+              <h3 className="font-display text-sm font-bold text-navy">{t("acta.step.mvp")}</h3>
               <div className="mt-2 space-y-3">
-                {pendingRolls.map((casualty) => (
-                  <PendingRollRow
-                    key={`${casualty.causingTeam}-${casualty.index}`}
-                    casualty={casualty}
-                    victimName={nameOf(
-                      casualty.victimTeam === "home" ? homeRoster : awayRoster,
-                      casualty.victimRosterPlayerId,
-                    )}
-                    victimTeamName={casualty.victimTeam === "home" ? homeName : awayName}
-                    onInjuryRoll={(roll) =>
-                      setState((prev) =>
-                        setInjuryRoll(prev, casualty.causingTeam, casualty.index, roll),
-                      )
-                    }
-                    onPermanentRoll={(roll) =>
-                      setState((prev) =>
-                        setPermanentRoll(
-                          prev,
-                          casualty.causingTeam,
-                          casualty.permanentIndex ?? 0,
-                          roll,
-                        ),
-                      )
-                    }
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section aria-label={t("acta.step.mvp")} className="border border-border bg-panel p-3">
-            <h3 className="font-display text-sm font-bold text-navy">{t("acta.step.mvp")}</h3>
-            <div className="mt-2">
-              <div className="space-y-3">
                 {(ownSide === "away" ? (["away", "home"] as const) : (["home", "away"] as const)).map(
                   (side) => (
                     <ClosingMvp
@@ -526,104 +295,56 @@ export function ActaClosure({
                   ),
                 )}
               </div>
-            </div>
-          </section>
+            </section>
 
-          <section
-            aria-label="Aficionados y ganancias"
-            className="border border-border bg-panel p-3"
-          >
-            <h3 className="font-display text-sm font-bold text-navy">
-              Aficionados y ganancias
-            </h3>
-            <div className="mt-2 grid gap-4 sm:grid-cols-2">
-              <label className={ffLabelClass}>
-                {t("acta.contexto.ff", { team: homeName })}
-                <input
-                  type="number"
-                  min={MIN_ATTENDANCE_FAN_FACTOR}
-                  max={MAX_ATTENDANCE_FAN_FACTOR}
-                  inputMode="numeric"
-                  value={state.home.ff ?? ""}
-                  onChange={(event) => setFf("home", event.target.value)}
-                  className={ffFieldClass}
-                />
-              </label>
-              <label className={ffLabelClass}>
-                {t("acta.contexto.ff", { team: awayName })}
-                <input
-                  type="number"
-                  min={MIN_ATTENDANCE_FAN_FACTOR}
-                  max={MAX_ATTENDANCE_FAN_FACTOR}
-                  inputMode="numeric"
-                  value={state.away.ff ?? ""}
-                  onChange={(event) => setFf("away", event.target.value)}
-                  className={ffFieldClass}
-                />
-              </label>
-            </div>
-            <div className="mt-3">
-              <StepFinal
-                state={state}
-                onChange={setState}
+            <section className="border border-border bg-panel p-3">
+              <StepRevisar
+                state={acta}
                 homeName={homeName}
                 awayName={awayName}
+                homeRoster={homeRoster}
+                awayRoster={awayRoster}
+                inducementCards={{
+                  home: inducementsOf(detail, "home"),
+                  away: inducementsOf(detail, "away"),
+                }}
               />
-            </div>
-          </section>
+            </section>
 
-          <section className="border border-border bg-panel p-3">
-            <StepRevisar
-              state={acta}
-              homeName={homeName}
-              awayName={awayName}
-              homeRoster={homeRoster}
-              awayRoster={awayRoster}
-              inducementCards={{
-                home: inducementsOf(detail, "home"),
-                away: inducementsOf(detail, "away"),
-              }}
-            />
-          </section>
-
-          <footer className="flex flex-wrap items-center justify-between gap-3 border border-border bg-panel px-4 py-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-sm border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-background"
-            >
-              {t("acta.close")}
-            </button>
-            <div className="flex flex-col items-end gap-1">
-              {!rollsComplete ? (
-                <p role="status" className="text-[11px] font-semibold text-red">
-                  Faltan tiradas de bajas pendientes.
-                </p>
-              ) : null}
-              {!fansComplete ? (
-                <p role="status" className="text-[11px] font-semibold text-red">
-                  Faltan el Factor fan o la tirada de afición de ambos equipos.
-                </p>
-              ) : null}
-              {submitError ? (
-                <p role="alert" className="text-sm font-semibold text-red">
-                  {submitError}
-                </p>
-              ) : null}
+            <footer className="flex flex-wrap items-center justify-between gap-3 border border-border bg-panel px-4 py-3">
               <button
                 type="button"
-                data-testid="acta-closure-save"
-                onClick={() => void submitActa()}
-                disabled={!canSave}
-                className="rounded-sm bg-red px-4 py-2 text-sm font-bold text-white hover:bg-red-hover disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={onClose}
+                className="rounded-sm border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-background"
               >
-                {submitting ? t("match.resolve.saving") : t("acta.save")}
+                {t("acta.close")}
               </button>
-            </div>
-          </footer>
-        </>
-      )}
-    </section>
+              <div className="flex flex-col items-end gap-1">
+                {submitError ? (
+                  <>
+                    <p role="alert" className="text-sm font-semibold text-red">
+                      {submitError}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void submitActa()}
+                      className="rounded-sm bg-red px-4 py-2 text-sm font-bold text-white hover:bg-red-hover"
+                    >
+                      Reintentar
+                    </button>
+                  </>
+                ) : (
+                  <p role="status" className="text-[11px] font-semibold text-navy">
+                    {ready
+                      ? t("match.resolve.saving")
+                      : "El acta se guarda sola cuando los dos equipos tengan MVP."}
+                  </p>
+                )}
+              </div>
+            </footer>
+          </>
+        )}
+      </section>
     </PhaseDialog>
   );
 }
