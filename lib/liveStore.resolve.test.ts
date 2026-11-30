@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { PE_MVP } from "./rules/pe";
 import {
+  drawLiveMvp,
   nominateMvpLiveMatch,
   resolveLiveMatch,
   rollLiveMvp,
@@ -880,5 +881,98 @@ describe("nominateMvpLiveMatch", () => {
         deps,
       ),
     ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("drawLiveMvp", () => {
+  const homeSix = ["h1", "h2", "h3", "h4", "h5", "h6"];
+  const awaySix = ["a1", "a2", "a3", "a4", "a5", "a6"];
+  const input = { fixtureId: "f-1", teamId: "home-t", side: "home" as const, players: homeSix, now: 6000 };
+  const openRow = (overrides: Parameters<typeof finishedRow>[0] = {}) =>
+    finishedRow({ mvpNominations: null, ...overrides });
+
+  it("stores the side's six and its 1D6 winner without publishing a final mvp while the rival is pending", async () => {
+    const { deps, liveMatchUpdateMany, publish } = makeResolveDeps({ row: openRow() });
+
+    const result = await drawLiveMvp(input, { ...deps, rollD6: fixedRolls([3]) });
+
+    expect(result.draw).toEqual({ playerId: "h3", roll: 3 });
+    expect(result.mvp).toBeNull();
+    expect(result.seq).toBe(13);
+    expect(liveMatchUpdateMany).toHaveBeenCalledWith({
+      where: { id: "lm-1", seq: 12 },
+      data: {
+        mvpNominations: { home: homeSix, away: null },
+        pendingResolution: { mvpDraws: { home: { playerId: "h3", roll: 3 } } },
+        seq: 13,
+      },
+    });
+    expect(publish).toHaveBeenCalledWith("f-1", expect.objectContaining({ seq: 13, events: [] }));
+  });
+
+  it("publishes the final mvp pair once the second side draws", async () => {
+    const { deps, liveMatchUpdateMany, teamFindMany } = makeResolveDeps({
+      row: openRow({
+        mvpNominations: { home: homeSix, away: null },
+        pendingResolution: { mvpDraws: { home: { playerId: "h3", roll: 3 } } },
+      }),
+    });
+    // The mock ignores the id filter, so answer with the away team only.
+    teamFindMany.mockResolvedValue([teamRow("away")]);
+
+    const result = await drawLiveMvp(
+      { ...input, teamId: "away-t", side: "away", players: awaySix },
+      { ...deps, rollD6: fixedRolls([6]) },
+    );
+
+    expect(result.mvp).toEqual({ home: "h3", away: "a6" });
+    expect(liveMatchUpdateMany.mock.calls[0][0].data.pendingResolution).toEqual({
+      mvpDraws: { home: { playerId: "h3", roll: 3 }, away: { playerId: "a6", roll: 6 } },
+      mvp: { home: "h3", away: "a6" },
+    });
+  });
+
+  it("rejects a second draw for the same side with 409 and writes nothing", async () => {
+    const { deps, liveMatchUpdateMany } = makeResolveDeps({
+      row: openRow({ pendingResolution: { mvpDraws: { home: { playerId: "h3", roll: 3 } } } }),
+    });
+
+    await expect(drawLiveMvp(input, deps)).rejects.toMatchObject({ status: 409 });
+    expect(liveMatchUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid six with 400 and writes nothing", async () => {
+    const { deps, liveMatchUpdateMany } = makeResolveDeps({ row: openRow() });
+
+    await expect(
+      drawLiveMvp({ ...input, players: homeSix.slice(0, 5) }, deps),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(liveMatchUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["not finished", { row: openRow({ status: "live" as const }) }],
+    ["already resolved", { row: openRow(), matchResult: { id: "mr-x" } }],
+  ])("rejects with 409 when the match is %s", async (_label, options) => {
+    const { deps } = makeResolveDeps(options);
+    await expect(drawLiveMvp(input, deps)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("rejects with 409 when a concurrent write moved the seq", async () => {
+    const { deps, liveMatchUpdateMany } = makeResolveDeps({ row: openRow() });
+    liveMatchUpdateMany.mockResolvedValue({ count: 0 });
+    await expect(drawLiveMvp(input, deps)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("blocks the older commands from overwriting a drawn mvp", async () => {
+    const pendingResolution = { mvpDraws: { home: { playerId: "h3", roll: 3 } } };
+    const nominate = makeResolveDeps({ row: openRow({ pendingResolution }) });
+    await expect(nominateMvpLiveMatch(input, nominate.deps)).rejects.toMatchObject({ status: 409 });
+
+    const preview = makeResolveDeps({ row: finishedRow({ pendingResolution }) });
+    await expect(
+      rollLiveMvp({ fixtureId: "f-1", homeTeamId: "home-t", awayTeamId: "away-t", now: 6000 }, preview.deps),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(preview.liveMatchUpdateMany).not.toHaveBeenCalled();
   });
 });

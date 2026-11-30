@@ -1971,3 +1971,69 @@ describe("POST /api/.../[fixtureId]/result — legacy resolution-wizard interlea
     expect(content).toMatch(/ResolutionStartedError[\s\S]{0,400}status: 409/);
   });
 });
+
+describe("POST /api/.../[fixtureId]/result — closing-phase MVP gate", () => {
+  function finishedLiveFixture(pendingResolution: unknown) {
+    return buildFixture({
+      liveMatch: {
+        id: "lm-1",
+        status: "finished",
+        half: 2,
+        turnNumber: 8,
+        finishedAt: new Date("2026-01-15T12:00:00.000Z"),
+        pendingResolution,
+      },
+    });
+  }
+  const draw = (playerId: string) => ({ playerId, roll: 1 });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    stubTransaction();
+    authMock.mockResolvedValue({ user: { id: "user-admin" } });
+    requirePermissionMock.mockResolvedValue({ ok: false, status: 403, error: "Forbidden" });
+    prismaMock.fixture.update.mockResolvedValue({ id: "f1" });
+    prismaMock.matchResult.create.mockResolvedValue({ id: "r1" });
+    prismaMock.player.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.liveEvent.aggregate.mockResolvedValue({ _max: { seq: 7 } });
+    prismaMock.liveMatch.findUnique.mockResolvedValue({ resolutionState: null });
+    prismaMock.league.findUnique.mockResolvedValue({ status: "started" });
+    prismaMock.fixture.findMany.mockResolvedValue([]);
+    stubFixedRolls();
+  });
+
+  it.each([
+    ["nobody has drawn", null],
+    ["only one side has drawn", { mvpDraws: { home: draw("journeyman-1") } }],
+  ])("does not save the report while %s", async (_label, pendingResolution) => {
+    prismaMock.fixture.findFirst.mockResolvedValue(finishedLiveFixture(pendingResolution));
+
+    const res = await callRoute("POST", validBody);
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Both teams must draw their MVP first" });
+    expect(prismaMock.matchResult.create).not.toHaveBeenCalled();
+  });
+
+  it("saves the drawn grantees, journeymen included, ignoring whatever the client sent", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      finishedLiveFixture({
+        mvpDraws: { home: draw("journeyman-1"), away: draw("drawn-away") },
+        mvp: { home: "journeyman-1", away: "drawn-away" },
+      }),
+    );
+    const withoutMvp = {
+      ...validBody,
+      home: { ...validBody.home, mvp: undefined },
+      away: { ...validBody.away, mvp: { grantee: "client-pick" } },
+    };
+
+    const res = await callRoute("POST", withoutMvp);
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.matchResult.create.mock.calls[0][0].data.scores.mvp).toEqual({
+      home: "journeyman-1",
+      away: "drawn-away",
+    });
+  });
+});

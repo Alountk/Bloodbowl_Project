@@ -42,7 +42,7 @@ import {
   type CoachingStaff,
   type PlayerEntry,
 } from "@/features/teams/types";
-import { parseResolutionState, resolutionBegun } from "@/lib/liveMatch";
+import { parseMvpGrantees, parseResolutionState, resolutionBegun } from "@/lib/liveMatch";
 
 /**
  * Sentinel thrown inside the result `$transaction` when the legacy per-side
@@ -177,7 +177,9 @@ function asPlayerActions(raw: unknown): ResultPlayerAction[] {
     }));
 }
 
-function parseTeamResult(raw: unknown): TeamResultBody | null {
+/** `drawnMvp` is the server-side closing-phase draw: when present it IS the
+ * grantee (journeymen included) and whatever the client sent is ignored. */
+function parseTeamResult(raw: unknown, drawnMvp?: string): TeamResultBody | null {
   if (typeof raw !== "object" || raw === null) return null;
   const team = raw as Record<string, unknown>;
   const score = team.score;
@@ -202,8 +204,10 @@ function parseTeamResult(raw: unknown): TeamResultBody | null {
   // RAU-122 MVP rule: a non-empty valid `grantee` wins; a present-but-invalid
   // (empty/journeyman) grantee is rejected (400); an ABSENT grantee requires
   // exactly six legacy nominations (random-MVP stays out of scope).
-  const grantee = typeof mvp?.grantee === "string" ? mvp.grantee : null;
-  if (grantee != null) {
+  const grantee = drawnMvp ?? (typeof mvp?.grantee === "string" ? mvp.grantee : null);
+  if (drawnMvp !== undefined) {
+    // Already validated when it was drawn.
+  } else if (grantee != null) {
     if (grantee === "" || isJourneymanId(grantee)) return null;
   } else if (nominations.length !== 6) {
     return null;
@@ -396,6 +400,8 @@ export async function POST(
       liveMatch: {
         select: {
           id: true,
+          status: true,
+          pendingResolution: true,
           half: true,
           turnNumber: true,
           finishedAt: true,
@@ -447,8 +453,15 @@ export async function POST(
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   const raw = rawBody as Record<string, unknown>;
-  const home = parseTeamResult(raw.home);
-  const away = parseTeamResult(raw.away);
+  // Closing phase: a finished live match is only reported once BOTH teams have
+  // drawn their MVP, and the report uses those server-side draws.
+  const finishedLive = fixture.liveMatch?.status === "finished";
+  const drawn = parseMvpGrantees(fixture.liveMatch?.pendingResolution);
+  if (finishedLive && (drawn.home === null || drawn.away === null)) {
+    return NextResponse.json({ error: "Both teams must draw their MVP first" }, { status: 409 });
+  }
+  const home = parseTeamResult(raw.home, finishedLive ? drawn.home ?? undefined : undefined);
+  const away = parseTeamResult(raw.away, finishedLive ? drawn.away ?? undefined : undefined);
   if (!home || !away) {
     return NextResponse.json({ error: "Invalid result payload" }, { status: 400 });
   }

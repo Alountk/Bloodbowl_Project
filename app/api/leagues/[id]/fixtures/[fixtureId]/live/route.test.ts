@@ -26,6 +26,7 @@ const acceptConcedeLiveMatchMock = vi.hoisted(() => vi.fn());
 const rollLiveMvpMock = vi.hoisted(() => vi.fn());
 const resolveLiveMatchMock = vi.hoisted(() => vi.fn());
 const nominateMvpLiveMatchMock = vi.hoisted(() => vi.fn());
+const drawLiveMvpMock = vi.hoisted(() => vi.fn());
 const hireJourneymanLiveMatchMock = vi.hoisted(() => vi.fn());
 const purchaseInducementsLiveMatchMock = vi.hoisted(() => vi.fn());
 const recordPrayerRollsLiveMatchMock = vi.hoisted(() => vi.fn());
@@ -77,6 +78,7 @@ vi.mock("@/lib/liveStore", () => ({
   acknowledgeEventLiveMatch: acknowledgeEventLiveMatchMock,
   liveEventRowToDto: liveEventRowToDtoMock,
   rollLiveMvp: rollLiveMvpMock,
+  drawLiveMvp: drawLiveMvpMock,
   resolveLiveMatch: resolveLiveMatchMock,
   nominateMvpLiveMatch: nominateMvpLiveMatchMock,
   hireJourneymanLiveMatch: hireJourneymanLiveMatchMock,
@@ -2968,5 +2970,107 @@ describe("POST .../live — T26a SPP payload flags (causerSkills / brawlinBrutes
     expect(event.kind).toBe("casualty");
     expect(event.payload).toMatchObject({ causerSkills: [] });
     expect(event.payload).not.toHaveProperty("brawlinBrutes");
+  });
+});
+
+describe("POST .../live — closing-phase MVP draw (drawMvp)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    isAuthEnabledMock.mockReturnValue(true);
+    prismaMock.team.findMany.mockResolvedValue([]);
+    drawLiveMvpMock.mockResolvedValue({
+      seq: 9,
+      view: { seq: 9 },
+      draw: { playerId: "p3", roll: 3 },
+      mvp: null,
+    });
+  });
+
+  function finishedSetup(sessionId = "owner-1") {
+    authMock.mockResolvedValue(authSession(sessionId));
+    prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
+    prismaMock.liveMatch.findFirst.mockResolvedValue({
+      ...readyRow(8),
+      status: "finished",
+      finishedAt: new Date(2000).toISOString(),
+    });
+    liveMatchRowToStateMock.mockReturnValue({
+      ...liveState,
+      seq: 8,
+      status: "finished",
+      finishedAt: 2000,
+      events: [],
+    });
+  }
+
+  function req(body: unknown) {
+    return new Request("http://localhost:3000/api/leagues/lg-1/fixtures/f-1/live", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "content-type": "application/json" },
+    });
+  }
+
+  const six = ["p1", "p2", "p3", "p4", "p5", "p6"];
+  const post = (side: "home" | "away", players: unknown = six) =>
+    POST(req({ type: "drawMvp", side, players }), {
+      params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }),
+    } as never);
+  const fixture = () => startedFixture("f-1", "lg-1");
+
+  it("lets a coach draw for their own side and returns the draw", async () => {
+    finishedSetup("coach-home");
+
+    const res = await post("home");
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ draw: { playerId: "p3", roll: 3 }, mvp: null });
+    expect(drawLiveMvpMock).toHaveBeenCalledWith(
+      expect.objectContaining({ fixtureId: "f-1", side: "home", players: six }),
+      expect.anything(),
+    );
+  });
+
+  it("rejects a coach drawing for the rival with 409", async () => {
+    finishedSetup("coach-home");
+
+    const res = await post("away");
+
+    expect(res.status).toBe(409);
+    expect(drawLiveMvpMock).not.toHaveBeenCalled();
+  });
+
+  it("lets the league admin draw for either absent coach", async () => {
+    finishedSetup("owner-1");
+
+    const res = await post("away");
+
+    expect(res.status).toBe(200);
+    expect(drawLiveMvpMock).toHaveBeenCalledWith(
+      expect.objectContaining({ side: "away", teamId: fixture().awayTeamId }),
+      expect.anything(),
+    );
+  });
+
+  it.each([
+    [400, "Invalid MVP nominations"],
+    [409, "Cannot draw the MVP in current state"],
+  ])("maps a store %i to its error", async (status, error) => {
+    finishedSetup("owner-1");
+    drawLiveMvpMock.mockRejectedValue(Object.assign(new Error("x"), { status }));
+
+    const res = await post("home");
+
+    expect(res.status).toBe(status);
+    expect(await res.json()).toEqual({ error });
+  });
+
+  it("rejects a malformed body with 400", async () => {
+    finishedSetup("owner-1");
+
+    const res = await post("home", "p1");
+
+    expect(res.status).toBe(400);
+    expect(drawLiveMvpMock).not.toHaveBeenCalled();
   });
 });

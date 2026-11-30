@@ -44,6 +44,9 @@ import {
   type ResolutionSideState,
   type ResolutionState,
   type TeamSide,
+  hasMvpDraw,
+  parseMvpDraws,
+  type MvpDraw,
 } from "./liveMatch";
 import { eventAuthorSide, isAckableKind } from "./livePhase";
 import { buildKickoffEvents, type BuildKickoffEventsInput } from "./kickoff";
@@ -1652,6 +1655,9 @@ export async function nominateMvpLiveMatch(
   if (row.status !== "finished") {
     throw Object.assign(new Error("match not finished"), { status: 409 });
   }
+  if (hasMvpDraw(row.pendingResolution)) {
+    throw Object.assign(new Error("mvp already drawn"), { status: 409 });
+  }
   const current = liveMatchRowToState(row);
 
   await deps.prisma.$transaction(async (tx) => {
@@ -1660,26 +1666,7 @@ export async function nominateMvpLiveMatch(
     const existing = await tx.matchResult.findUnique({ where: { fixtureId: input.fixtureId } });
     if (existing) throw Object.assign(new Error("already resolved"), { status: 409 });
 
-    const teams = await tx.team.findMany({
-      where: { id: { in: [input.teamId] } },
-      select: {
-        id: true,
-        raceId: true,
-        roster: true,
-        coaching: true,
-        treasury: true,
-        players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
-      },
-    });
-    const team = teams[0];
-    if (!team) throw Object.assign(new Error("not found"), { status: 404 });
-
-    const rosterIds = eligibleMvpIds(team.roster, parsePersistedJourneymen(row.journeymen)?.[input.side]);
-    const availability = new Map(
-      team.players.map((p) => [p.rosterPlayerId, { alive: p.alive, missNextMatch: p.missNextMatch }]),
-    );
-    const invalid = validateSingleMvpNomination(input.players, rosterIds, availability);
-    if (invalid) throw Object.assign(new Error(invalid), { status: 400 });
+    await assertValidSideNomination(tx, input, row.journeymen);
 
     const nextNominations: MvpNominations = {
       ...parseMvpNominations(row.mvpNominations),
@@ -1710,6 +1697,103 @@ export async function nominateMvpLiveMatch(
   // is empty; a connected rival's modal/conso adjusts from the view frame).
   deps.hub.publish(input.fixtureId, { ...view, events: [] });
   return { seq: next.seq, view };
+}
+
+export interface DrawLiveMvpResult {
+  seq: number;
+  view: ReturnType<typeof toLiveViewState>;
+  draw: MvpDraw;
+  /** Both grantees once the second side has drawn; null while one is pending. */
+  mvp: { home: string; away: string } | null;
+}
+
+/**
+ * Closing phase: stores ONE side's six nominations and draws its MVP with a
+ * server 1D6 in the same write, so the draw is final. `pendingResolution.mvp`
+ * only appears once BOTH sides have drawn; the report commit waits for it.
+ */
+export async function drawLiveMvp(
+  input: NominateMvpInput,
+  deps: StoreDeps,
+): Promise<DrawLiveMvpResult> {
+  const row = await deps.prisma.liveMatch.findFirst({ where: { fixtureId: input.fixtureId } });
+  if (!row) throw Object.assign(new Error("not found"), { status: 404 });
+  if (row.status !== "finished") {
+    throw Object.assign(new Error("match not finished"), { status: 409 });
+  }
+  const draws = parseMvpDraws(row.pendingResolution);
+  if (draws[input.side]) {
+    throw Object.assign(new Error("already drawn"), { status: 409 });
+  }
+
+  const nextNominations: MvpNominations = {
+    ...parseMvpNominations(row.mvpNominations),
+    [input.side]: input.players,
+  };
+  const roll6 = deps.rollD6 ?? rollD6;
+
+  const { draw, mvp } = await deps.prisma.$transaction(async (tx) => {
+    const existing = await tx.matchResult.findUnique({ where: { fixtureId: input.fixtureId } });
+    if (existing) throw Object.assign(new Error("already resolved"), { status: 409 });
+    await assertValidSideNomination(tx, input, row.journeymen);
+
+    const roll = roll6();
+    const draw: MvpDraw = { playerId: computeMvpGrantee(input.players, roll), roll };
+    const nextDraws = { ...draws, [input.side]: draw };
+    const mvp =
+      nextDraws.home && nextDraws.away
+        ? { home: nextDraws.home.playerId, away: nextDraws.away.playerId }
+        : null;
+    const mvpDraws = Object.fromEntries(
+      Object.entries(nextDraws).filter(([, value]) => value !== null),
+    );
+    const updated = await tx.liveMatch.updateMany({
+      where: { id: row.id, seq: row.seq },
+      data: {
+        mvpNominations: nextNominations as unknown as Prisma.InputJsonValue,
+        pendingResolution: { mvpDraws, ...(mvp ? { mvp } : {}) } as unknown as Prisma.InputJsonValue,
+        seq: row.seq + 1,
+      },
+    });
+    if (updated.count === 0) throw Object.assign(new Error("seq conflict"), { status: 409 });
+    return { draw, mvp };
+  });
+
+  const view = toLiveViewState(
+    { ...liveMatchRowToState(row), seq: row.seq + 1, mvpNominations: nextNominations },
+    input.now,
+    { viewerSide: input.side },
+  );
+  deps.hub.publish(input.fixtureId, { ...view, events: [] });
+  return { seq: row.seq + 1, view, draw, mvp };
+}
+
+/** The side's six must be distinct, fielded-or-roster and available (400). */
+async function assertValidSideNomination(
+  tx: StoreTx,
+  input: NominateMvpInput,
+  journeymen: Prisma.JsonValue | null,
+): Promise<void> {
+  const teams = await tx.team.findMany({
+    where: { id: { in: [input.teamId] } },
+    select: {
+      id: true,
+      raceId: true,
+      roster: true,
+      coaching: true,
+      treasury: true,
+      players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
+    },
+  });
+  const team = teams[0];
+  if (!team) throw Object.assign(new Error("not found"), { status: 404 });
+
+  const rosterIds = eligibleMvpIds(team.roster, parsePersistedJourneymen(journeymen)?.[input.side]);
+  const availability = new Map(
+    team.players.map((p) => [p.rosterPlayerId, { alive: p.alive, missNextMatch: p.missNextMatch }]),
+  );
+  const invalid = validateSingleMvpNomination(input.players, rosterIds, availability);
+  if (invalid) throw Object.assign(new Error(invalid), { status: 400 });
 }
 
 /** RAU-51: the side a coach nominates for + their own side's team id. */
@@ -1744,6 +1828,9 @@ export async function rollLiveMvp(
   if (!row) throw Object.assign(new Error("not found"), { status: 404 });
   if (row.status !== "finished") {
     throw Object.assign(new Error("match not finished"), { status: 409 });
+  }
+  if (hasMvpDraw(row.pendingResolution)) {
+    throw Object.assign(new Error("mvp already drawn"), { status: 409 });
   }
   const nominations = parseMvpNominations(row.mvpNominations);
   if (!nominations.home || !nominations.away) {
@@ -3005,6 +3092,9 @@ export async function resolutionMvpReveal(
   const row = await loadResolutionRow(input.fixtureId, deps);
   if (row.status !== "finished") {
     throw Object.assign(new Error("match not finished"), { status: 409 });
+  }
+  if (hasMvpDraw(row.pendingResolution) && !parseMvpGrantees(row.pendingResolution).home) {
+    throw Object.assign(new Error("mvp draw in progress"), { status: 409 });
   }
   const current = parseResolutionState(row.resolutionState);
   const nominations = parseMvpNominations(row.mvpNominations);
