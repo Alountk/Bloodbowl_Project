@@ -611,6 +611,7 @@ export async function POST(
       // — inside this transaction, never as a read-then-write outside it — and
       // a begun wizard rejects with 409 before any mutation. (The reverse order
       // is safe: the wizard's own `matchResult` guard 409s after this commit.)
+      let lockedSeq = 0;
       if (fixture.liveMatch) {
         // Lock the live row first (a no-op write): a draw now either committed
         // already, and the re-read sees it, or waits and then fails its own
@@ -621,8 +622,9 @@ export async function POST(
         });
         const progress = await tx.liveMatch.findUnique({
           where: { id: fixture.liveMatch.id },
-          select: { resolutionState: true, pendingResolution: true },
+          select: { seq: true, resolutionState: true, pendingResolution: true },
         });
+        lockedSeq = progress?.seq ?? 0;
         if (resolutionBegun(parseResolutionState(progress?.resolutionState ?? null))) {
           throw new ResolutionStartedError();
         }
@@ -678,10 +680,11 @@ export async function POST(
           ],
         });
         // Bump the LiveMatch row seq past BOTH mvp seqs so the next live/result
-        // transition's event (seq = row.seq + 1) never collides (D20).
+        // transition's event (seq = row.seq + 1) never collides (D20), and
+        // always past the locked value so a waiting draw fails its seq guard.
         await tx.liveMatch.updateMany({
           where: { id: lm.id },
-          data: { seq: awaySeq },
+          data: { seq: Math.max(awaySeq, lockedSeq + 1) },
         });
       }
       await tx.fixture.update({

@@ -2059,6 +2059,28 @@ describe("POST /api/.../[fixtureId]/result — closing-phase MVP gate", () => {
     );
   });
 
+  it("always moves the live row past the value it locked, so a waiting draw fails", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(finishedLiveFixture(null));
+    // The row sits above the last event seq (7), where the two mvp events end at 9.
+    prismaMock.liveMatch.findUnique.mockResolvedValue({
+      seq: 9,
+      resolutionState: null,
+      pendingResolution: null,
+    });
+
+    const res = await callRoute("POST", {
+      ...validBody,
+      home: { ...validBody.home, mvp: { grantee: "client-home" } },
+      away: { ...validBody.away, mvp: { grantee: "client-away" } },
+    });
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.liveMatch.updateMany).toHaveBeenLastCalledWith({
+      where: { id: "lm-1" },
+      data: { seq: 10 },
+    });
+  });
+
   it("does not save the report while only one side has drawn", async () => {
     prismaMock.fixture.findFirst.mockResolvedValue(
       finishedLiveFixture({ mvpDraws: { home: draw("journeyman-1") } }),
