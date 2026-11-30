@@ -298,7 +298,15 @@ describe("MAW-10 · Guards preserved (MAW-1 mirrors, server stays authoritative)
     ).toBe(false);
     // An already-reported fixture (route 409 "already has a result").
     expect(canCloseActa({ ...detail, result: { ...reportedResult() } }, LEAGUE, PARTICIPANT)).toBe(false);
-    // A non-scheduled fixture is not a result-load target either.
+    // A match played without ever being dated is still "pending": it closes too.
+    expect(
+      canCloseActa(
+        { ...detail, fixture: { ...detail.fixture, status: "pending", scheduledAt: null } },
+        LEAGUE,
+        PARTICIPANT,
+      ),
+    ).toBe(true);
+    // A played fixture is not a result-load target.
     expect(
       canCloseActa(
         { ...detail, fixture: { ...detail.fixture, status: "played" } },

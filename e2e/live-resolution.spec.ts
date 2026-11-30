@@ -1081,3 +1081,118 @@ test("a refresh mid-flow RESUMES the wizard at the persisted step (the card show
     await league.close();
   }
 });
+
+/** One coach nominates six in the match's closing phase and draws their MVP. */
+async function drawOwnMvp(page: Page, side: "home" | "away") {
+  const section = page.getByRole("region", { name: "Después del partido" });
+  await section.getByRole("button", { name: "Completar cierre" }).click();
+  const dialog = page.getByRole("dialog", { name: "Cierre del partido" });
+  // A coach only ever gets their own side, even when they own the league.
+  await expect(dialog.getByTestId(/^closing-mvp-/)).toHaveCount(1);
+  const panel = dialog.getByTestId(`closing-mvp-${side}`);
+  await expect(panel.getByText("Human Lineman").first()).toBeVisible();
+  const players = panel.getByRole("checkbox");
+  for (let i = 0; i < 6; i++) await players.nth(i).check();
+  await panel.getByRole("button", { name: "Sortear MVP" }).click();
+}
+
+/**
+ * Closing phase on the V2 match view (`bb-ui=next`), against the real database:
+ * each coach draws their own MVP, nothing is saved after the first draw, and
+ * the second one signs the report with the automatic end-of-match rolls.
+ */
+test("closing phase: both coaches draw their MVP and the report signs itself", async ({ browser }) => {
+  const tag = Date.now().toString(36);
+  const league = await buildLeague(browser, tag, 1);
+  try {
+    const { admin, leagueId, teams } = league;
+    const { fixtureId, homeTeamName, homeScorerId, homePage, awayPage } = await roundOne(admin, leagueId, teams);
+    await consentAndBegin(homePage, awayPage, leagueId, fixtureId);
+    // A home touchdown gives the match a winner, so both teams roll their fans.
+    const state = await admin.request.get(`/api/leagues/${leagueId}/fixtures/${fixtureId}`);
+    const { live } = (await state.json()) as { live: { activeSide: "home" | "away" } };
+    if (live.activeSide === "away") {
+      await liveCommand(awayPage, leagueId, fixtureId, { type: "endTurn", turnover: false });
+    }
+    await liveCommand(homePage, leagueId, fixtureId, { type: "td", side: "home", playerRosterId: homeScorerId });
+    const ended = await liveCommand(admin, leagueId, fixtureId, { type: "endMatch" });
+    expect(ended.status).toBe("finished");
+
+    const matchUrl = `/leagues/${leagueId}/fixtures/${fixtureId}`;
+    for (const page of [homePage, awayPage]) {
+      await page.context().addCookies([{ name: "bb-ui", value: "next", url: new URL(page.url()).origin }]);
+      await page.goto(matchUrl);
+    }
+    const detailOf = async () => {
+      const res = await admin.request.get(`/api/leagues/${leagueId}/fixtures/${fixtureId}`);
+      expect(res.status()).toBe(200);
+      return (await res.json()) as {
+        fixture: { status: string };
+        live: {
+          mvpDraws: Record<"home" | "away", { playerId: string; roll: number } | null>;
+          events: { kind: string; payload: Record<string, { total?: number }> }[];
+        };
+        result: {
+          scores: {
+            home: { winnings: number; ff: number; fanRoll: number; fansBefore: number; postFf: number };
+            away: { winnings: number; ff: number; fanRoll: number; fansBefore: number; postFf: number };
+            mvp: { home: string; away: string };
+          };
+        } | null;
+      };
+    };
+
+    // First draw: it shows in the match, and nothing is saved yet.
+    await drawOwnMvp(homePage, "home");
+    const homeDialog = homePage.getByRole("dialog", { name: "Cierre del partido" });
+    await expect(homeDialog.getByText("Esperando al contrincante…")).toBeVisible();
+    await expect(homeDialog.getByRole("checkbox")).toHaveCount(0);
+    await expect(homeDialog.getByRole("listitem")).toHaveCount(6);
+    const afterFirst = await detailOf();
+    expect(afterFirst.live.mvpDraws.home).not.toBeNull();
+    expect(afterFirst.live.mvpDraws.away).toBeNull();
+    expect(afterFirst.result).toBeNull();
+    // This match was never dated, so it stays "pending" until it is reported.
+    expect(afterFirst.fixture.status).toBe("pending");
+
+    // One closing flow per match: the classic wizard is now refused.
+    const classic = await homePage.request.post(`/api/leagues/${leagueId}/fixtures/${fixtureId}/live`, {
+      data: { type: "resolutionWinningsSeen", side: "home" },
+    });
+    expect(classic.status()).toBe(409);
+
+    // Second draw: the report signs itself.
+    await drawOwnMvp(awayPage, "away");
+    await expect(
+      awayPage.getByRole("region", { name: "Después del partido" }).getByText("Acta firmada"),
+    ).toBeVisible({ timeout: 30_000 });
+    await waitFixturePlayed(admin, leagueId, fixtureId, 1);
+
+    const signed = await detailOf();
+    const scores = signed.result!.scores;
+    expect(scores.mvp).toEqual({
+      home: signed.live.mvpDraws.home!.playerId,
+      away: signed.live.mvpDraws.away!.playerId,
+    });
+    const attendance = signed.live.events.find((event) => event.kind === "fan_factor")!.payload;
+    for (const side of ["home", "away"] as const) {
+      expect(scores[side].ff).toBe(attendance[side].total);
+      expect(scores[side].winnings).toBeGreaterThan(0);
+      expect(scores[side].fanRoll).toBeGreaterThanOrEqual(1);
+      // The winner can only gain a fan and the loser only lose one.
+      const change = scores[side].postFf - scores[side].fansBefore;
+      expect(side === "home" ? [0, 1] : [-1, 0]).toContain(change);
+    }
+
+    // The other coach sees the same signed result, with no way back in.
+    await homePage.goto(matchUrl);
+    const section = homePage.getByRole("region", { name: "Después del partido" });
+    await expect(section.getByText("Acta firmada")).toBeVisible();
+    await expect(section.getByText(/Factor fan: (sube|baja|se mantiene)/)).toHaveCount(2);
+    await expect(section.getByText(/Ganancias/)).toHaveCount(2);
+    await expect(section.getByRole("button")).toHaveCount(0);
+    await expect(homePage.getByText(homeTeamName).first()).toBeVisible();
+  } finally {
+    await league.close();
+  }
+});

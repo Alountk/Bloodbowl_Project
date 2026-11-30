@@ -42,7 +42,7 @@ import type { RosterPlayerRef } from "./MatchResolveModal";
  *
  * `canCloseActa` mirrors the MAW-1 guards client-side exactly as the legacy
  * surfaces do (MatchCard's `canLoadResult` actor/lifecycle clauses + the result
- * route's actor gate): result load only for participant/admin on a scheduled,
+ * route's actor gate): result load only for participant/admin on an unplayed,
  * non-reported fixture with a FINISHED live match, `leagueFinished` hides
  * everything, and live-active hides the result load.
  */
@@ -61,8 +61,8 @@ export interface ActaClosureViewer {
  *    `(isParticipant || isLeagueOwner)` with `isParticipant` = the two fixture
  *    captains and `isLeagueOwner` = `isOwnerEquivalent` (league owner or
  *    `leagues.manage` holder, exactly the result route's actor gate);
- *  - on a scheduled fixture (`fixture.status === "scheduled"`), never a
- *    reported one (route 409 "already has a result");
+ *  - on an unplayed fixture (`scheduled`, or `pending` when never dated),
+ *    never a reported one (route 409 "already has a result");
  *  - `leagueFinished` hides everything (RAU-40 / route 409);
  *  - live-active hides result load (MatchCard `!liveActive`) — the closure
  *    exists only for a FINISHED live match.
@@ -74,7 +74,9 @@ export function canCloseActa(
 ): boolean {
   if (league.status === "finished") return false;
   if (detail.result != null) return false;
-  if (detail.fixture.status !== "scheduled") return false;
+  // "pending" is an unplayed fixture without a date; live matches can be played
+  // on one, and the server reports any fixture that has no result yet.
+  if (detail.fixture.status !== "scheduled" && detail.fixture.status !== "pending") return false;
   if (detail.live == null || detail.live.status !== "finished") return false;
   const userId = viewer.id ?? null;
   const isParticipant =
