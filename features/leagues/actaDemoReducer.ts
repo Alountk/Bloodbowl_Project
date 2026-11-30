@@ -14,6 +14,7 @@ import type {
   LiveMatchEventDto,
   LiveMatchViewState,
 } from "./api";
+import type { ClosingReport } from "./actaClosure";
 import { MIN, liveState, matchDetail, narrativeEvents } from "./actaFlow.fixtures";
 import { fanFactorOf, type FanFactorLine } from "./actaPreMatch";
 import type { PreMatchCommit } from "./actaPreMatchWizard";
@@ -99,6 +100,8 @@ export interface ActaDemoState extends LiveMatchViewState {
   submittedBy: "home" | "away" | null;
   /** Closing phase: each side's MVP draw. Optional so older saves still load. */
   mvpDraws?: MvpDraws;
+  /** The automatic end-of-match results, once the demo report is signed. */
+  closingReport?: ClosingReport;
   nextSeq: number;
   /** Fase 1 · Pre-partido capture (S5) — see `ActaDemoPreMatch`. */
   preMatch: ActaDemoPreMatch | null;
@@ -129,10 +132,9 @@ export type ActaDemoAction =
     }
   | { type: "switchPerspective"; side: "home" | "away" }
   | { type: "setAutoFollow"; on: boolean }
-  | { type: "submitClosure"; side: "home" | "away" }
+  | { type: "submitClosure"; side: "home" | "away"; report?: ClosingReport }
   | { type: "openClosure" }
-  | { type: "closeClosure" }
-  | { type: "recordMvpDraw"; side: "home" | "away"; draw: MvpDraw }
+  | { type: "recordMvpDraw"; side: "home" | "away"; draw: MvpDraw; players: string[] }
   | { type: "finish" }
   | { type: "reset"; scenario: DemoScenario }
   | { type: "commitPreMatch"; commit: PreMatchCommit }
@@ -929,19 +931,29 @@ export function actaDemoReducer(
     case "setAutoFollow":
       return { ...state, autoFollow: action.on };
     case "submitClosure":
-      return { ...state, submittedBy: action.side };
+      return {
+        ...state,
+        submittedBy: action.side,
+        ...(action.report ? { closingReport: action.report } : {}),
+      };
     case "openClosure":
       return state.status === "finished" && !state.closureOpen
         ? { ...state, closureOpen: true }
         : state;
-    case "closeClosure":
-      return state.closureOpen ? { ...state, closureOpen: false } : state;
     case "recordMvpDraw": {
       const draws = state.mvpDraws ?? { home: null, away: null };
       // A draw is final, as on the server.
       return draws[action.side]
         ? state
-        : { ...state, mvpDraws: { ...draws, [action.side]: action.draw } };
+        : {
+            ...state,
+            mvpDraws: { ...draws, [action.side]: action.draw },
+            mvpNominations: {
+              home: state.mvpNominations?.home ?? null,
+              away: state.mvpNominations?.away ?? null,
+              [action.side]: action.players,
+            },
+          };
     }
     case "finish":
       return state.status === "finished"

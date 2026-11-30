@@ -13,7 +13,7 @@ import {
 } from "./api";
 import type { LeagueAccess } from "./useLeagueName";
 import { buildResultPrefill } from "./resultPrefill";
-import { fanFactorOf, inducementsOf, latestWeather } from "./actaPreMatch";
+import { fanFactorOf, latestWeather } from "./actaPreMatch";
 import {
   actaPrefill,
   buildActaPayload,
@@ -23,25 +23,22 @@ import {
 } from "./acta/actaState";
 import { ClosingMvp } from "./acta/ClosingMvp";
 import { PhaseDialog } from "./phaseDialog";
-import { StepRevisar, validateActa } from "./acta/StepRevisar";
+import { validateActa } from "./acta/StepRevisar";
 import { eligiblePlayers } from "./liveActionEntry";
 import type { RosterPlayerRef } from "./MatchResolveModal";
 
 /**
- * T5 Slice F (MAW-10 · Single Closure Surface) — the unified match closure that
- * runs from the Acta en Vivo sheet on V2, replacing the
- * `MatchResolveModal`/`MatchActaWizard` duplication ON THAT SURFACE (V1 keeps
- * both legacy modals byte-identical).
+ * The closing phase of a finished live match («Después del partido»). It lives
+ * in the match like the pre-match section: each coach opens their own part,
+ * nominates six players and draws their MVP, and can go back in read-only until
+ * the report is signed. Each drawn MVP shows in the match at once. When both
+ * exist the report is signed by itself — whether or not a dialog is open — and
+ * the automatic end-of-match rolls show here.
  *
- * The acta is DERIVED from the live capture through the Slice E pipeline
- * (`buildResultPrefill` → `actaPrefill`). The only thing a coach does here is
- * nominate six players for the MVP draw (`ClosingMvp`). Everything else is
- * automatic: the attendance fan factor comes from the recorded pre-match roll,
- * the server rolls the pending casualty dice and the fan 1D6, and the report is
- * saved as soon as both teams have drawn. Events captured live are NEVER
- * re-keyed: they only appear in the read-only review (`StepRevisar`).
- * Submission goes through the acta/result path (`buildActaPayload` →
- * `submitResult`); the server stays authoritative.
+ * The acta is DERIVED from the live capture (`buildResultPrefill` →
+ * `actaPrefill`); nothing captured live is ever re-keyed. The attendance fan
+ * factor comes from the recorded pre-match roll and the server rolls the rest;
+ * it stays authoritative on `submitResult`.
  *
  * `canCloseActa` mirrors the MAW-1 guards client-side exactly as the legacy
  * surfaces do (MatchCard's `canLoadResult` actor/lifecycle clauses + the result
@@ -91,100 +88,126 @@ export function canCloseActa(
   return isParticipant || isAdmin;
 }
 
-export interface ActaClosureProps {
+/** One side's automatic end-of-match results, once the report is signed. */
+export interface ClosingTeamReport {
+  winnings: number | null;
+  /** The post-match dedicated-fans 1D6 and the value it left. */
+  fanRoll: number | null;
+  fans: number | null;
+  /** This team's injured players. */
+  injuries: { playerId: string; kind: string }[];
+}
+
+export interface ClosingReport {
+  home: ClosingTeamReport;
+  away: ClosingTeamReport;
+}
+
+/** The report as the saved result records it. */
+export function closingReportOf(result: MatchDetail["result"]): ClosingReport | null {
+  if (!result) return null;
+  const sideOf = (side: "home" | "away"): ClosingTeamReport => {
+    const scores = result.scores[side];
+    return {
+      winnings: scores.winnings ?? null,
+      fanRoll: scores.fanRoll ?? null,
+      fans: scores.postFf ?? null,
+      injuries: (scores.casualties ?? []).map((casualty) => ({
+        playerId: casualty.rosterPlayerId,
+        kind: casualty.outcome.kind,
+      })),
+    };
+  };
+  return { home: sideOf("home"), away: sideOf("away") };
+}
+
+export interface ActaClosingSectionProps {
   detail: MatchDetail;
   league: LeagueAccess;
   viewer: ActaClosureViewer;
-  /** Collapses the surface back to the sheet (the acta stays derived). */
-  onClose: () => void;
-  /** Refreshes the match detail after a successful submission. */
-  onSubmitted: () => void | Promise<void>;
-  /** Re-reads the match: after a draw, and while the other one is missing. */
-  onRefresh?: () => void | Promise<void>;
+  /** Re-reads the match: after a draw, and while the report is unsigned. */
+  onRefresh: () => void | Promise<void>;
+  /** Refreshes the match after this screen signed the report. */
+  onSigned: () => void | Promise<void>;
+  /** The signed report; derived from the saved result when omitted. */
+  report?: ClosingReport | null;
 }
+
+type Side = "home" | "away";
+
+const SIDES = ["home", "away"] as const;
 
 /** The roster refs for one team: id/name (+ dorsal/positional for pickers). */
-function rosterRefsOf(team: MatchTeamDetail, eligibleOnly: boolean): RosterPlayerRef[] {
-  const eligible = new Set(eligiblePlayers(team.players).map((p) => p.rosterPlayerId));
-  const refs: RosterPlayerRef[] = [];
-  team.players.forEach((player, index) => {
-    if (eligibleOnly && !eligible.has(player.rosterPlayerId)) return;
-    refs.push({
-      id: player.rosterPlayerId,
-      name: player.name,
-      dorsal: index + 1,
-      positionalKey: player.positionalKey,
-      ...(player.journeyman ? { journeyman: true } : {}),
-    });
-  });
-  return refs;
+function rosterRefsOf(team: MatchTeamDetail): RosterPlayerRef[] {
+  return team.players.map((player, index) => ({
+    id: player.rosterPlayerId,
+    name: player.name,
+    dorsal: index + 1,
+    positionalKey: player.positionalKey,
+    ...(player.journeyman ? { journeyman: true } : {}),
+  }));
 }
 
-/** How often the closure re-reads the match while a draw is missing. */
+/** How often an unsigned closing phase re-reads the match. */
 const DRAW_POLL_MS = 5000;
 
 const NO_DRAWS: MvpDraws = { home: null, away: null };
 
-export function ActaClosure({
+/** Thousands grouping ("65.000"). */
+function formatGold(amount: number): string {
+  return amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+/** The acta derived from the live capture plus the recorded fan factor. */
+function deriveActa(detail: MatchDetail): ActaState {
+  if (!detail.live) return emptyActaState();
+  const events = detail.live.events;
+  const derived = actaPrefill(
+    buildResultPrefill(detail.live),
+    weatherOptionForKind(latestWeather(events, null).value),
+  );
+  return {
+    ...derived,
+    home: { ...derived.home, ff: fanFactorOf(events, "home")?.total },
+    away: { ...derived.away, ff: fanFactorOf(events, "away")?.total },
+  };
+}
+
+export function ActaClosingSection({
   detail,
   league,
   viewer,
-  onClose,
-  onSubmitted,
   onRefresh,
-}: ActaClosureProps) {
+  onSigned,
+  report: reportOverride,
+}: ActaClosingSectionProps) {
   const { t } = useI18n();
-  // MAW-10 "Guards preserved": a fixture that is not playable by the current
-  // viewer is denied exactly as the MAW-1 guards require — no form, no submit.
-  const allowed = canCloseActa(detail, league, viewer);
-
-  const [submitError, setSubmitError] = useState<string | null>(null);
-
-  // The DERIVED acta (Slice E pipeline), seeded once at mount, plus the
-  // recorded pre-match fan factor. Nothing in it is editable.
-  const [state] = useState<ActaState>(() => {
-    if (!detail.live) return emptyActaState();
-    const derived = actaPrefill(
-      buildResultPrefill(detail.live),
-      weatherOptionForKind(latestWeather(detail.live.events, null).value),
-    );
-    const events = detail.live.events;
-    return {
-      ...derived,
-      home: { ...derived.home, ff: fanFactorOf(events, "home")?.total },
-      away: { ...derived.away, ff: fanFactorOf(events, "away")?.total },
-    };
-  });
-
-  const homeName = detail.homeTeam.name;
-  const awayName = detail.awayTeam.name;
-  const homeRoster = useMemo(() => rosterRefsOf(detail.homeTeam, false), [detail.homeTeam]);
-  const awayRoster = useMemo(() => rosterRefsOf(detail.awayTeam, false), [detail.awayTeam]);
+  const report = reportOverride ?? closingReportOf(detail.result);
+  const allowed = report == null && canCloseActa(detail, league, viewer);
+  const names = { home: detail.homeTeam.name, away: detail.awayTeam.name };
+  const rosters = useMemo(
+    () => ({ home: rosterRefsOf(detail.homeTeam), away: rosterRefsOf(detail.awayTeam) }),
+    [detail.homeTeam, detail.awayTeam],
+  );
+  const playerName = (side: Side, id: string) =>
+    rosters[side].find((player) => player.id === id)?.name ?? id;
   // Nominees follow the server rule: alive and available, journeymen included.
-  const homeMvpRoster = useMemo(() => rosterRefsOf(detail.homeTeam, true), [detail.homeTeam]);
-  const awayMvpRoster = useMemo(() => rosterRefsOf(detail.awayTeam, true), [detail.awayTeam]);
+  const nominable = (side: Side) => {
+    const team = side === "home" ? detail.homeTeam : detail.awayTeam;
+    const eligible = new Set(eligiblePlayers(team.players).map((p) => p.rosterPlayerId));
+    return rosters[side].filter((player) => eligible.has(player.id));
+  };
 
   // A draw made here shows at once; the next read of the match confirms it.
   const [localDraws, setLocalDraws] = useState<Partial<MvpDraws>>({});
   const served = detail.live?.mvpDraws ?? NO_DRAWS;
-  const draws: MvpDraws = {
-    home: served.home ?? localDraws.home ?? null,
-    away: served.away ?? localDraws.away ?? null,
-  };
-  const waitingForDraws = allowed && (!draws.home || !draws.away);
-
-  const refreshRef = useRef(onRefresh);
-  useEffect(() => {
-    refreshRef.current = onRefresh;
-  });
-  useEffect(() => {
-    if (!waitingForDraws) return;
-    const timer = window.setInterval(() => void refreshRef.current?.(), DRAW_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [waitingForDraws]);
+  const saved = detail.result?.scores.mvp;
+  const drawOf = (side: Side) => served[side] ?? localDraws[side] ?? null;
+  const draws: MvpDraws = { home: drawOf("home"), away: drawOf("away") };
+  const mvpOf = (side: Side) => draws[side]?.playerId ?? saved?.[side] ?? null;
 
   const userId = viewer.id ?? null;
-  const ownSide =
+  const ownSide: Side | null =
     userId == null
       ? null
       : detail.fixture.homeOwner?.id === userId
@@ -192,159 +215,208 @@ export function ActaClosure({
         : detail.fixture.awayOwner?.id === userId
           ? "away"
           : null;
-  // The live route admits only the two coaches and the league owner.
-  const accessTo = (side: "home" | "away") =>
-    side === ownSide ? "own" : userId != null && userId === league.ownerId ? "absent" : "none";
+  // A coach of this match only ever gets their own side; a league admin who
+  // does not play it may adjust both (the live route admits the league owner).
+  const adjusting = ownSide == null && userId != null && userId === league.ownerId;
+  const mySides: readonly Side[] = ownSide ? [ownSide] : adjusting ? SIDES : [];
 
-  const drawSide = async (side: "home" | "away", players: string[]) => {
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<Record<Side, string[]>>({ home: [], away: [] });
+
+  const refreshRef = useRef(onRefresh);
+  useEffect(() => {
+    refreshRef.current = onRefresh;
+  });
+  const isSigned = report != null;
+  useEffect(() => {
+    if (isSigned) return;
+    const timer = window.setInterval(() => void refreshRef.current(), DRAW_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [isSigned]);
+
+  const drawSide = async (side: Side, players: string[]) => {
     try {
       const { draw } = await drawMvp(detail.fixture.leagueId, detail.fixture.id, side, players);
       setLocalDraws((prev) => ({ ...prev, [side]: draw }));
     } finally {
-      await onRefresh?.();
+      await onRefresh();
     }
   };
 
-  // The drawn players are the acta's MVPs; nothing else can set them.
+  // Signing: the drawn players are the acta's MVPs; nothing else can set them.
+  // `validateActa` also checks the captured touchdowns add up to the score.
+  const [derived] = useState(() => deriveActa(detail));
   const acta: ActaState = {
-    ...state,
-    home: { ...state.home, mvpGrantee: draws.home?.playerId ?? "" },
-    away: { ...state.away, mvpGrantee: draws.away?.playerId ?? "" },
+    ...derived,
+    home: { ...derived.home, mvpGrantee: draws.home?.playerId ?? "" },
+    away: { ...derived.away, mvpGrantee: draws.away?.playerId ?? "" },
   };
+  const bothDrawn = Boolean(draws.home && draws.away);
+  const validation = validateActa(acta, names.home, names.away);
+  const ready = allowed && bothDrawn && validation.ok;
+  const [signFailed, setSignFailed] = useState(false);
 
-  // The report waits for both draws; `validateActa` also checks that the
-  // captured touchdowns add up to the score.
-  const validation = validateActa(acta, homeName, awayName);
-  const ready = allowed && Boolean(draws.home && draws.away) && validation.ok;
-
-  const submitActa = async () => {
-    setSubmitError(null);
+  const sign = async () => {
+    setSignFailed(false);
     try {
       const payload: ResultPayload = buildActaPayload(acta);
       await submitResult(detail.fixture.leagueId, detail.fixture.id, payload);
-      await onSubmitted();
+      await onSigned();
     } catch {
-      setSubmitError(t("acta.saveError"));
-      // The rival's screen may have saved it first: the refresh settles it.
-      await onRefresh?.();
+      setSignFailed(true);
+      // The rival's screen may have signed first: the refresh settles it.
+      await onRefresh();
     }
   };
 
-  // Saves by itself, once; a failure leaves the manual retry.
-  const submitRef = useRef(submitActa);
+  // Signs by itself, once; a failure leaves the manual retry.
+  const signRef = useRef(sign);
   useEffect(() => {
-    submitRef.current = submitActa;
+    signRef.current = sign;
   });
-  const autoSavedRef = useRef(false);
+  const autoSignedRef = useRef(false);
   useEffect(() => {
-    if (!ready || autoSavedRef.current) return;
-    autoSavedRef.current = true;
-    queueMicrotask(() => void submitRef.current());
+    if (!ready || autoSignedRef.current) return;
+    autoSignedRef.current = true;
+    queueMicrotask(() => void signRef.current());
   }, [ready]);
 
+  const pendingMine = mySides.some((side) => !draws[side]);
+  const entryLabel = adjusting
+    ? "Ajustar cierre (administrador)"
+    : pendingMine
+      ? "Completar cierre"
+      : "Ver mi cierre";
+
   return (
-    <PhaseDialog label="Cierre del partido" onClose={onClose}>
-      <section
-        data-testid="acta-closure"
-        aria-label="Cierre del acta"
-        className="space-y-4 bg-background px-3.5 py-4"
-      >
-        {!allowed ? (
-          <div
-            data-testid="acta-closure-denied"
-            role="alert"
-            className="border border-red bg-panel px-4 py-4"
-          >
-            <p className="font-display text-sm font-bold text-red">Cierre no disponible</p>
-            <p className="mt-1 text-sm text-slate-700">
-              Solo los entrenadores participantes o el administrador de la liga
-              pueden cerrar el acta de este partido.
-            </p>
-          </div>
-        ) : (
-          <>
-            <header className="border border-border bg-panel px-4 py-3">
-              <h2 className="font-display text-sm font-bold text-navy">Cierre del acta</h2>
-              <p className="mt-1 text-xs text-slate-600">
-                El acta se deriva de la captura en vivo. Cada entrenador elige 6 jugadores
-                para el MVP; las tiradas pendientes y la afición son automáticas.
-              </p>
-              <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.06em] text-slate">
-                Marcador final · derivado del directo
-              </p>
-              <p className="font-display text-2xl font-semibold leading-none text-navy">
-                {homeName} {state.home.score} <span className="text-endzone">–</span>{" "}
-                {state.away.score} {awayName}
-              </p>
-            </header>
+    <section
+      aria-label="Después del partido"
+      data-testid="acta-closing"
+      className="mt-4 border border-navy/20 bg-white p-4"
+    >
+      <h2 className="text-lg font-bold text-navy">Después del partido</h2>
+      {report ? (
+        <p role="status" className="text-sm font-bold text-navy">
+          Acta firmada
+        </p>
+      ) : null}
 
-            <section aria-label={t("acta.step.mvp")} className="border border-border bg-panel p-3">
-              <h3 className="font-display text-sm font-bold text-navy">{t("acta.step.mvp")}</h3>
-              <div className="mt-2 space-y-3">
-                {(ownSide === "away" ? (["away", "home"] as const) : (["home", "away"] as const)).map(
-                  (side) => (
-                    <ClosingMvp
-                      key={side}
-                      side={side}
-                      teamName={side === "home" ? homeName : awayName}
-                      roster={side === "home" ? homeMvpRoster : awayMvpRoster}
-                      draw={draws[side]}
-                      access={accessTo(side)}
-                      onDraw={(players) => drawSide(side, players)}
-                    />
-                  ),
+      <ul className="mt-2 space-y-2">
+        {SIDES.map((side) => {
+          const mvp = mvpOf(side);
+          const die = draws[side]?.roll;
+          const team = report?.[side];
+          return (
+            <li key={side} className="border border-border px-3 py-2 text-sm text-ink">
+              <p>
+                <b>{names[side]}</b>:{" "}
+                {mvp ? (
+                  <>
+                    MVP {playerName(side, mvp)}
+                    {die == null ? "" : ` · 1D6: ${die}`}
+                  </>
+                ) : (
+                  <span className="text-slate">MVP pendiente</span>
                 )}
-              </div>
-            </section>
+              </p>
+              {team ? (
+                <ul className="mt-1 text-xs text-slate-700">
+                  {team.winnings == null ? null : (
+                    <li>
+                      Ganancias {formatGold(team.winnings)} {t("acta.gold")}
+                    </li>
+                  )}
+                  {team.fans == null ? null : (
+                    <li>
+                      Hinchas {team.fanRoll == null ? "" : `1D6: ${team.fanRoll} `}→ {team.fans}
+                    </li>
+                  )}
+                  {team.injuries.map((injury, index) => (
+                    <li key={`${injury.playerId}-${index}`}>
+                      {playerName(side, injury.playerId)}: {t(`acta.band.${injury.kind}`)}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
 
-            <section className="border border-border bg-panel p-3">
-              <StepRevisar
-                state={acta}
-                homeName={homeName}
-                awayName={awayName}
-                homeRoster={homeRoster}
-                awayRoster={awayRoster}
-                inducementCards={{
-                  home: inducementsOf(detail, "home"),
-                  away: inducementsOf(detail, "away"),
-                }}
-              />
-            </section>
+      {report ? null : bothDrawn && !validation.ok ? (
+        <div role="alert" className="mt-2 text-sm font-semibold text-red">
+          {validation.errors.map((error) => (
+            <p key={`${error.key}-${error.params?.team ?? ""}`}>{t(error.key, error.params)}</p>
+          ))}
+        </div>
+      ) : signFailed ? (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm font-semibold text-red">
+            {t("acta.saveError")}
+          </p>
+          <button
+            type="button"
+            onClick={() => void sign()}
+            className="min-h-11 rounded-sm bg-red px-4 py-2 text-sm font-bold text-white hover:bg-red-hover"
+          >
+            Reintentar firma
+          </button>
+        </div>
+      ) : (
+        <p role="status" className="mt-2 text-xs text-slate-600">
+          {bothDrawn
+            ? "Firmando el acta…"
+            : "El acta se firma sola cuando los dos equipos tengan MVP."}
+        </p>
+      )}
 
-            <footer className="flex flex-wrap items-center justify-between gap-3 border border-border bg-panel px-4 py-3">
+      {allowed && mySides.length > 0 ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="mt-3 min-h-11 rounded-sm bg-navy px-4 py-2 font-display text-xs font-bold uppercase tracking-wide text-white hover:bg-navy-hover"
+        >
+          {entryLabel}
+        </button>
+      ) : null}
+
+      {open && allowed ? (
+        <PhaseDialog label="Cierre del partido" onClose={() => setOpen(false)}>
+          <div data-testid="acta-closure" className="space-y-3 px-3.5 py-4">
+            <header className="flex items-start justify-between gap-3">
+              <h2 className="font-display text-xl font-bold text-navy">Cierre del partido</h2>
               <button
                 type="button"
-                onClick={onClose}
-                className="rounded-sm border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-background"
+                onClick={() => setOpen(false)}
+                className="min-h-11 rounded-sm border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-panel"
               >
                 {t("acta.close")}
               </button>
-              <div className="flex flex-col items-end gap-1">
-                {submitError ? (
-                  <>
-                    <p role="alert" className="text-sm font-semibold text-red">
-                      {submitError}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => void submitActa()}
-                      className="rounded-sm bg-red px-4 py-2 text-sm font-bold text-white hover:bg-red-hover"
-                    >
-                      Reintentar
-                    </button>
-                  </>
-                ) : (
-                  <p role="status" className="text-[11px] font-semibold text-navy">
-                    {ready
-                      ? t("match.resolve.saving")
-                      : "El acta se guarda sola cuando los dos equipos tengan MVP."}
-                  </p>
-                )}
-              </div>
-            </footer>
-          </>
-        )}
-      </section>
-    </PhaseDialog>
+            </header>
+            {mySides.map((side) => (
+              <ClosingMvp
+                key={side}
+                side={side}
+                teamName={names[side]}
+                roster={draws[side] ? rosters[side] : nominable(side)}
+                draw={draws[side]}
+                nominees={
+                  detail.live?.mvpNominations?.[side] ??
+                  (picked[side].length === 6 ? picked[side] : null)
+                }
+                picked={picked[side]}
+                onPickedChange={(players) => setPicked((prev) => ({ ...prev, [side]: players }))}
+                onDraw={(players) => drawSide(side, players)}
+              />
+            ))}
+            {mySides.every((side) => draws[side]) && !bothDrawn ? (
+              <p role="status" className="text-sm text-navy">
+                Esperando al contrincante…
+              </p>
+            ) : null}
+          </div>
+        </PhaseDialog>
+      ) : null}
+    </section>
   );
 }

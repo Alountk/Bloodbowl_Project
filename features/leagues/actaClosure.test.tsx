@@ -8,7 +8,7 @@ import {
 } from "./api";
 import { buildResultPrefill } from "./resultPrefill";
 import { actaPrefill, buildActaPayload } from "./acta/actaState";
-import { ActaClosure, canCloseActa } from "./actaClosure";
+import { ActaClosingSection, canCloseActa } from "./actaClosure";
 
 /**
  * T5 Slice F (MAW-10 · Single Closure Surface) — the unified closure that runs
@@ -164,40 +164,27 @@ function renderClosure(
   viewer: { id?: string | null; role?: string | null } = PARTICIPANT,
 ) {
   const detail = capturedDetail(overrides);
-  const onClose = vi.fn();
-  const onSubmitted = vi.fn(() => Promise.resolve());
+  const onSigned = vi.fn(() => Promise.resolve());
   render(
-    <ActaClosure detail={detail} league={league} viewer={viewer} onClose={onClose} onSubmitted={onSubmitted} />,
+    <ActaClosingSection
+      detail={detail}
+      league={league}
+      viewer={viewer}
+      onRefresh={vi.fn()}
+      onSigned={onSigned}
+    />,
   );
-  return { detail, onClose, onSubmitted };
+  return { detail, onSigned };
 }
 
 describe("MAW-10 · Closure asks only missing data", () => {
-  it("a fully captured live match asks only for the two MVP draws", () => {
+  it("a fully captured live match asks for nothing typed", () => {
     renderClosure({ live: finishedLive({ mvpDraws: { home: null, away: null } }) });
 
-    expect(screen.getByTestId("closing-mvp-home")).toBeTruthy();
-    expect(screen.getByTestId("closing-mvp-away")).toBeTruthy();
     expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
     expect(screen.queryAllByRole("textbox")).toHaveLength(0);
-    // The pending casualty is rolled by the server, never typed.
     expect(screen.queryByTestId("roll-stepper-16")).toBeNull();
     expect(submitResult).not.toHaveBeenCalled();
-  });
-
-  it("MAW-10 · no re-entry: captured TD / completion / foul events never appear as editable fields", () => {
-    renderClosure();
-
-    // No editable field is named after a captured acta action.
-    for (const label of [/anotación/i, /pase completo/i, /falta/i, /intercepción/i, /baja/i, /touchdown/i]) {
-      expect(screen.queryByRole("spinbutton", { name: label })).toBeNull();
-      expect(screen.queryByRole("textbox", { name: label })).toBeNull();
-    }
-    // The captured events ride through as the READ-ONLY derived summary only.
-    expect(screen.getAllByText(/Anotación/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Pase completo/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Falta/).length).toBeGreaterThan(0);
-    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
   });
 
   it("MAW-10 · the result posts from derived data: the submission payload equals the derived acta plus the asked missing data", async () => {
@@ -276,19 +263,11 @@ describe("MAW-10 · Closure asks only missing data", () => {
 });
 
 describe("MAW-10 · Guards preserved (MAW-1 mirrors, server stays authoritative)", () => {
-  it("GIVEN a fixture that is not playable by the current viewer WHEN the closure surface is requested THEN it is denied exactly as the MAW-1 guards require", () => {
-    const detail = capturedDetail();
-    const spectator = { id: "u9", role: "user" };
-    expect(canCloseActa(detail, LEAGUE, spectator)).toBe(false);
+  it("a viewer who may not close the report gets no way in and signs nothing", () => {
+    renderClosure({}, LEAGUE, { id: "u9", role: "user" });
 
-    renderClosure({}, LEAGUE, spectator);
-
-    // Denied: the denial panel renders and the surface asks NOTHING.
-    expect(screen.getByTestId("acta-closure-denied")).toBeTruthy();
-    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
-    expect(screen.queryByRole("radio")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Guardar acta" })).toBeNull();
-    expect(screen.queryByTestId("acta-closure-roll-home-0")).toBeNull();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(submitResult).not.toHaveBeenCalled();
   });
 
   it("MAW-1 actor clause: only a participant or an admin may request the closure", () => {
@@ -353,28 +332,19 @@ describe("Closure weather follows the live capture", () => {
     payload: roll == null ? { value } : { value, roll }, at: seq * 1000,
   });
 
-  it("GIVEN the weather changed live WHEN the closure derives THEN it records the latest weather, not the default", () => {
+  it("GIVEN the weather changed live WHEN the report is signed THEN it records the latest weather", async () => {
     renderClosure({
       live: finishedLive({
         events: [weather(0, "perfect", 7), ...CAPTURED_EVENTS, weather(7, "rain")],
       }),
     });
-    const text = screen.getByTestId("acta-closure").textContent ?? "";
-    expect(text).toContain("Lluvioso");
-    expect(text).not.toContain("Perfecto");
+
+    await waitFor(() => expect(submitResult).toHaveBeenCalled());
+    expect(vi.mocked(submitResult).mock.calls[0][2].weather).toBe("Lluvioso");
   });
 
   it("GIVEN a live weather prefill WHEN the payload is built THEN it carries the canonical weather value", () => {
     const seed = actaPrefill(buildResultPrefill(finishedLive()), "Ventisca");
     expect(buildActaPayload(seed).weather).toBe("Ventisca");
-  });
-});
-
-describe("Closure inducements", () => {
-  it("GIVEN a live cart WHEN the closure reviews the acta THEN it names the purchases", () => {
-    renderClosure({
-      live: finishedLive({ inducements: { home: [{ id: "bribes", count: 1 }], away: [] } }),
-    });
-    expect(screen.getByTestId("acta-closure").textContent).toContain("incentivos Sobornos ×1 / —");
   });
 });

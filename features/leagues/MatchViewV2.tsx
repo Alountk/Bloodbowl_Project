@@ -24,7 +24,7 @@ import { fanFactorOf, inducementsOf, latestWeather } from "./actaPreMatch";
 import { ActaTurnTimeline } from "./actaTurnTimeline";
 import { LiveActionDock } from "./liveActionDock";
 import { withoutLiveDead } from "./liveActionEntry";
-import { ActaClosure, canCloseActa, type ActaClosureViewer } from "./actaClosure";
+import { ActaClosingSection, type ActaClosureViewer } from "./actaClosure";
 import { ResetLiveMatchModal } from "./ResetLiveMatchModal";
 import {
   buildMatchSummary,
@@ -603,23 +603,14 @@ function FinishedMatchBody({
   league,
   viewerSide,
   viewer,
-  canClose,
   onRefresh,
-  closureOpen,
-  onOpenClosure,
-  onCloseClosure,
 }: {
   detail: MatchDetail;
   league: LeagueAccess;
   viewerSide: "home" | "away" | null;
   /** The session snapshot the MAW-1 actor guard mirrors (display only). */
   viewer: ActaClosureViewer;
-  /** MAW-1 mirror (`canCloseActa`): only a playable viewer may close. */
-  canClose: boolean;
   onRefresh: () => Promise<void>;
-  closureOpen: boolean;
-  onOpenClosure: () => void;
-  onCloseClosure: () => void;
 }) {
   const live = detail.live;
   // The parent only mounts this zone with a live row, so the fallback shape
@@ -628,7 +619,10 @@ function FinishedMatchBody({
   // MVT-12/S3: the same LM-34 derivation over the persisted `prayerRolls`.
   const activePrayers = matchActivePrayersFromRolls(live.prayerRolls);
   const names = { home: detail.homeTeam.name, away: detail.awayTeam.name };
-  const rows = buildSummaryFeedRows(detail);
+  // Once signed, the closing section reports the winnings and the fans.
+  const rows = buildSummaryFeedRows(detail).filter(
+    (row) => detail.result == null || (row.type !== "winnings" && row.type !== "fans"),
+  );
   const weatherNow = latestWeather(live.events, detail.result?.weather ?? null);
 
   return (
@@ -661,31 +655,16 @@ function FinishedMatchBody({
         casualtyTurns={casualtyTurnsOf(live.events, live.half)}
         turnSides={turnSidesOf(live.events, live.half, live)}
       />
-      {detail.result == null && canClose ? (
-        <div
-          data-testid="ui-v2-match-closure-banner"
-          className="flex flex-wrap items-center justify-between gap-3 border-b border-red bg-background px-3.5 py-2"
-        >
-          <div className="min-w-0">
-            {/* Slice F (T5): closure copy is Spanish by convention (the
-                creation/closure sections are; i18n keys land with the
-                dictionary seam). The banner IS the MAW-1 primary action:
-                hidden from a viewer that cannot load the result. */}
-            <p className="text-sm font-bold text-navy">Cierre del acta</p>
-            <p className="text-xs text-slate-600">
-              Cada entrenador elige 6 jugadores para el MVP. El resto es
-              automático y el acta se guarda cuando los dos hayan sorteado.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenClosure}
-            className="rounded-sm bg-navy px-3 py-1.5 text-xs font-bold text-white hover:bg-navy-hover"
-          >
-            Cerrar el acta
-          </button>
-        </div>
-      ) : null}
+      {/* The closing phase tops the match: the chronology reads newest-first. */}
+      <div className="bg-background px-3.5 pb-1">
+        <ActaClosingSection
+          detail={detail}
+          league={league}
+          viewer={viewer}
+          onRefresh={onRefresh}
+          onSigned={onRefresh}
+        />
+      </div>
       {rows.length > 0 ? (
         <ul data-testid="ui-v2-match-summary" className="flex flex-col gap-0.5 bg-background py-1">
           {rows.map((row, i) => (
@@ -707,20 +686,6 @@ function FinishedMatchBody({
           activePrayers={activePrayers}
         />
       </div>
-      {/* Slice F (T5): ONE closure surface inside the sheet (MAW-10) — the
-          derived acta asks only the missing data and submits through the
-          existing acta/result path. The V1-only `MatchResolveModal` duplication
-          is retired on this surface. */}
-      {closureOpen && canClose ? (
-        <ActaClosure
-          detail={detail}
-          league={league}
-          viewer={viewer}
-          onClose={onCloseClosure}
-          onSubmitted={onRefresh}
-          onRefresh={onRefresh}
-        />
-      ) : null}
     </>
   );
 }
@@ -737,7 +702,6 @@ export function MatchViewV2({ leagueId, fixtureId }: MatchViewV2Props) {
   const [notFound, setNotFound] = useState(false);
   const [shareState, setShareState] = useState<"idle" | "copying" | "copied" | "error">("idle");
   const [resetOpen, setResetOpen] = useState(false);
-  const [closureOpen, setClosureOpen] = useState(false);
   const league = useLeague(leagueId);
 
   const refresh = useCallback(async () => {
@@ -783,20 +747,6 @@ export function MatchViewV2({ leagueId, fixtureId }: MatchViewV2Props) {
       cancelled = true;
     };
   }, [leagueId, fixtureId, t]);
-
-  // RAU-49: auto-open the closure flow once when the match TRANSITIONS to
-  // finished via refresh (a page load that starts finished shows the banner).
-  // The mount is still gated by the MAW-1 guard below (never for a viewer that
-  // cannot load the result).
-  const prevLiveStatusRef = useRef<string | null>(null);
-  useEffect(() => {
-    const liveStatus = detail?.live?.status ?? null;
-    const prev = prevLiveStatusRef.current;
-    prevLiveStatusRef.current = liveStatus;
-    if (liveStatus === "finished" && prev != null && prev !== "finished") {
-      setClosureOpen(true);
-    }
-  }, [detail?.live?.status]);
 
   if (notFound) {
     return (
@@ -845,13 +795,12 @@ export function MatchViewV2({ leagueId, fixtureId }: MatchViewV2Props) {
           : null;
   const sessionUser = session?.user;
   // Slice F (T5): the MAW-1 actor/lifecycle guards for the closure request
-  // (`canCloseActa` mirrors MatchCard's `canLoadResult` — display only, the
-  // server re-validates every clause on POST /result).
+  // (the closing section's `canCloseActa` mirrors MatchCard's `canLoadResult` —
+  // display only, the server re-validates every clause on POST /result).
   const viewer: ActaClosureViewer = {
     id: sessionUser?.id ?? null,
     role: sessionUser?.role ?? null,
   };
-  const canClose = canCloseActa(detail, league, viewer);
   const canShare =
     sessionUser?.id != null &&
     (viewerSide != null || league.ownerId === sessionUser.id || can(sessionUser.role, "live.manage"));
@@ -888,12 +837,8 @@ export function MatchViewV2({ leagueId, fixtureId }: MatchViewV2Props) {
           detail={detail}
           viewerSide={viewerSide}
           viewer={viewer}
-          canClose={canClose}
           league={league}
           onRefresh={refresh}
-          closureOpen={closureOpen}
-          onOpenClosure={() => setClosureOpen(true)}
-          onCloseClosure={() => setClosureOpen(false)}
         />
       );
     } else {
