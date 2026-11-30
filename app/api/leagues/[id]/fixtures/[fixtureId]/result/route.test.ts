@@ -2017,17 +2017,48 @@ describe("POST /api/.../[fixtureId]/result — closing-phase MVP gate", () => {
     stubFixedRolls();
   });
 
-  it.each([
-    ["nobody has drawn", null],
-    ["only one side has drawn", { mvpDraws: { home: draw("journeyman-1") } }],
-  ])("does not save the report while %s", async (_label, pendingResolution) => {
-    prismaMock.fixture.findFirst.mockResolvedValue(finishedLiveFixture(pendingResolution));
+  it("does not save the report while only one side has drawn", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      finishedLiveFixture({ mvpDraws: { home: draw("journeyman-1") } }),
+    );
 
     const res = await callRoute("POST", validBody);
 
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "Both teams must draw their MVP first" });
     expect(prismaMock.matchResult.create).not.toHaveBeenCalled();
+  });
+
+  // The classic report wizard has no draw step: until someone uses the closing
+  // phase, a finished live match is reported exactly as before it existed.
+  it.each([
+    ["no pending resolution", null],
+    ["a legacy MVP preview", { mvp: { home: "preview-home", away: "preview-away" } }],
+  ])("keeps the classic report when nobody has drawn (%s)", async (_label, pendingResolution) => {
+    const fixture = finishedLiveFixture(pendingResolution) as ReturnType<typeof buildFixture> & {
+      liveMatch: object;
+    };
+    prismaMock.fixture.findFirst.mockResolvedValue({
+      ...fixture,
+      liveMatch: {
+        ...fixture.liveMatch,
+        events: [{ payload: { home: { total: 7 }, away: { total: 5 } } }],
+      },
+    });
+    randomMock.rollD6.mockReset();
+    randomMock.rollD6.mockReturnValue(4);
+
+    const res = await callRoute("POST", {
+      ...validBody,
+      home: { ...validBody.home, ff: 3, fanRoll: 1, mvp: { grantee: "client-home" } },
+      away: { ...validBody.away, ff: 2, fanRoll: 2, mvp: { grantee: "client-away" } },
+    });
+
+    expect(res.status).toBe(200);
+    const scores = prismaMock.matchResult.create.mock.calls[0][0].data.scores;
+    expect(scores.mvp).toEqual({ home: "client-home", away: "client-away" });
+    expect([scores.home.ff, scores.away.ff]).toEqual([3, 2]);
+    expect([scores.home.fanRoll, scores.away.fanRoll]).toEqual([1, 2]);
   });
 
   const drawnBoth = {

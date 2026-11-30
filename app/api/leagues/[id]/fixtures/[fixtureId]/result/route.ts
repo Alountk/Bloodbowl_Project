@@ -42,7 +42,7 @@ import {
   type CoachingStaff,
   type PlayerEntry,
 } from "@/features/teams/types";
-import { parseMvpGrantees, parseResolutionState, resolutionBegun } from "@/lib/liveMatch";
+import { parseMvpDraws, parseResolutionState, resolutionBegun } from "@/lib/liveMatch";
 
 /**
  * Sentinel thrown inside the result `$transaction` when the legacy per-side
@@ -476,15 +476,17 @@ export async function POST(
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   const raw = rawBody as Record<string, unknown>;
-  // Closing phase: a finished live match is only reported once BOTH teams have
-  // drawn their MVP, and the report uses those server-side draws.
+  // Closing phase: once either team of a finished live match has drawn its MVP,
+  // the report waits for BOTH and uses those server-side draws. With no draw at
+  // all the classic report wizard, which has no draw step, works as before.
   const finishedLive = fixture.liveMatch?.status === "finished";
-  const drawn = parseMvpGrantees(fixture.liveMatch?.pendingResolution);
-  if (finishedLive && (drawn.home === null || drawn.away === null)) {
+  const draws = parseMvpDraws(finishedLive ? fixture.liveMatch?.pendingResolution : null);
+  if (Boolean(draws.home) !== Boolean(draws.away)) {
     return NextResponse.json({ error: "Both teams must draw their MVP first" }, { status: 409 });
   }
-  const home = parseTeamResult(raw.home, finishedLive ? drawn.home ?? undefined : undefined);
-  const away = parseTeamResult(raw.away, finishedLive ? drawn.away ?? undefined : undefined);
+  const closingPhase = draws.home !== null && draws.away !== null;
+  const home = parseTeamResult(raw.home, draws.home?.playerId);
+  const away = parseTeamResult(raw.away, draws.away?.playerId);
   if (!home || !away) {
     return NextResponse.json({ error: "Invalid result payload" }, { status: 400 });
   }
@@ -501,18 +503,18 @@ export async function POST(
 
   // RAU-122: winnings use the FINAL input FF as-is (no 1D3); a legacy payload
   // without FF falls back to the server-rolled pre-match attendance factor.
-  // A finished live match reports its recorded pre-match roll; the client or a
+  // The closing phase reports the recorded pre-match roll; the client or a
   // server roll only fill in when none was recorded.
-  const attendance = finishedLive ? fixture.liveMatch?.events?.[0]?.payload : undefined;
+  const attendance = closingPhase ? fixture.liveMatch?.events?.[0]?.payload : undefined;
   const homeFf = recordedAttendanceFf(attendance, "home") ?? home.ff ?? preMatchFanFactor({ roll3: rollD3(), dedicatedFans: dedicatedFansOf(fixture.homeTeam) });
   const awayFf = recordedAttendanceFf(attendance, "away") ?? away.ff ?? preMatchFanFactor({ roll3: rollD3(), dedicatedFans: dedicatedFansOf(fixture.awayTeam) });
   const homeOutcome: MatchOutcome = home.score > away.score ? "win" : home.score < away.score ? "loss" : "draw";
   const awayOutcome: MatchOutcome = away.score > home.score ? "win" : away.score < home.score ? "loss" : "draw";
   // The post-match fan-factor roll runs against the dedicated-fans ATTRIBUTE
-  // (mirrors the live `resolutionFanRoll`). The server rolls it for a finished
-  // live match; otherwise the client 1D6 is used as-is.
-  const homeFan = rollPostMatchFanFactor({ ff: dedicatedFansOf(fixture.homeTeam), result: homeOutcome, roll6: (finishedLive ? null : home.fanRoll) ?? rollD6() });
-  const awayFan = rollPostMatchFanFactor({ ff: dedicatedFansOf(fixture.awayTeam), result: awayOutcome, roll6: (finishedLive ? null : away.fanRoll) ?? rollD6() });
+  // (mirrors the live `resolutionFanRoll`). The server rolls it in the closing
+  // phase; otherwise the client 1D6 is used as-is.
+  const homeFan = rollPostMatchFanFactor({ ff: dedicatedFansOf(fixture.homeTeam), result: homeOutcome, roll6: (closingPhase ? null : home.fanRoll) ?? rollD6() });
+  const awayFan = rollPostMatchFanFactor({ ff: dedicatedFansOf(fixture.awayTeam), result: awayOutcome, roll6: (closingPhase ? null : away.fanRoll) ?? rollD6() });
   const homeWinnings = computeWinnings({ ffHome: homeFf, ffAway: awayFf, ownTds: home.score, heldBall: home.heldBall });
   const awayWinnings = computeWinnings({ ffHome: awayFf, ffAway: homeFf, ownTds: away.score, heldBall: away.heldBall });
 
