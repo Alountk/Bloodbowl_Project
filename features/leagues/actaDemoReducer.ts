@@ -41,7 +41,7 @@ export type DemoScenario =
 
 /**
  * The live view state the composition renders, plus the pieces the demo drives
- * itself: the appended narrative events, the closure toggle, the auto-follow
+ * itself: the appended narrative events, the auto-follow
  * camera, the single acta submitter and the monotonic event counter.
  */
 /**
@@ -92,7 +92,6 @@ export interface ActaDemoKickoff {
 
 export interface ActaDemoState extends LiveMatchViewState {
   events: LiveMatchEventDto[];
-  closureOpen: boolean;
   autoFollow: boolean;
   /** Side that OPENED the current turn — the pair rule only advances
    *  `turnNumber` when this side's rival has also played the turn. */
@@ -133,7 +132,6 @@ export type ActaDemoAction =
   | { type: "switchPerspective"; side: "home" | "away" }
   | { type: "setAutoFollow"; on: boolean }
   | { type: "submitClosure"; side: "home" | "away"; report?: ClosingReport }
-  | { type: "openClosure" }
   | { type: "recordMvpDraw"; side: "home" | "away"; draw: MvpDraw; players: string[] }
   | { type: "finish" }
   | { type: "reset"; scenario: DemoScenario }
@@ -168,7 +166,6 @@ export function demoState(scenario: DemoScenario): ActaDemoState {
   const base: ActaDemoState = {
     ...liveState(),
     events: [],
-    closureOpen: false,
     autoFollow: true,
     submittedBy: null,
     nextSeq: MAX_FIXTURE_SEQ + 1,
@@ -936,10 +933,6 @@ export function actaDemoReducer(
         submittedBy: action.side,
         ...(action.report ? { closingReport: action.report } : {}),
       };
-    case "openClosure":
-      return state.status === "finished" && !state.closureOpen
-        ? { ...state, closureOpen: true }
-        : state;
     case "recordMvpDraw": {
       const draws = state.mvpDraws ?? { home: null, away: null };
       // A draw is final, as on the server.

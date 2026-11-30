@@ -393,7 +393,6 @@ describe("ActaDemoHarness — pre-match surface (stale saves, header wiring)", (
           activeSide: "home",
           viewerSide: "home",
           nextSeq: 100,
-          closureOpen: false,
           autoFollow: true,
           submittedBy: null,
         },
@@ -1418,22 +1417,7 @@ describe("ActaDemoHarness — T13: reload mid-wizard with the second coach (L48)
  * controls (canCloseActa gate → fill → `submitResult` → the harness's demo
  * save shim).
  *
- * T22 · L51 CLOSED the two first-cut debts (INTENTIONAL changes, WHY):
- * (a) ENTRY-POINT: the harness trim (d1e6f72) removed «Abrir cierre» — the
- *   ONLY `openClosure` dispatch — so the first cut seeded `closureOpen:
- *   true` (the exact state that button produced after a reload). WHY
- *   restore: a finished match must reach the real closure form THROUGH THE
- *   UI. The trigger is back in the harness chrome and these tests now CLICK
- *   it — entry path only, the closure-flow assertions are kept.
- * (b) FIXTURE: the stock «segundo-tercio»/«finalizado» homeScore was 2
- *   against a narrative feed carrying ONE home TD (seq 9) + one away TD
- *   (seq 10) and `validateActa`'s Σ anotaciones == marcador guard blocked
- *   every save over it. WHY the score and not the feed: the feed is the
- *   source of truth for the anotaciones (the closure derives its per-player
- *   TD credits from it), so the SCORE was the wrong side — home corrected
- *   2 → 1 (its single feed TD), away already matched (o1). The seeded
- *   `homeScore: 1` override is gone: these tests run over the STOCK
- *   `demoState` scores, pinned by the T22 suite below.
+ * The closing phase lives in the match (`ActaClosingSection`).
  */
 
 /** The late-match v5 seed: the STOCK «segundo-tercio» scores (T22 · aligned
@@ -1557,10 +1541,9 @@ describe("ActaDemoHarness — T14: close-out through the real closure form (L50)
 });
 
 /**
- * T22 · L51 — the two T14 closure debts CLOSED at the root (see the T14
- * block note for the WHY of each intentional change):
+ * T22 · L51 — fixture alignment behind the automatic signing.
  *
- * (b) FIXTURE: the scoreboard of every close-out scenario equals its OWN
+ * FIXTURE: the scoreboard of every close-out scenario equals its OWN
  * narrative feed's TD tally. Documented choice (WHY the score and not the
  * feed): the FEED is the source of truth for the anotaciones — `validateActa`
  * compares Σ anotaciones (per-player TD credits derived from these events)
@@ -1570,9 +1553,8 @@ describe("ActaDemoHarness — T14: close-out through the real closure form (L50)
  * o1 in 1T2): home is corrected 2 → 1, away already matched at 1. The feed
  * was never edited.
  *
- * And the proof asked by the debt: with the STOCK scores (no seeded
- * overrides) the real closure form SAVES for both scenarios — the
- * Σ anotaciones == marcador guard passes and «Guardar acta» goes through.
+ * With the STOCK scores (no seeded overrides) both scenarios sign: the
+ * Σ anotaciones == marcador guard passes.
  */
 describe("ActaDemoHarness — T22: the stock fixtures close out cleanly (L51 debts)", () => {
   it("the close-out scenarios' scoreboard equals each one's own feed TD tally (validateActa's Σ anotaciones == marcador)", () => {
@@ -1590,7 +1572,7 @@ describe("ActaDemoHarness — T22: the stock fixtures close out cleanly (L51 deb
     }
   });
 
-  it("«segundo-tercio» STOCK scores: the closure SAVES through the real form (no seeded score)", async () => {
+  it("«segundo-tercio» STOCK scores: the report signs (no seeded score)", async () => {
     loadLateMatch();
     finishMatch();
 
@@ -1599,7 +1581,7 @@ describe("ActaDemoHarness — T22: the stock fixtures close out cleanly (L51 deb
     await signed();
   });
 
-  it("«finalizado» STOCK scores: the closure SAVES through the real form", async () => {
+  it("«finalizado» STOCK scores: the report signs", async () => {
     loadFinishedMatch();
 
     // The aligned scores clear validateActa, so the report signs itself.

@@ -18,21 +18,17 @@ import {
 
 /**
  * T6 · G1 (Slice G) — the acta DRAFT layer: per-fixture localStorage autosave
- * for the two client-side acta forms (the 7-step `MatchActaWizard` and the V2
- * `ActaClosure`), so a refresh mid-flow never loses typed input (S3's "se hace
- * bastante arduo … no autosave" pain point).
+ * for the 7-step `MatchActaWizard`, so a refresh mid-flow never loses typed
+ * input (S3's "se hace bastante arduo … no autosave" pain point). The V2 closing
+ * phase asks for nothing typed, so it keeps no draft.
  *
  * Contract:
  *  - A draft holds ONLY user-entered form input — the fields that DIFFER from
  *    the seed the form mounted with. Business state is never cached: the server
- *    stays authoritative on submit and the derived acta parts re-derive on
- *    every mount (the closure's captured events, scores and rolls come from
- *    `buildResultPrefill`, never from the draft).
+ *    stays authoritative on submit.
  *  - Restore is validity-filtered ("still asked"): a drafted value for a field
  *    that no longer exists (a vanished victim, a vanished roster player, an
  *    option that left the vocabulary, an impossible number) is dropped silently.
- *    Closure rolls additionally restore only into UNSET (still-asked) slots, so
- *    a roll captured live meanwhile is never overridden.
  *  - Degradation is total: storage disabled / private mode (any access throws),
  *    corrupted JSON, or an unexpected envelope → the form simply starts from
  *    the seed and keeps working in memory. Nothing here ever throws at callers.
@@ -50,7 +46,7 @@ const KEY_NAMESPACE = "bb-acta-draft";
 const MAX_ACTION_LINES = 200;
 const MAX_ROLL_ENTRIES = 100;
 
-export type ActaDraftForm = "acta" | "cierre";
+export type ActaDraftForm = "acta";
 export type ActaDraftMode = "load" | "correct";
 
 /** One team's recorded user inputs (changed-only; see `teamInputsOf`). */
@@ -216,25 +212,18 @@ function sanitizeDraft(
 ): ActaInputsDraft | null {
   if (!isRecord(parsed)) return null;
   if (parsed.v !== DRAFT_VERSION || parsed.form !== form) return null;
-  if (form === "acta" && parsed.mode !== mode) return null;
+  if (parsed.mode !== mode) return null;
 
   const draft: ActaInputsDraft = { v: DRAFT_VERSION, form, rolls: [] };
-  if (form === "acta" && mode !== undefined) draft.mode = mode;
+  if (mode !== undefined) draft.mode = mode;
   if (isWeatherOption(parsed.weather)) {
     draft.weather = parsed.weather;
   }
-  if (form === "acta" && isInt(parsed.duration, 1, 10000)) draft.duration = parsed.duration;
-  if (form === "acta") {
-    const home = sanitizeTeam(parsed.home, true);
-    if (home) draft.home = home;
-    const away = sanitizeTeam(parsed.away, true);
-    if (away) draft.away = away;
-  } else {
-    const home = sanitizeTeam(parsed.home, false);
-    if (home) draft.home = home;
-    const away = sanitizeTeam(parsed.away, false);
-    if (away) draft.away = away;
-  }
+  if (isInt(parsed.duration, 1, 10000)) draft.duration = parsed.duration;
+  const home = sanitizeTeam(parsed.home);
+  if (home) draft.home = home;
+  const away = sanitizeTeam(parsed.away);
+  if (away) draft.away = away;
   if (Array.isArray(parsed.rolls)) {
     for (const entry of parsed.rolls.slice(0, MAX_ROLL_ENTRIES)) {
       const roll = sanitizeRoll(entry);
@@ -244,19 +233,17 @@ function sanitizeDraft(
   return draft;
 }
 
-function sanitizeTeam(value: unknown, full: boolean): ActaTeamInputsDraft | undefined {
+function sanitizeTeam(value: unknown): ActaTeamInputsDraft | undefined {
   if (!isRecord(value)) return undefined;
   const out: ActaTeamInputsDraft = {};
-  if (full) {
-    if (isInt(value.score, 0, 999)) out.score = value.score;
-    if (typeof value.neverHeld === "boolean") out.neverHeld = value.neverHeld;
-    if (isInt(value.inducements, 0, 1000000)) out.inducements = value.inducements;
-    if (Array.isArray(value.actions)) {
-      out.actions = value.actions
-        .slice(0, MAX_ACTION_LINES)
-        .filter((line): line is ActaActionLine => sanitizeLine(line) != null)
-        .map((line) => sanitizeLine(line) as ActaActionLine);
-    }
+  if (isInt(value.score, 0, 999)) out.score = value.score;
+  if (typeof value.neverHeld === "boolean") out.neverHeld = value.neverHeld;
+  if (isInt(value.inducements, 0, 1000000)) out.inducements = value.inducements;
+  if (Array.isArray(value.actions)) {
+    out.actions = value.actions
+      .slice(0, MAX_ACTION_LINES)
+      .filter((line): line is ActaActionLine => sanitizeLine(line) != null)
+      .map((line) => sanitizeLine(line) as ActaActionLine);
   }
   if (isInt(value.ff, MIN_ATTENDANCE_FAN_FACTOR, MAX_ATTENDANCE_FAN_FACTOR)) out.ff = value.ff;
   if (typeof value.mvpGrantee === "string") out.mvpGrantee = value.mvpGrantee;
@@ -317,39 +304,19 @@ export function collectActaInputs(
   current: ActaState,
   mode: ActaDraftMode,
 ): ActaInputsDraft {
-  return collectInputs(seed, current, "acta", mode);
-}
-
-/**
- * Records the closure's ASKED inputs only (pending rolls, MVP, FF + fan 1D6) —
- * derived acta parts never enter the draft.
- */
-export function collectClosureInputs(seed: ActaState, current: ActaState): ActaInputsDraft {
-  return collectInputs(seed, current, "cierre");
-}
-
-function collectInputs(
-  seed: ActaState,
-  current: ActaState,
-  form: ActaDraftForm,
-  mode?: ActaDraftMode,
-): ActaInputsDraft {
-  const full = form === "acta";
   const draft: ActaInputsDraft = {
     v: DRAFT_VERSION,
-    form,
+    form: "acta",
+    mode,
     rolls: rollInputsOf(seed, current),
   };
-  if (mode !== undefined) draft.mode = mode;
-  if (full) {
-    if (current.weather !== seed.weather) draft.weather = current.weather;
-    if (current.duration !== undefined && current.duration !== seed.duration) {
-      draft.duration = current.duration;
-    }
+  if (current.weather !== seed.weather) draft.weather = current.weather;
+  if (current.duration !== undefined && current.duration !== seed.duration) {
+    draft.duration = current.duration;
   }
-  const home = teamInputsOf(seed.home, current.home, full);
+  const home = teamInputsOf(seed.home, current.home);
   if (home) draft.home = home;
-  const away = teamInputsOf(seed.away, current.away, full);
+  const away = teamInputsOf(seed.away, current.away);
   if (away) draft.away = away;
   return draft;
 }
@@ -357,15 +324,12 @@ function collectInputs(
 function teamInputsOf(
   seed: ActaTeamDraft,
   current: ActaTeamDraft,
-  full: boolean,
 ): ActaTeamInputsDraft | undefined {
   const out: ActaTeamInputsDraft = {};
-  if (full) {
-    if (current.score !== seed.score) out.score = current.score;
-    if (current.neverHeld !== seed.neverHeld) out.neverHeld = current.neverHeld;
-    if (current.inducements !== seed.inducements) out.inducements = current.inducements;
-    if (!sameActions(seed.actions, current.actions)) out.actions = current.actions;
-  }
+  if (current.score !== seed.score) out.score = current.score;
+  if (current.neverHeld !== seed.neverHeld) out.neverHeld = current.neverHeld;
+  if (current.inducements !== seed.inducements) out.inducements = current.inducements;
+  if (!sameActions(seed.actions, current.actions)) out.actions = current.actions;
   if (current.ff !== undefined && current.ff !== seed.ff) out.ff = current.ff;
   if (current.mvpGrantee !== seed.mvpGrantee) out.mvpGrantee = current.mvpGrantee;
   if (current.fanRoll != null && current.fanRoll !== seed.fanRoll) out.fanRoll = current.fanRoll;
@@ -447,30 +411,10 @@ export function restoreActaInputs(
   }
   next = {
     ...next,
-    home: restoreTeam(seed.home, draft.home, "home", rosters, true),
-    away: restoreTeam(seed.away, draft.away, "away", rosters, true),
+    home: restoreTeam(seed.home, draft.home, "home", rosters),
+    away: restoreTeam(seed.away, draft.away, "away", rosters),
   };
-  return applyRollInputs(next, draft.rolls, false);
-}
-
-/**
- * Restores the closure's ASKED inputs over the freshly derived acta: pending
- * rolls (only into still-unset slots), the direct MVPs and the fan inputs. The
- * derived parts (captured events, scores, captured rolls) always re-derive.
- */
-export function restoreClosureInputs(
-  draft: ActaInputsDraft | null,
-  seed: ActaState,
-  mvpRosters: ActaDraftRosters,
-): ActaState {
-  if (!draft) return seed;
-  let next: ActaState = {
-    ...seed,
-    home: restoreTeam(seed.home, draft.home, "home", mvpRosters, false),
-    away: restoreTeam(seed.away, draft.away, "away", mvpRosters, false),
-  };
-  next = applyRollInputs(next, draft.rolls, true);
-  return next;
+  return applyRollInputs(next, draft.rolls);
 }
 
 function restoreTeam(
@@ -478,31 +422,28 @@ function restoreTeam(
   input: ActaTeamInputsDraft | undefined,
   side: ActaSide,
   rosters: ActaDraftRosters,
-  full: boolean,
 ): ActaTeamDraft {
   if (!input) return seed;
   let next: ActaTeamDraft = { ...seed };
-  if (full) {
-    if (isInt(input.score, 0, 999)) next.score = input.score;
-    if (typeof input.neverHeld === "boolean") next.neverHeld = input.neverHeld;
-    if (isInt(input.inducements, 0, 1000000)) next.inducements = input.inducements;
-    if (input.actions !== undefined) {
-      const own = rosters[side];
-      const rival = rosters[side === "home" ? "away" : "home"];
-      const valid = input.actions.filter((line) => isLineValid(line, own, rival));
-      // An explicit [] is a deliberate clear; a non-empty edit that filters to
-      // nothing is all-stale → the re-derived lines stay untouched.
-      if (input.actions.length === 0 || valid.length > 0) {
-        // The seeded rolls follow their casualty lines by line id onto the
-        // restored list (existing s3d machinery), so recorded rolls stay bound.
-        const rebound = reconcileRolls(seed, valid);
-        next = {
-          ...next,
-          actions: valid,
-          injuryRoll: rebound.injuryRoll,
-          permanentRoll: rebound.permanentRoll,
-        };
-      }
+  if (isInt(input.score, 0, 999)) next.score = input.score;
+  if (typeof input.neverHeld === "boolean") next.neverHeld = input.neverHeld;
+  if (isInt(input.inducements, 0, 1000000)) next.inducements = input.inducements;
+  if (input.actions !== undefined) {
+    const own = rosters[side];
+    const rival = rosters[side === "home" ? "away" : "home"];
+    const valid = input.actions.filter((line) => isLineValid(line, own, rival));
+    // An explicit [] is a deliberate clear; a non-empty edit that filters to
+    // nothing is all-stale → the re-derived lines stay untouched.
+    if (input.actions.length === 0 || valid.length > 0) {
+      // The seeded rolls follow their casualty lines by line id onto the
+      // restored list (existing s3d machinery), so recorded rolls stay bound.
+      const rebound = reconcileRolls(seed, valid);
+      next = {
+        ...next,
+        actions: valid,
+        injuryRoll: rebound.injuryRoll,
+        permanentRoll: rebound.permanentRoll,
+      };
     }
   }
   if (isInt(input.ff, MIN_ATTENDANCE_FAN_FACTOR, MAX_ATTENDANCE_FAN_FACTOR)) next.ff = input.ff;
@@ -542,32 +483,23 @@ function isValidGrantee(value: string, roster: readonly RosterPlayerRef[]): bool
 
 /**
  * Applies recorded roll edits onto the assembled state. Entries bind by victim
- * identity; a victim that no longer exists (or whose slot is no longer asked —
- * `onlyUnset` for the closure) drops the entry instead of leaking it.
+ * identity; a victim that no longer exists drops the entry instead of leaking it.
  */
-function applyRollInputs(
-  state: ActaState,
-  rolls: readonly ActaRollInputDraft[],
-  onlyUnset: boolean,
-): ActaState {
+function applyRollInputs(state: ActaState, rolls: readonly ActaRollInputDraft[]): ActaState {
   let next = state;
   // 1D16 first: `setInjuryRoll` re-derives the permanent-band compression, so
   // the 1D6 pass below always writes into a fresh `permanentIndex`.
   for (const entry of rolls) {
     if (entry.injuryRoll === undefined) continue;
-    const slot = findRollSlot(next, entry, (casualty) =>
-      onlyUnset ? casualty.injuryRoll == null : true,
-    );
+    const slot = findRollSlot(next, entry, () => true);
     if (slot) next = setInjuryRoll(next, slot.casualty.causingTeam, slot.casualty.index, entry.injuryRoll);
   }
   for (const entry of rolls) {
     if (entry.permanentRoll === undefined) continue;
-    const slot = findRollSlot(next, entry, (casualty) =>
-      casualty.permanent && casualty.permanentIndex != null
-        ? onlyUnset
-          ? casualty.permanentRoll == null
-          : true
-        : false,
+    const slot = findRollSlot(
+      next,
+      entry,
+      (casualty) => casualty.permanent && casualty.permanentIndex != null,
     );
     if (slot && slot.casualty.permanentIndex != null) {
       next = setPermanentRoll(
