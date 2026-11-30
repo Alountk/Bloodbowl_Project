@@ -14,7 +14,7 @@ import { ActaClosure, canCloseActa } from "./actaClosure";
  * T5 Slice F (MAW-10 · Single Closure Surface) — the unified closure that runs
  * from the Acta en Vivo sheet on V2. The derived acta comes from the Slice E
  * pipeline (`buildResultPrefill` → `actaPrefill` / `planBajas`) and the surface
- * asks ONLY the missing data (pending casualty rolls, MVP, fan factor/winnings);
+ * asks ONLY the missing data (pending casualty rolls, the MVP draws, fan factor/winnings);
  * events captured live are NEVER re-keyed. Submission goes through the EXISTING
  * acta/result path (`buildActaPayload` → `submitResult` → POST /result) with
  * the same request shape and server guards; this suite spies `submitResult` to
@@ -108,6 +108,7 @@ function finishedLive(overrides: Partial<LiveMatchView> = {}): LiveMatchView {
     finishedAt: 999000,
     concedeProposedBy: null,
     mvpNominations: { home: null, away: null },
+    mvpDraws: { home: { playerId: "p1", roll: 1 }, away: { playerId: "p3", roll: 1 } },
     resolutionState: {
       home: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
       away: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
@@ -197,9 +198,9 @@ describe("MAW-10 · Closure asks only missing data", () => {
     expect(rollRow.textContent).toContain("Lineman D");
     expect(within(rollRow).getByTestId("roll-stepper-16")).toBeTruthy();
 
-    // MVP assignment for BOTH teams (direct selection, MAW-5).
-    expect(screen.getByRole("radio", { name: "MVP · Reavers · Blitzer A" })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "MVP · Dwarves · Blitzer C" })).toBeTruthy();
+    // One closing-phase MVP panel per team.
+    expect(screen.getByTestId("closing-mvp-home")).toBeTruthy();
+    expect(screen.getByTestId("closing-mvp-away")).toBeTruthy();
 
     // Fan factor / winnings inputs: the two FINAL FF values and the two fan
     // 1D6 rolls (winnings themselves are read-only, MAW-7).
@@ -227,7 +228,7 @@ describe("MAW-10 · Closure asks only missing data", () => {
     expect(screen.getAllByText(/Falta/).length).toBeGreaterThan(0);
     // Exactly the missing-data inputs (FF × 2 + fan 1D6 × 2) are editable.
     expect(screen.getAllByRole("spinbutton")).toHaveLength(4);
-    expect(screen.getAllByRole("radio")).toHaveLength(6); // 2 teams × (roster + "Sin MVP")
+    expect(screen.queryAllByRole("radio")).toHaveLength(0); // no direct MVP pick
     // One pending-roll picker (16 chips), never one per captured event.
     expect(screen.getAllByTestId("roll-stepper-16")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Guardar acta" })).toBeTruthy();
@@ -240,8 +241,6 @@ describe("MAW-10 · Closure asks only missing data", () => {
     fireEvent.click(
       within(screen.getByTestId("acta-closure-roll-home-0")).getByTestId("roll-option-8"),
     );
-    fireEvent.click(screen.getByRole("radio", { name: "MVP · Reavers · Blitzer A" }));
-    fireEvent.click(screen.getByRole("radio", { name: "MVP · Dwarves · Blitzer C" }));
     fillFans();
     fireEvent.click(screen.getByRole("button", { name: "Guardar acta" }));
 
@@ -304,7 +303,8 @@ describe("MAW-10 · Closure asks only missing data", () => {
   });
 
   it("MAW-8 mirror: saving is blocked until the pending roll and BOTH MVPs are entered (visible validation)", () => {
-    renderClosure();
+    const draws = { home: null, away: null };
+    renderClosure({ live: finishedLive({ mvpDraws: draws }) });
     fillFans();
 
     const save = screen.getByRole("button", { name: "Guardar acta" });
@@ -316,9 +316,8 @@ describe("MAW-10 · Closure asks only missing data", () => {
     fireEvent.click(
       within(screen.getByTestId("acta-closure-roll-home-0")).getByTestId("roll-option-8"),
     );
-    fireEvent.click(screen.getByRole("radio", { name: "MVP · Reavers · Blitzer A" }));
-    fireEvent.click(screen.getByRole("radio", { name: "MVP · Dwarves · Blitzer C" }));
-    expect(screen.getByRole("button", { name: "Guardar acta" }).hasAttribute("disabled")).toBe(false);
+    // Rolls and fans are not enough: the report waits for both draws.
+    expect(screen.getByRole("button", { name: "Guardar acta" }).hasAttribute("disabled")).toBe(true);
     expect(submitResult).not.toHaveBeenCalled();
   });
 
@@ -329,8 +328,6 @@ describe("MAW-10 · Closure asks only missing data", () => {
     fireEvent.click(
       within(screen.getByTestId("acta-closure-roll-home-0")).getByTestId("roll-option-8"),
     );
-    fireEvent.click(screen.getByRole("radio", { name: "MVP · Reavers · Blitzer A" }));
-    fireEvent.click(screen.getByRole("radio", { name: "MVP · Dwarves · Blitzer C" }));
 
     // Blank FF / fan 1D6 → the save stays blocked with a visible hint (the
     // closure ASKED for this data — the server's ?? rollD6()/preMatchFanFactor
@@ -341,30 +338,6 @@ describe("MAW-10 · Closure asks only missing data", () => {
     fillFans();
     expect(screen.getByRole("button", { name: "Guardar acta" }).hasAttribute("disabled")).toBe(false);
     expect(submitResult).not.toHaveBeenCalled();
-  });
-
-  it("MAW-5/RAU-13: a journeyman (Novato) is NEVER offered as MVP — the payload can never carry a journeyman- grantee", () => {
-    // The home roster fields a journeyman (synthetic `journeyman-` id, RAU-13).
-    const base = capturedDetail();
-    renderClosure({
-      homeTeam: {
-        ...base.homeTeam,
-        players: [
-          ...base.homeTeam.players,
-          {
-            ...player("journeyman-t1-1", "Novato Uno"),
-            journeyman: true,
-          },
-        ],
-      },
-    });
-
-    // The Novato is not an MVP option (the server 400s a journeyman grantee —
-    // offering one would dead-end the save), while the roster players are.
-    expect(screen.queryByRole("radio", { name: "MVP · Reavers · Novato Uno" })).toBeNull();
-    expect(screen.getByRole("radio", { name: "MVP · Reavers · Blitzer A" })).toBeTruthy();
-    // Only the 6 legitimate options (2× roster + 2× "Sin MVP") — no hidden one.
-    expect(screen.getAllByRole("radio")).toHaveLength(6);
   });
 
   it("triangulate: a permanent-band pending roll asks the 1D6 too and keeps the save blocked until it lands", () => {
@@ -382,8 +355,6 @@ describe("MAW-10 · Closure asks only missing data", () => {
     fireEvent.click(
       within(within(rollRow).getByTestId("roll-stepper-6")).getByTestId("roll-option-5"),
     );
-    fireEvent.click(screen.getByRole("radio", { name: "MVP · Reavers · Blitzer A" }));
-    fireEvent.click(screen.getByRole("radio", { name: "MVP · Dwarves · Blitzer C" }));
     expect(screen.getByRole("button", { name: "Guardar acta" }).hasAttribute("disabled")).toBe(false);
   });
 

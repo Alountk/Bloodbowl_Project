@@ -7,7 +7,13 @@ import {
 } from "@/lib/rules/kickoffEvents";
 import { weatherFromRoll } from "@/lib/rules/weather";
 
-import type { LiveCommand, LiveMatchEventDto, LiveMatchViewState } from "./api";
+import type {
+  MvpDraw,
+  MvpDraws,
+  LiveCommand,
+  LiveMatchEventDto,
+  LiveMatchViewState,
+} from "./api";
 import { MIN, liveState, matchDetail, narrativeEvents } from "./actaFlow.fixtures";
 import { fanFactorOf, type FanFactorLine } from "./actaPreMatch";
 import type { PreMatchCommit } from "./actaPreMatchWizard";
@@ -91,6 +97,8 @@ export interface ActaDemoState extends LiveMatchViewState {
    *  `turnNumber` when this side's rival has also played the turn. */
   turnStarter?: "home" | "away" | null;
   submittedBy: "home" | "away" | null;
+  /** Closing phase: each side's MVP draw. Optional so older saves still load. */
+  mvpDraws?: MvpDraws;
   nextSeq: number;
   /** Fase 1 · Pre-partido capture (S5) — see `ActaDemoPreMatch`. */
   preMatch: ActaDemoPreMatch | null;
@@ -123,6 +131,8 @@ export type ActaDemoAction =
   | { type: "setAutoFollow"; on: boolean }
   | { type: "submitClosure"; side: "home" | "away" }
   | { type: "openClosure" }
+  | { type: "closeClosure" }
+  | { type: "recordMvpDraw"; side: "home" | "away"; draw: MvpDraw }
   | { type: "finish" }
   | { type: "reset"; scenario: DemoScenario }
   | { type: "commitPreMatch"; commit: PreMatchCommit }
@@ -924,6 +934,15 @@ export function actaDemoReducer(
       return state.status === "finished" && !state.closureOpen
         ? { ...state, closureOpen: true }
         : state;
+    case "closeClosure":
+      return state.closureOpen ? { ...state, closureOpen: false } : state;
+    case "recordMvpDraw": {
+      const draws = state.mvpDraws ?? { home: null, away: null };
+      // A draw is final, as on the server.
+      return draws[action.side]
+        ? state
+        : { ...state, mvpDraws: { ...draws, [action.side]: action.draw } };
+    }
     case "finish":
       return state.status === "finished"
         ? state

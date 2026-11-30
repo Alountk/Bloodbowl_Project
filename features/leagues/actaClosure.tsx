@@ -4,12 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { MAX_ATTENDANCE_FAN_FACTOR, MIN_ATTENDANCE_FAN_FACTOR } from "@/lib/rules";
 import { permanentAttribute } from "@/lib/rules/injuries";
-import { isJourneymanId } from "@/lib/journeymen";
 import { isOwnerEquivalent } from "./access";
 import {
+  drawMvp,
   submitResult,
   type MatchDetail,
   type MatchTeamDetail,
+  type MvpDraws,
   type ResultPayload,
 } from "./api";
 import type { LeagueAccess } from "./useLeagueName";
@@ -36,7 +37,8 @@ import {
   restoreClosureInputs,
   writeActaDraft,
 } from "./acta/actaDraft";
-import { StepMvp } from "./acta/StepMvp";
+import { ClosingMvp } from "./acta/ClosingMvp";
+import { PhaseDialog } from "./phaseDialog";
 import { StepFinal } from "./acta/StepFinal";
 import { StepRevisar, validateActa } from "./acta/StepRevisar";
 import { RollStepper, ROLL6_VALUES, roll6OptionLabel } from "./rollStepper";
@@ -52,7 +54,8 @@ import type { RosterPlayerRef } from "./MatchResolveModal";
  * The acta is DERIVED from the live capture through the Slice E pipeline
  * (`buildResultPrefill` → `actaPrefill`/`planBajas`) and the surface asks ONLY
  * the missing data: pending casualty rolls (1D16 + the permanent-band 1D6 via
- * `RollStepper`/`planBajas`), the direct MVP per team (MAW-5, `StepMvp`) and the
+ * `RollStepper`/`planBajas`), each coach's six MVP nominees (drawn by the
+ * server, `ClosingMvp`; the report waits for both draws) and the
  * fan factor / winnings inputs (FINAL FF + fan 1D6, read-only winnings preview —
  * MAW-2/MAW-7, `StepFinal`). Events captured live are NEVER re-keyed: their
  * rows only ever appear in the read-only review (`StepRevisar`). Submission
@@ -116,6 +119,8 @@ export interface ActaClosureProps {
   onClose: () => void;
   /** Refreshes the match detail after a successful submission. */
   onSubmitted: () => void | Promise<void>;
+  /** Re-reads the match: after a draw, and while the other one is missing. */
+  onRefresh?: () => void | Promise<void>;
   /**
    * Enables per-fixture draft persistence (T6 · G1): the ASKED inputs (pending
    * rolls, MVP, FF + fan 1D6) autosave to `bb-acta-draft:cierre:<fixtureId>` and
@@ -144,18 +149,10 @@ function rosterRefsOf(team: MatchTeamDetail, eligibleOnly: boolean): RosterPlaye
   return refs;
 }
 
-/**
- * The MVP picker roster (MAW-5 / RAU-13): alive + available (RAU-51/RAU-12)
- * AND never a journeyman — `parseTeamResult` REJECTS a `journeyman-` grantee
- * with 400, so offering a Novato would dead-end the save. Filtered with the
- * shared `isJourneymanId` helper (plus the served `journeyman` flag), never a
- * string match.
- */
-function mvpRosterOf(team: MatchTeamDetail): RosterPlayerRef[] {
-  return rosterRefsOf(team, true).filter(
-    (ref) => !ref.journeyman && !isJourneymanId(ref.id),
-  );
-}
+/** How often the closure re-reads the match while a draw is missing. */
+const DRAW_POLL_MS = 5000;
+
+const NO_DRAWS: MvpDraws = { home: null, away: null };
 
 /** The roster name for a victim/actor id (falls back to the id). */
 function nameOf(roster: RosterPlayerRef[], id: string): string {
@@ -278,6 +275,7 @@ export function ActaClosure({
   viewer,
   onClose,
   onSubmitted,
+  onRefresh,
   fixtureId,
 }: ActaClosureProps) {
   const { t } = useI18n();
@@ -302,8 +300,8 @@ export function ActaClosure({
   const [state, setState] = useState<ActaState>(() =>
     draftKey
       ? restoreClosureInputs(readActaDraft(draftKey, "cierre"), seed, {
-          home: mvpRosterOf(detail.homeTeam),
-          away: mvpRosterOf(detail.awayTeam),
+          home: rosterRefsOf(detail.homeTeam, true),
+          away: rosterRefsOf(detail.awayTeam, true),
         })
       : seed,
   );
@@ -326,11 +324,57 @@ export function ActaClosure({
   const awayName = detail.awayTeam.name;
   const homeRoster = useMemo(() => rosterRefsOf(detail.homeTeam, false), [detail.homeTeam]);
   const awayRoster = useMemo(() => rosterRefsOf(detail.awayTeam, false), [detail.awayTeam]);
-  // The MVP pickers follow the live picker eligibility (RAU-51/RAU-12:
-  // alive + available) MINUS journeymen (RAU-13: a Novato can never be the
-  // grantee — see `mvpRosterOf`).
-  const homeMvpRoster = useMemo(() => mvpRosterOf(detail.homeTeam), [detail.homeTeam]);
-  const awayMvpRoster = useMemo(() => mvpRosterOf(detail.awayTeam), [detail.awayTeam]);
+  // Nominees follow the server rule: alive and available, journeymen included.
+  const homeMvpRoster = useMemo(() => rosterRefsOf(detail.homeTeam, true), [detail.homeTeam]);
+  const awayMvpRoster = useMemo(() => rosterRefsOf(detail.awayTeam, true), [detail.awayTeam]);
+
+  // A draw made here shows at once; the next read of the match confirms it.
+  const [localDraws, setLocalDraws] = useState<Partial<MvpDraws>>({});
+  const served = detail.live?.mvpDraws ?? NO_DRAWS;
+  const draws: MvpDraws = {
+    home: served.home ?? localDraws.home ?? null,
+    away: served.away ?? localDraws.away ?? null,
+  };
+  const waitingForDraws = allowed && (!draws.home || !draws.away);
+
+  const refreshRef = useRef(onRefresh);
+  useEffect(() => {
+    refreshRef.current = onRefresh;
+  });
+  useEffect(() => {
+    if (!waitingForDraws) return;
+    const timer = window.setInterval(() => void refreshRef.current?.(), DRAW_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [waitingForDraws]);
+
+  const userId = viewer.id ?? null;
+  const ownSide =
+    userId == null
+      ? null
+      : detail.fixture.homeOwner?.id === userId
+        ? "home"
+        : detail.fixture.awayOwner?.id === userId
+          ? "away"
+          : null;
+  // The live route admits only the two coaches and the league owner.
+  const accessTo = (side: "home" | "away") =>
+    side === ownSide ? "own" : userId != null && userId === league.ownerId ? "absent" : "none";
+
+  const drawSide = async (side: "home" | "away", players: string[]) => {
+    try {
+      const { draw } = await drawMvp(detail.fixture.leagueId, detail.fixture.id, side, players);
+      setLocalDraws((prev) => ({ ...prev, [side]: draw }));
+    } finally {
+      await onRefresh?.();
+    }
+  };
+
+  // The drawn players are the acta's MVPs; nothing else can set them.
+  const acta: ActaState = {
+    ...state,
+    home: { ...state.home, mvpGrantee: draws.home?.playerId ?? "" },
+    away: { ...state.away, mvpGrantee: draws.away?.playerId ?? "" },
+  };
 
   const plan = planBajas(state);
   const casualties = [...plan.home, ...plan.away];
@@ -354,7 +398,7 @@ export function ActaClosure({
   // PLUS the pending rolls and the fan inputs this surface exists to ask — the
   // server's `?? rollD16()` fallback must never silently resolve a roll the
   // closure could have asked for (Slice E "never silently resolved").
-  const validation = validateActa(state, homeName, awayName);
+  const validation = validateActa(acta, homeName, awayName);
   const canSave = validation.ok && rollsComplete && fansComplete && !submitting;
 
   const setFf = (side: "home" | "away", raw: string) => {
@@ -369,7 +413,7 @@ export function ActaClosure({
     try {
       // The EXISTING acta/result submission path: the wizard's payload builder
       // + `submitResult` (POST /result). Same request shape, same guards.
-      const payload: ResultPayload = buildActaPayload(state);
+      const payload: ResultPayload = buildActaPayload(acta);
       await submitResult(detail.fixture.leagueId, detail.fixture.id, payload);
       // The draft is spent the moment the server owns the result (T6 · G1).
       // Latch BEFORE the clear so nothing can re-write during `onSubmitted()`.
@@ -389,6 +433,7 @@ export function ActaClosure({
     "block text-[10px] font-bold uppercase tracking-[0.06em] text-slate";
 
   return (
+    <PhaseDialog label="Cierre del partido" onClose={onClose}>
     <section
       data-testid="acta-closure"
       aria-label="Cierre del acta"
@@ -466,14 +511,21 @@ export function ActaClosure({
           <section aria-label={t("acta.step.mvp")} className="border border-border bg-panel p-3">
             <h3 className="font-display text-sm font-bold text-navy">{t("acta.step.mvp")}</h3>
             <div className="mt-2">
-              <StepMvp
-                state={state}
-                onChange={setState}
-                homeName={homeName}
-                awayName={awayName}
-                homeRoster={homeMvpRoster}
-                awayRoster={awayMvpRoster}
-              />
+              <div className="space-y-3">
+                {(ownSide === "away" ? (["away", "home"] as const) : (["home", "away"] as const)).map(
+                  (side) => (
+                    <ClosingMvp
+                      key={side}
+                      side={side}
+                      teamName={side === "home" ? homeName : awayName}
+                      roster={side === "home" ? homeMvpRoster : awayMvpRoster}
+                      draw={draws[side]}
+                      access={accessTo(side)}
+                      onDraw={(players) => drawSide(side, players)}
+                    />
+                  ),
+                )}
+              </div>
             </div>
           </section>
 
@@ -522,7 +574,7 @@ export function ActaClosure({
 
           <section className="border border-border bg-panel p-3">
             <StepRevisar
-              state={state}
+              state={acta}
               homeName={homeName}
               awayName={awayName}
               homeRoster={homeRoster}
@@ -572,5 +624,6 @@ export function ActaClosure({
         </>
       )}
     </section>
+    </PhaseDialog>
   );
 }

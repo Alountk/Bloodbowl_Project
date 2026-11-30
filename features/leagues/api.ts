@@ -642,6 +642,9 @@ export interface LiveMatchView extends LiveMatchViewState {
    * the BOTH-sides reveal — the casualties step shows them; null per side until
    * the reveal runs. Fixture-GET only (SSE/hub frames omit it). */
   mvpGrantees?: { home: string | null; away: string | null };
+  /** Closing phase: each side's server-side MVP draw, null until that side
+   * draws. Fixture-GET only. */
+  mvpDraws?: MvpDraws;
   /** LM-30/S2: the persisted per-side inducement cart exposed on the fixture
    * GET (S1 serialized it on the SSE snapshot + purchase POST; the fixture GET
    * now carries it too so a reload renders an existing cart). */
@@ -1000,6 +1003,33 @@ export async function hireJourneyman(
     },
   );
   return readJson<HireJourneymanOutcome>(res);
+}
+
+/** One side's MVP draw: the drawn player and the 1D6 that picked them. */
+export interface MvpDraw {
+  playerId: string;
+  roll: number;
+}
+
+export type MvpDraws = Record<"home" | "away", MvpDraw | null>;
+
+/** Closing phase: sends a side's six nominees; the server draws the MVP once.
+ * Allowed to that side's coach or the league owner. */
+export async function drawMvp(
+  leagueId: string,
+  fixtureId: string,
+  side: "home" | "away",
+  players: string[],
+): Promise<{ draw: MvpDraw; mvp: { home: string; away: string } | null }> {
+  const res = await fetch(
+    `/api/leagues/${encodeURIComponent(leagueId)}/fixtures/${encodeURIComponent(fixtureId)}/live`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "drawMvp", side, players }),
+    },
+  );
+  return readJson<{ draw: MvpDraw; mvp: { home: string; away: string } | null }>(res);
 }
 
 /** RAU-51: submits a coach's OWN side's six MJP nominations (the route enforces

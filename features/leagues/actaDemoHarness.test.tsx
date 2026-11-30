@@ -1472,19 +1472,26 @@ const loadFinishedMatch = () => {
   return render(<ActaDemoHarness />);
 };
 
-/** Fill the REAL closure controls: MVP per team, final FF + fan 1D6 per team
+/** One coach's closing phase: nominate the first six and draw the MVP. */
+const drawSide = async (side: "home" | "away") => {
+  const panel = () => screen.getByTestId(`closing-mvp-${side}`);
+  const override = within(panel()).queryByRole("button", {
+    name: "Elegir por el entrenador ausente",
+  });
+  if (override) fireEvent.click(override);
+  within(panel())
+    .getAllByRole("checkbox")
+    .slice(0, 6)
+    .forEach((box) => fireEvent.click(box));
+  fireEvent.click(within(panel()).getByRole("button", { name: "Sortear MVP" }));
+  await waitFor(() => expect(within(panel()).queryAllByRole("checkbox")).toHaveLength(0));
+};
+
+/** Fill the REAL closure controls: both MVP draws, final FF + fan 1D6 per team
  *  (the asked missing data — captured feed rows are never re-keyed). */
-const fillClosure = () => {
-  fireEvent.click(
-    screen.getByRole("radio", {
-      name: "MVP · Águilas de Khemri · Khalid el Impávido",
-    }),
-  );
-  fireEvent.click(
-    screen.getByRole("radio", {
-      name: "MVP · Colmillos del Caos · Grishnak Mordaz",
-    }),
-  );
+const fillClosure = async () => {
+  await drawSide("home");
+  await drawSide("away");
   fireEvent.change(
     screen.getByRole("spinbutton", { name: "Factor fan · Águilas de Khemri" }),
     { target: { value: "7" } },
@@ -1556,7 +1563,7 @@ describe("ActaDemoHarness — T14: close-out through the real closure form (L50)
     expect(save.hasAttribute("disabled")).toBe(true);
 
     // Fill the REAL controls: MVP per team, final FF + fan 1D6 per team.
-    fillClosure();
+    await fillClosure();
     expect(save.hasAttribute("disabled")).toBe(false);
 
     // Submit through the real save path: the demo save shim answers the POST,
@@ -1628,7 +1635,7 @@ describe("ActaDemoHarness — T22: the stock fixtures close out cleanly (L51 deb
 
     // The aligned scores clear validateActa: filling the asked data enables
     // the save and the demo save shim reports the acta.
-    fillClosure();
+    await fillClosure();
     expect(save.hasAttribute("disabled")).toBe(false);
     fireEvent.click(save);
     await waitFor(() => expect(screen.queryByTestId("acta-closure")).toBeNull());
@@ -1643,7 +1650,7 @@ describe("ActaDemoHarness — T22: the stock fixtures close out cleanly (L51 deb
     const closure = screen.getByTestId("acta-closure");
     const save = within(closure).getByRole("button", { name: "Guardar acta" });
 
-    fillClosure();
+    await fillClosure();
     expect(save.hasAttribute("disabled")).toBe(false);
     fireEvent.click(save);
     await waitFor(() => expect(screen.queryByTestId("acta-closure")).toBeNull());

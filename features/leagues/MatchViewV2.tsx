@@ -719,6 +719,7 @@ function FinishedMatchBody({
           fixtureId={detail.fixture.id}
           onClose={onCloseClosure}
           onSubmitted={onRefresh}
+          onRefresh={onRefresh}
         />
       ) : null}
     </>

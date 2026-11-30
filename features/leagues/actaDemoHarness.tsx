@@ -54,6 +54,7 @@ export function ActaFlow({
   state,
   nowMin = 58,
   closureOpen = false,
+  onCloseClosure = () => undefined,
   events: eventsOverride,
   onSubmit = () => undefined,
   onCommitPreMatch = () => undefined,
@@ -68,9 +69,13 @@ export function ActaFlow({
   onSetKickoffDuelDie = () => undefined,
   onSkipKickoffDuel = () => undefined,
 }: {
-  state: ReturnType<typeof liveState> & { matchStarted?: boolean };
+  state: ReturnType<typeof liveState> & {
+    matchStarted?: boolean;
+    mvpDraws?: ActaDemoState["mvpDraws"];
+  };
   nowMin?: number;
   closureOpen?: boolean;
+  onCloseClosure?: () => void;
   /** Demo hook: overrides the fixture's events (the interactive harness). */
   events?: readonly LiveMatchEventDto[];
   /** The real command pathway (dock + timeline capture). Default: no-op. */
@@ -100,6 +105,12 @@ export function ActaFlow({
   });
   const now = state.startedAt != null ? state.startedAt + nowMin * MIN : 0;
   const finished = state.status === "finished";
+  // Each perspective closes as its own coach (the home coach also owns the
+  // demo league, so they can pick for an absent rival).
+  const closureViewer =
+    state.viewerSide === "away"
+      ? { ...viewer, id: detail.fixture.awayOwner?.id }
+      : viewer;
   // S6: the in-game capture bar renders only when the match has really
   // started. Fixture presets (and old saved states without the flag) are
   // matches underway; a fresh pre-match hides the bar until every mark of
@@ -205,12 +216,12 @@ export function ActaFlow({
           </div>
         ) : null}
         {finished ? (
-          canCloseActa(detail, league, viewer) && closureOpen ? (
+          canCloseActa(detail, league, closureViewer) && closureOpen ? (
             <ActaClosure
               detail={detail}
               league={league}
-              viewer={viewer}
-              onClose={() => undefined}
+              viewer={closureViewer}
+              onClose={onCloseClosure}
               onSubmitted={async () => undefined}
             />
           ) : null
@@ -342,11 +353,16 @@ export function ActaDemoHarness({
   // action (reducer returns the same state object) is never saved.
   const initialStateRef = useRef(state);
 
-  // Latest viewer side for the closure save shim (installed once on mount).
+  // Latest viewer side for the closure shim (installed once on mount).
   const viewerSideRef = useRef(state.viewerSide);
   useEffect(() => {
     viewerSideRef.current = state.viewerSide;
   }, [state.viewerSide]);
+  // The shim's die follows the event counter, so the demo stays deterministic.
+  const nextSeqRef = useRef(state.nextSeq);
+  useEffect(() => {
+    nextSeqRef.current = state.nextSeq;
+  }, [state.nextSeq]);
 
   // 1) Hydrate a saved demo match — client-only (SSR never reads storage).
   // Version mismatch, parse failure or a foreign shape silently keeps the
@@ -395,7 +411,8 @@ export function ActaDemoHarness({
   // original fetch is restored on unmount.
   useEffect(() => {
     const demoFixture = matchDetail().fixture;
-    const demoUrl = `/api/leagues/${encodeURIComponent(demoFixture.leagueId)}/fixtures/${encodeURIComponent(demoFixture.id)}/result`;
+    const demoBase = `/api/leagues/${encodeURIComponent(demoFixture.leagueId)}/fixtures/${encodeURIComponent(demoFixture.id)}`;
+    const demoUrl = `${demoBase}/result`;
     const original = window.fetch;
     window.fetch = (input, init): Promise<Response> => {
       const url =
@@ -407,6 +424,19 @@ export function ActaDemoHarness({
       const requestMethod =
         typeof input === "string" ? undefined : "method" in input ? input.method : undefined;
       const method = (init?.method ?? requestMethod ?? "GET").toUpperCase();
+      if (method === "POST" && url === `${demoBase}/live`) {
+        const command = JSON.parse(String(init?.body ?? "{}")) as {
+          type?: string;
+          side: "home" | "away";
+          players: string[];
+        };
+        if (command.type === "drawMvp") {
+          const roll = ((nextSeqRef.current + (command.side === "home" ? 0 : 3)) % 6) + 1;
+          const draw = { playerId: command.players[roll - 1], roll };
+          dispatch({ type: "recordMvpDraw", side: command.side, draw });
+          return Promise.resolve(Response.json({ draw, mvp: null }, { status: 200 }));
+        }
+      }
       if (method === "POST" && url === demoUrl) {
         dispatch({
           type: "submitClosure",
@@ -523,6 +553,7 @@ export function ActaDemoHarness({
         events={state.events}
         nowMin={state.status === "finished" ? 92 : 58}
         closureOpen={state.closureOpen && state.submittedBy == null}
+        onCloseClosure={() => dispatch({ type: "closeClosure" })}
         onSubmit={(cmd) => dispatch({ type: "submitCommand", command: cmd })}
         onCommitPreMatch={(commit) =>
           dispatch({ type: "commitPreMatch", commit })

@@ -10,7 +10,7 @@ import { ActaClosure } from "./actaClosure";
 
 /**
  * T6 · G1 — draft persistence for the V2 closure surface: the ASKED inputs
- * (pending casualty rolls, MVP, fan factor + fan 1D6) survive a refresh
+ * (pending casualty rolls, fan factor + fan 1D6; the MVP draws are server-side) survive a refresh
  * mid-closure, the draft clears on a successful submit, and derived acta parts
  * always re-derive from the live capture — a stale draft value for a field that
  * no longer exists (vanished victim, vanished MVP, junk fields) never leaks.
@@ -92,6 +92,7 @@ function finishedLive(events: LiveMatchView["events"]): LiveMatchView {
     finishedAt: 999000,
     concedeProposedBy: null,
     mvpNominations: { home: null, away: null },
+    mvpDraws: { home: { playerId: "p1", roll: 1 }, away: { playerId: "p3", roll: 1 } },
     resolutionState: {
       home: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
       away: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
@@ -178,8 +179,6 @@ function fillEverything() {
   fireEvent.click(
     within(screen.getByTestId("acta-closure-roll-home-0")).getByTestId("roll-option-8"),
   );
-  fireEvent.click(screen.getByRole("radio", { name: "MVP · Reavers · Blitzer A" }));
-  fireEvent.click(screen.getByRole("radio", { name: "MVP · Dwarves · Blitzer C" }));
   fillFans();
 }
 
@@ -197,7 +196,7 @@ afterEach(() => {
 });
 
 describe("ActaClosure draft persistence (T6 · G1)", () => {
-  it("the asked inputs (rolls, MVP, FF, fans) survive an unmount/remount (refresh mid-closure)", async () => {
+  it("the asked inputs (rolls, FF, fans) survive an unmount/remount (refresh mid-closure)", async () => {
     const key = keyOf("c-restore");
     const first = renderClosure("c-restore");
     fillEverything();
@@ -209,14 +208,6 @@ describe("ActaClosure draft persistence (T6 · G1)", () => {
     // The answered roll restores: the pending-roll ask is gone (answered rolls
     // are never re-asked).
     expect(screen.getByText("Sin tiradas pendientes.")).toBeTruthy();
-    expect(
-      (screen.getByRole("radio", { name: "MVP · Reavers · Blitzer A" }) as HTMLInputElement)
-        .checked,
-    ).toBe(true);
-    expect(
-      (screen.getByRole("radio", { name: "MVP · Dwarves · Blitzer C" }) as HTMLInputElement)
-        .checked,
-    ).toBe(true);
     expect(
       (screen.getByRole("spinbutton", { name: "Factor fan · Reavers" }) as HTMLInputElement)
         .value,
@@ -256,7 +247,7 @@ describe("ActaClosure draft persistence (T6 · G1)", () => {
     await waitFor(() => expect(window.localStorage.getItem(key)).toBeNull());
   });
 
-  it("stale draft fields never leak: vanished victims, vanished MVPs and junk fields are dropped", () => {
+  it("stale draft fields never leak: vanished victims, old MVP picks and junk fields are dropped", () => {
     const key = keyOf("c-stale");
     window.localStorage.setItem(
       key,
@@ -278,11 +269,7 @@ describe("ActaClosure draft persistence (T6 · G1)", () => {
       "roll-option-8",
     );
     expect(roll.getAttribute("aria-pressed")).toBe("false");
-    // The vanished MVP and the impossible FF/fan values never leak.
-    expect(
-      (screen.getByRole("radio", { name: "MVP · Reavers · Blitzer A" }) as HTMLInputElement)
-        .checked,
-    ).toBe(false);
+    // The drafted MVP and the impossible FF/fan values never leak.
     expect(
       (screen.getByRole("spinbutton", { name: "Factor fan · Reavers" }) as HTMLInputElement)
         .value,
@@ -318,8 +305,6 @@ describe("ActaClosure draft persistence (T6 · G1)", () => {
     expect(screen.getByText("Sin tiradas pendientes.")).toBeTruthy();
 
     // The submission carries exactly that mix.
-    fireEvent.click(screen.getByRole("radio", { name: "MVP · Reavers · Blitzer A" }));
-    fireEvent.click(screen.getByRole("radio", { name: "MVP · Dwarves · Blitzer C" }));
     fillFans();
     fireEvent.click(screen.getByRole("button", { name: "Guardar acta" }));
     await waitFor(() => expect(submitResult).toHaveBeenCalledTimes(1));
