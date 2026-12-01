@@ -2014,9 +2014,10 @@ export async function resolveLiveMatch(
     if (wizard.home.step !== "done" || wizard.away.step !== "done") {
       throw Object.assign(new Error("resolution incomplete"), { status: 409 });
     }
-    const closed = await deps.prisma.$transaction((tx) =>
-      runWizardClose(tx, row as LiveMatch & { events: LiveEvent[] }, input, wizard, deps),
-    );
+    const closed = await deps.prisma.$transaction(async (tx) => {
+      await lockLiveRow(tx, row);
+      return runWizardClose(tx, row as LiveMatch & { events: LiveEvent[] }, input, wizard, deps, row.seq);
+    });
     return closed.outcome;
   }
 
@@ -2034,6 +2035,7 @@ export async function resolveLiveMatch(
   return deps.prisma.$transaction(async (tx) => {
     const existing = await tx.matchResult.findUnique({ where: { fixtureId: input.fixtureId } });
     if (existing) throw Object.assign(new Error("already resolved"), { status: 409 });
+    await lockLiveRow(tx, row);
 
     const fixture = await tx.fixture.findUnique({
       where: { id: input.fixtureId },
@@ -2211,7 +2213,10 @@ export async function resolveLiveMatch(
         },
       ],
     });
-    await tx.liveMatch.updateMany({ where: { id: row.id }, data: { seq: awaySeq } });
+    await tx.liveMatch.updateMany({
+      where: { id: row.id },
+      data: { seq: Math.max(awaySeq, row.seq + 1) },
+    });
 
     // Close the fixture IDEMPOTENTLY: skip when already closed (a concede
     // walkover already wrote scores + winner in the SAME tx as its events).
@@ -2327,6 +2332,8 @@ async function runWizardClose(
   input: ResolveLiveMatchInput,
   wizard: ResolutionState,
   deps: StoreDeps,
+  /** The row's seq as this transaction locked it. */
+  lockedSeq: number,
 ): Promise<{ outcome: ResolveLiveOutcome; seq: number }> {
   const existing = await tx.matchResult.findUnique({ where: { fixtureId: input.fixtureId } });
   if (existing) throw Object.assign(new Error("already resolved"), { status: 409 });
@@ -2483,7 +2490,8 @@ async function runWizardClose(
       },
     ],
   });
-  await tx.liveMatch.updateMany({ where: { id: row.id }, data: { seq: awaySeq } });
+  const closedSeq = Math.max(awaySeq, lockedSeq + 1);
+  await tx.liveMatch.updateMany({ where: { id: row.id }, data: { seq: closedSeq } });
 
   if (fixture.homeScore == null && fixture.awayScore == null) {
     await tx.fixture.update({
@@ -2537,7 +2545,7 @@ async function runWizardClose(
       mvp: { home: homeMvp, away: awayMvp },
       resultId: report.id,
     },
-    seq: awaySeq,
+    seq: closedSeq,
   };
 }
 
@@ -2823,6 +2831,17 @@ export interface ResolutionWizardInput {
   homeTeamId?: string;
   awayTeamId?: string;
   loadedBy?: string;
+}
+
+/** Locks the row for the rest of the transaction, but only if it is still the
+ * one that was read: a draw (or any command that moves `seq`) committed since
+ * then makes this a 409. The caller must leave `seq` above the locked value. */
+async function lockLiveRow(tx: StoreTx, row: Pick<LiveMatch, "id" | "seq">): Promise<void> {
+  const locked = await tx.liveMatch.updateMany({
+    where: { id: row.id, seq: row.seq },
+    data: { seq: { increment: 0 } },
+  });
+  if (locked.count === 0) throw Object.assign(new Error("seq conflict"), { status: 409 });
 }
 
 /** Loads the LiveMatch row or throws 404. */
@@ -3308,6 +3327,7 @@ export async function resolutionJourneymenDone(
         },
         next,
         deps,
+        row.seq + 1,
       );
       // The close bumped the row seq past the appended mvp events.
       finalSeq = closed.seq;

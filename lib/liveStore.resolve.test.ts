@@ -238,7 +238,64 @@ const resolveInput = {
   now: 6000,
 };
 
+/** A finished row whose classic wizard has both sides at "done". */
+function wizardDoneRow() {
+  const done = {
+    step: "done",
+    fansDone: true,
+    fans: { roll: 3, before: 2, after: 3, direction: "up" },
+    mvpConfirmed: true,
+    mvpRolled: true,
+    casualtiesDone: true,
+    journeymenDone: true,
+  };
+  return finishedRow({
+    resolutionState: { home: done, away: done },
+    pendingResolution: { mvp: { home: "h3", away: "a4" } },
+  });
+}
+
 describe("resolveLiveMatch", () => {
+  describe.each([
+    ["legacy", () => finishedRow()],
+    ["wizard", wizardDoneRow],
+  ])("%s close under concurrency", (_path, makeRow) => {
+    it("rejects with 409 and writes nothing when the row changed after it was read (a draw committed meanwhile)", async () => {
+      const mocks = makeResolveDeps({ row: makeRow(), rolls: { d6: [3, 4, 5, 6] } });
+      mocks.liveMatchUpdateMany.mockResolvedValue({ count: 0 });
+
+      await expect(resolveLiveMatch(resolveInput, mocks.deps)).rejects.toMatchObject({
+        status: 409,
+        message: "seq conflict",
+      });
+
+      expect(mocks.liveEventCreateMany).not.toHaveBeenCalled();
+      expect(mocks.matchResultCreate).not.toHaveBeenCalled();
+      expect(mocks.fixtureUpdate).not.toHaveBeenCalled();
+      expect(mocks.teamUpdateMany).not.toHaveBeenCalled();
+    });
+
+    it("locks the row at the read seq first and leaves it above that seq, so a waiting command fails its own guard", async () => {
+      // The read row is at seq 12, ahead of the last event (5): nominations move
+      // `seq` without adding events.
+      const mocks = makeResolveDeps({ row: makeRow(), rolls: { d6: [3, 4, 5, 6] } });
+
+      await resolveLiveMatch(resolveInput, mocks.deps);
+
+      expect(mocks.liveMatchUpdateMany.mock.calls[0][0]).toEqual({
+        where: { id: "lm-1", seq: 12 },
+        data: { seq: { increment: 0 } },
+      });
+      expect(mocks.liveMatchUpdateMany).toHaveBeenLastCalledWith({
+        where: { id: "lm-1" },
+        data: { seq: 13 },
+      });
+      expect(mocks.liveMatchUpdateMany.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.liveEventCreateMany.mock.invocationCallOrder[0],
+      );
+    });
+  });
+
   it("RAU-12: clears both teams' served suspensions then flags the lasting-band casualty victims", async () => {
     const { deps, playerUpdateMany } = makeResolveDeps({
       rolls: { d3: [1, 2], d6: [3, 4, 5, 6] },
