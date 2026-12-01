@@ -703,7 +703,7 @@ describe("rollLiveMvp", () => {
     // RAU-49 fix: the previewed resolution is persisted in the SAME transaction
     // so `resolveMatch` commits EXACTLY these values (never a second roll).
     expect(liveMatchUpdateMany).toHaveBeenCalledWith({
-      where: { id: "lm-1" },
+      where: { id: "lm-1", seq: 12 },
       data: {
         pendingResolution: { mvp: { home: "h3", away: "a4" }, postFf: { home: 3, away: 1 }, ffRoll: { home: 5, away: 6 } },
       },
@@ -712,6 +712,20 @@ describe("rollLiveMvp", () => {
     expect(matchResultCreate).not.toHaveBeenCalled();
     expect(fixtureUpdate).not.toHaveBeenCalled();
     expect(teamUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("rejects with 409 when the row changed after it was read, so a concurrent draw is never overwritten", async () => {
+    const { deps, liveMatchUpdateMany } = makeResolveDeps({
+      rolls: { d3: [1, 2], d6: [3, 4, 5, 6] },
+    });
+    // The guarded write matches no row: another command moved `seq` meanwhile.
+    liveMatchUpdateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      rollLiveMvp(
+        { fixtureId: "f-1", homeTeamId: "home-t", awayTeamId: "away-t", now: 6000 },
+        deps,
+      ),
+    ).rejects.toMatchObject({ status: 409, message: "seq conflict" });
   });
 
   it("rejects with 409 when the match is already resolved (same guard as resolve)", async () => {

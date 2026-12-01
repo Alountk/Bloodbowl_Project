@@ -1272,6 +1272,9 @@ export async function POST(
         if ((error as Error).message === "both sides must nominate first") {
           return Response.json({ error: "Both sides must nominate first" }, { status: 409 });
         }
+        if ((error as Error).message === "seq conflict") {
+          return Response.json({ error: "The match changed, reload the match" }, { status: 409 });
+        }
         return Response.json({ error: "Cannot roll MVP for a resolved match" }, { status: 409 });
       }
       if (status === 404) return Response.json({ error: "Not found" }, { status: 404 });

@@ -1914,10 +1914,11 @@ export async function rollLiveMvp(
 
     // RAU-49 fix: persist the previewed resolution so `resolveMatch` reuses
     // THESE exact values at commit (the summary the user approved IS what gets
-    // reported). Overwrite-on-reroll is fine; the write is in the same
-    // transaction as the guard so a race cannot roll after resolution.
-    await tx.liveMatch.updateMany({
-      where: { id: row.id },
+    // reported). Overwrite-on-reroll is fine. The write is guarded by the
+    // `seq` read above: a draw (or any command) committed in between would
+    // otherwise be overwritten. The preview itself does not move `seq`.
+    const updated = await tx.liveMatch.updateMany({
+      where: { id: row.id, seq: row.seq },
       data: {
         pendingResolution: {
           mvp: { home: homeMvp, away: awayMvp },
@@ -1926,6 +1927,7 @@ export async function rollLiveMvp(
         },
       },
     });
+    if (updated.count === 0) throw Object.assign(new Error("seq conflict"), { status: 409 });
 
     return {
       mvp: { home: homeMvp, away: awayMvp },
