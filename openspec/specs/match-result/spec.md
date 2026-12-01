@@ -190,6 +190,16 @@ The THREE close paths (result POST, `resolveLiveMatch`, `runWizardClose`) MUST e
 - WHEN it is corrected or re-read
 - THEN no inducements key is invented and the single-row fallback stays
 
+### Requirement: Closing-Phase Override
+
+Once a finished live match has any MVP draw, `match-closing-phase` MCP-6 MUST take precedence over the MVP, input fan factor and fan 1D6 rules below. The post-match snapshot MUST record each team's dedicated fans before the roll (`fansBefore`), and a correction MUST preserve it.
+
+#### Scenario: Previous fans kept on correction
+
+- GIVEN a persisted result with `fansBefore`
+- WHEN it is corrected
+- THEN `fansBefore` is unchanged
+
 ### Requirement: Winnings Computed from Input Fan Factor
 
 The result route MUST compute winnings from the FINAL FF entered per team in the wizard, used as-is. It MUST NOT roll a 1D3 nor derive FF from dedicated fans for this input. Formula stays authoritative: `((FF_home + FF_away)/2 + own TDs + (1 if the team NEVER held the ball)) × 10.000`. Winnings MUST be computed server-side; the client MUST NOT compute or transmit the winnings amount.

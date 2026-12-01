@@ -2079,6 +2079,28 @@ describe("POST .../live — RAU-49 end-of-match resolution (rollMvp + resolveMat
     expect(await res.json()).toEqual({ error: "Both sides must nominate first" });
   });
 
+  it("maps a rollMvp seq conflict to a reload message, not to an already-resolved one", async () => {
+    finishedSetup();
+    rollLiveMvpMock.mockRejectedValue(Object.assign(new Error("seq conflict"), { status: 409 }));
+    const res = await POST(
+      req({ type: "rollMvp" }),
+      { params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }) } as never,
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "The match changed, reload the match" });
+  });
+
+  it("maps a resolveMatch seq conflict to the reload message", async () => {
+    finishedSetup();
+    resolveLiveMatchMock.mockRejectedValue(Object.assign(new Error("seq conflict"), { status: 409 }));
+    const res = await POST(
+      req({ type: "resolveMatch" }),
+      { params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }) } as never,
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "The match changed, reload the match" });
+  });
+
   it("wires `resolveMatch` through resolveLiveMatch (THE closure, no body nominations — RAU-51) with the fixture team ids + league + loadedBy", async () => {
     finishedSetup();
     resolveLiveMatchMock.mockResolvedValue({

@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { PE_MVP } from "./rules/pe";
 import {
   drawLiveMvp,
+  resolutionMvpReveal,
+  resolutionMvpConfirm,
+  resolutionWinningsSeen,
   nominateMvpLiveMatch,
   resolveLiveMatch,
   rollLiveMvp,
@@ -235,7 +238,64 @@ const resolveInput = {
   now: 6000,
 };
 
+/** A finished row whose classic wizard has both sides at "done". */
+function wizardDoneRow() {
+  const done = {
+    step: "done",
+    fansDone: true,
+    fans: { roll: 3, before: 2, after: 3, direction: "up" },
+    mvpConfirmed: true,
+    mvpRolled: true,
+    casualtiesDone: true,
+    journeymenDone: true,
+  };
+  return finishedRow({
+    resolutionState: { home: done, away: done },
+    pendingResolution: { mvp: { home: "h3", away: "a4" } },
+  });
+}
+
 describe("resolveLiveMatch", () => {
+  describe.each([
+    ["legacy", () => finishedRow()],
+    ["wizard", wizardDoneRow],
+  ])("%s close under concurrency", (_path, makeRow) => {
+    it("rejects with 409 and writes nothing when the row changed after it was read (a draw committed meanwhile)", async () => {
+      const mocks = makeResolveDeps({ row: makeRow(), rolls: { d6: [3, 4, 5, 6] } });
+      mocks.liveMatchUpdateMany.mockResolvedValue({ count: 0 });
+
+      await expect(resolveLiveMatch(resolveInput, mocks.deps)).rejects.toMatchObject({
+        status: 409,
+        message: "seq conflict",
+      });
+
+      expect(mocks.liveEventCreateMany).not.toHaveBeenCalled();
+      expect(mocks.matchResultCreate).not.toHaveBeenCalled();
+      expect(mocks.fixtureUpdate).not.toHaveBeenCalled();
+      expect(mocks.teamUpdateMany).not.toHaveBeenCalled();
+    });
+
+    it("locks the row at the read seq first and leaves it above that seq, so a waiting command fails its own guard", async () => {
+      // The read row is at seq 12, ahead of the last event (5): nominations move
+      // `seq` without adding events.
+      const mocks = makeResolveDeps({ row: makeRow(), rolls: { d6: [3, 4, 5, 6] } });
+
+      await resolveLiveMatch(resolveInput, mocks.deps);
+
+      expect(mocks.liveMatchUpdateMany.mock.calls[0][0]).toEqual({
+        where: { id: "lm-1", seq: 12 },
+        data: { seq: { increment: 0 } },
+      });
+      expect(mocks.liveMatchUpdateMany).toHaveBeenLastCalledWith({
+        where: { id: "lm-1" },
+        data: { seq: 13 },
+      });
+      expect(mocks.liveMatchUpdateMany.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.liveEventCreateMany.mock.invocationCallOrder[0],
+      );
+    });
+  });
+
   it("RAU-12: clears both teams' served suspensions then flags the lasting-band casualty victims", async () => {
     const { deps, playerUpdateMany } = makeResolveDeps({
       rolls: { d3: [1, 2], d6: [3, 4, 5, 6] },
@@ -700,7 +760,7 @@ describe("rollLiveMvp", () => {
     // RAU-49 fix: the previewed resolution is persisted in the SAME transaction
     // so `resolveMatch` commits EXACTLY these values (never a second roll).
     expect(liveMatchUpdateMany).toHaveBeenCalledWith({
-      where: { id: "lm-1" },
+      where: { id: "lm-1", seq: 12 },
       data: {
         pendingResolution: { mvp: { home: "h3", away: "a4" }, postFf: { home: 3, away: 1 }, ffRoll: { home: 5, away: 6 } },
       },
@@ -709,6 +769,20 @@ describe("rollLiveMvp", () => {
     expect(matchResultCreate).not.toHaveBeenCalled();
     expect(fixtureUpdate).not.toHaveBeenCalled();
     expect(teamUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("rejects with 409 when the row changed after it was read, so a concurrent draw is never overwritten", async () => {
+    const { deps, liveMatchUpdateMany } = makeResolveDeps({
+      rolls: { d3: [1, 2], d6: [3, 4, 5, 6] },
+    });
+    // The guarded write matches no row: another command moved `seq` meanwhile.
+    liveMatchUpdateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      rollLiveMvp(
+        { fixtureId: "f-1", homeTeamId: "home-t", awayTeamId: "away-t", now: 6000 },
+        deps,
+      ),
+    ).rejects.toMatchObject({ status: 409, message: "seq conflict" });
   });
 
   it("rejects with 409 when the match is already resolved (same guard as resolve)", async () => {
@@ -930,6 +1004,55 @@ describe("drawLiveMvp", () => {
       mvpDraws: { home: { playerId: "h3", roll: 3 }, away: { playerId: "a6", roll: 6 } },
       mvp: { home: "h3", away: "a6" },
     });
+  });
+
+  // One closing flow per match: the draws and the classic resolution wizard
+  // share the same stored fields, so whichever starts first owns the close.
+  const begun = {
+    home: { step: "fans", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
+    away: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
+  };
+  const oneDraw = { mvpDraws: { home: { playerId: "h3", roll: 3 } } };
+
+  it("rejects a draw once the classic resolution wizard has begun", async () => {
+    const { deps, liveMatchUpdateMany } = makeResolveDeps({
+      row: openRow({
+        resolutionState: begun,
+        pendingResolution: { mvp: { home: "h2", away: "a2" } },
+      }),
+    });
+
+    await expect(drawLiveMvp(input, deps)).rejects.toMatchObject({ status: 409 });
+    expect(liveMatchUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["resolutionWinningsSeen", resolutionWinningsSeen],
+    ["resolutionMvpConfirm", resolutionMvpConfirm],
+    ["resolutionMvpReveal", resolutionMvpReveal],
+  ] as const)("refuses the classic %s once a side has drawn", async (_name, command) => {
+    const { deps, liveMatchUpdateMany } = makeResolveDeps({
+      row: openRow({ pendingResolution: oneDraw }),
+    });
+
+    await expect(
+      command({ fixtureId: "f-1", teamId: "home-t", side: "home", now: 6000 } as never, deps),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(liveMatchUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses the legacy one-shot resolve once a side has drawn", async () => {
+    const { deps, liveMatchUpdateMany } = makeResolveDeps({
+      row: openRow({
+        mvpNominations: { home: homeSix, away: awaySix },
+        pendingResolution: oneDraw,
+      }),
+    });
+
+    await expect(
+      resolveLiveMatch({ fixtureId: "f-1", userId: "u-1", now: 6000 } as never, deps),
+    ).rejects.toMatchObject({ status: 409, message: "closing phase in progress" });
+    expect(liveMatchUpdateMany).not.toHaveBeenCalled();
   });
 
   it("rejects a second draw for the same side with 409 and writes nothing", async () => {

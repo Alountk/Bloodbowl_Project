@@ -29,7 +29,8 @@ import { weatherFromRoll } from "@/lib/rules/weather";
 import { turnSidesOf } from "./actaTurnSides";
 import { ActaTurnTimeline } from "./actaTurnTimeline";
 import { LiveEventCardsActa } from "./eventCardActa";
-import { ActaClosure, canCloseActa } from "./actaClosure";
+import { ActaClosingSection } from "./actaClosure";
+import { demoClosingReport } from "./actaDemoClosing";
 import { LiveActionDock } from "./liveActionDock";
 import { withoutLiveDead } from "./liveActionEntry";
 import { MIN, PRE_MATCH_FINANCE, league, liveState, matchDetail, viewer } from "./actaFlow.fixtures";
@@ -53,7 +54,6 @@ import { MIN, PRE_MATCH_FINANCE, league, liveState, matchDetail, viewer } from "
 export function ActaFlow({
   state,
   nowMin = 58,
-  closureOpen = false,
   events: eventsOverride,
   onSubmit = () => undefined,
   onCommitPreMatch = () => undefined,
@@ -68,9 +68,12 @@ export function ActaFlow({
   onSetKickoffDuelDie = () => undefined,
   onSkipKickoffDuel = () => undefined,
 }: {
-  state: ReturnType<typeof liveState> & { matchStarted?: boolean };
+  state: ReturnType<typeof liveState> & {
+    matchStarted?: boolean;
+    mvpDraws?: ActaDemoState["mvpDraws"];
+    closingReport?: ActaDemoState["closingReport"];
+  };
   nowMin?: number;
-  closureOpen?: boolean;
   /** Demo hook: overrides the fixture's events (the interactive harness). */
   events?: readonly LiveMatchEventDto[];
   /** The real command pathway (dock + timeline capture). Default: no-op. */
@@ -100,6 +103,12 @@ export function ActaFlow({
   });
   const now = state.startedAt != null ? state.startedAt + nowMin * MIN : 0;
   const finished = state.status === "finished";
+  // Each perspective closes as its own coach (the home coach also owns the
+  // demo league, so they can pick for an absent rival).
+  const closureViewer =
+    state.viewerSide === "away"
+      ? { ...viewer, id: detail.fixture.awayOwner?.id }
+      : viewer;
   // S6: the in-game capture bar renders only when the match has really
   // started. Fixture presets (and old saved states without the flag) are
   // matches underway; a fresh pre-match hides the bar until every mark of
@@ -189,6 +198,16 @@ export function ActaFlow({
             />
           </div>
         ) : null}
+        {finished ? (
+          <ActaClosingSection
+            detail={detail}
+            league={league}
+            viewer={closureViewer}
+            report={state.closingReport ?? null}
+            onRefresh={() => undefined}
+            onSigned={() => undefined}
+          />
+        ) : null}
         {matchStarted && !kickoffPending && events.length > 0 ? (
           <div className="bg-background">
             <ActaTurnTimeline
@@ -204,17 +223,7 @@ export function ActaFlow({
             />
           </div>
         ) : null}
-        {finished ? (
-          canCloseActa(detail, league, viewer) && closureOpen ? (
-            <ActaClosure
-              detail={detail}
-              league={league}
-              viewer={viewer}
-              onClose={() => undefined}
-              onSubmitted={async () => undefined}
-            />
-          ) : null
-        ) : kickoffPending ? null : (
+        {finished ? null : kickoffPending ? null : (
           <>
             {/* DEPRECATED (2026-11-13): the "Solicitar turno" request-turn row is
                 GONE from the view — requesting the turn is pointless when both
@@ -342,11 +351,16 @@ export function ActaDemoHarness({
   // action (reducer returns the same state object) is never saved.
   const initialStateRef = useRef(state);
 
-  // Latest viewer side for the closure save shim (installed once on mount).
+  // Latest viewer side for the closure shim (installed once on mount).
   const viewerSideRef = useRef(state.viewerSide);
   useEffect(() => {
     viewerSideRef.current = state.viewerSide;
   }, [state.viewerSide]);
+  // The shim's die follows the event counter, so the demo stays deterministic.
+  const nextSeqRef = useRef(state.nextSeq);
+  useEffect(() => {
+    nextSeqRef.current = state.nextSeq;
+  }, [state.nextSeq]);
 
   // 1) Hydrate a saved demo match — client-only (SSR never reads storage).
   // Version mismatch, parse failure or a foreign shape silently keeps the
@@ -395,7 +409,8 @@ export function ActaDemoHarness({
   // original fetch is restored on unmount.
   useEffect(() => {
     const demoFixture = matchDetail().fixture;
-    const demoUrl = `/api/leagues/${encodeURIComponent(demoFixture.leagueId)}/fixtures/${encodeURIComponent(demoFixture.id)}/result`;
+    const demoBase = `/api/leagues/${encodeURIComponent(demoFixture.leagueId)}/fixtures/${encodeURIComponent(demoFixture.id)}`;
+    const demoUrl = `${demoBase}/result`;
     const original = window.fetch;
     window.fetch = (input, init): Promise<Response> => {
       const url =
@@ -407,10 +422,29 @@ export function ActaDemoHarness({
       const requestMethod =
         typeof input === "string" ? undefined : "method" in input ? input.method : undefined;
       const method = (init?.method ?? requestMethod ?? "GET").toUpperCase();
+      if (method === "POST" && url === `${demoBase}/live`) {
+        const command = JSON.parse(String(init?.body ?? "{}")) as {
+          type?: string;
+          side: "home" | "away";
+          players: string[];
+        };
+        if (command.type === "drawMvp") {
+          const roll = ((nextSeqRef.current + (command.side === "home" ? 0 : 3)) % 6) + 1;
+          const draw = { playerId: command.players[roll - 1], roll };
+          dispatch({
+            type: "recordMvpDraw",
+            side: command.side,
+            draw,
+            players: command.players,
+          });
+          return Promise.resolve(Response.json({ draw, mvp: null }, { status: 200 }));
+        }
+      }
       if (method === "POST" && url === demoUrl) {
         dispatch({
           type: "submitClosure",
           side: viewerSideRef.current ?? "home",
+          report: demoClosingReport(JSON.parse(String(init?.body)), DEMO_FAN_BASES),
         });
         return Promise.resolve(
           Response.json({ status: "played" }, { status: 200 }),
@@ -484,23 +518,6 @@ export function ActaDemoHarness({
           </button>
         </div>
 
-        {/* T22 · L51 (a): «Abrir cierre» — the closure ENTRY POINT restored
-            (the d1e6f72 trim removed it, leaving `openClosure` with no UI
-            caller). Shows only for a finished, unreported match whose
-            closure is not open yet; the form keeps its own canCloseActa
-            gate (ActaFlow below). */}
-        {state.status === "finished" &&
-        state.submittedBy == null &&
-        !state.closureOpen ? (
-          <button
-            type="button"
-            className={buttonClass}
-            onClick={() => dispatch({ type: "openClosure" })}
-          >
-            Abrir cierre
-          </button>
-        ) : null}
-
         {/* Single-submitter banner (acta V2: no two-sided handshake) — parent
             gating mirroring MatchViewV2, which drops its closure banner once
             `detail.result` exists (the demo never synthesizes a result). */}
@@ -522,7 +539,6 @@ export function ActaDemoHarness({
         state={state}
         events={state.events}
         nowMin={state.status === "finished" ? 92 : 58}
-        closureOpen={state.closureOpen && state.submittedBy == null}
         onSubmit={(cmd) => dispatch({ type: "submitCommand", command: cmd })}
         onCommitPreMatch={(commit) =>
           dispatch({ type: "commitPreMatch", commit })
