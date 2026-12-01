@@ -56,6 +56,8 @@ The wizard MUST capture free-form lines of player + action type + quantity. Casu
 
 The wizard MUST provide DIRECT selection of exactly one MVP per team. The random-MVP mode is OUT of scope. An MVP MUST receive ★4 PE.
 
+This direct selection applies to the wizard only. Once a finished live match has an MVP draw, `match-closing-phase` governs its report.
+
 #### Scenario: One MVP per team
 
 - GIVEN the wizard is on Step 3

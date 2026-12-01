@@ -571,27 +571,27 @@ describe("MatchViewV2 full surface (slice 2, task 2.1 — consent/acta/timeline/
     const zone = await screen.findByTestId("ui-v2-match-summary");
     const reported = await screen.findByTestId("ui-v2-match-summary-reported");
     expect(reported.textContent).toContain("Partido reportado");
-    // Winnings + fans rows at minimum (45.000 / +4 …).
-    expect(screen.getAllByTestId("ui-v2-match-summary-row").length).toBeGreaterThanOrEqual(2);
-    expect(zone.textContent).toContain("Ganancias");
+    // Winnings and fans are reported once, by the signed closing section.
+    expect(zone.textContent).not.toContain("Ganancias");
+    const closing = screen.getByRole("region", { name: "Después del partido" });
+    expect(closing.textContent).toContain("Acta firmada");
+    expect(closing.textContent).toContain("Ganancias 45.000");
+    expect(closing.textContent).toContain("Factor fan: 4");
     // Never-both: the legacy row testids never appear in V2.
     expect(document.querySelector('[data-testid="summary-row-reported"]')).toBeNull();
     expect(document.querySelector('[data-testid="summary-row"]')).toBeNull();
   });
 
-  it("finished unresolved: the closure banner opens the ONE Acta closure surface (MAW-10), never the resolve modal", async () => {
+  it("finished unresolved: the match's closing section opens the coach's own part, never the resolve modal", async () => {
     const base = detailWithLive(liveRow({ status: "finished", finishedAt: 999_000 }));
     await mountV2Detail({ ...base, result: null });
 
-    const banner = await screen.findByTestId("ui-v2-match-closure-banner");
-    expect(banner.textContent).toContain("Cierre del acta");
-    fireEvent.click(within(banner).getByRole("button", { name: "Cerrar el acta" }));
+    const closing = await screen.findByRole("region", { name: "Después del partido" });
+    fireEvent.click(within(closing).getByRole("button", { name: "Completar cierre" }));
 
-    // ONE surface: the derived-acta closure (missing data only), and the
-    // legacy resolve modal is gone from V2 (Slice F / MAW-10).
-    expect(await screen.findByTestId("acta-closure")).toBeTruthy();
+    expect(await screen.findByTestId("closing-mvp-home")).toBeTruthy();
+    expect(screen.queryByTestId("closing-mvp-away")).toBeNull();
     expect(screen.queryByRole("dialog", { name: "Resolver partido" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Guardar acta" })).toBeTruthy();
   });
 
   it("finished unresolved: a non-playable viewer gets no closure CTA (MAW-1 visibility guard)", async () => {
@@ -604,7 +604,7 @@ describe("MatchViewV2 full surface (slice 2, task 2.1 — consent/acta/timeline/
       // result (neither captain nor admin) — and the closure surface never
       // mounts (its own `canCloseActa` guard would deny it too). Neither the
       // new closure banner nor the retired resolve-era banner renders.
-      expect(document.querySelector('[data-testid="ui-v2-match-closure-banner"]')).toBeNull();
+      expect(screen.queryByRole("button", { name: "Completar cierre" })).toBeNull();
       expect(document.querySelector('[data-testid="ui-v2-match-resolve-banner"]')).toBeNull();
       expect(document.querySelector('[data-testid="acta-closure"]')).toBeNull();
     } finally {

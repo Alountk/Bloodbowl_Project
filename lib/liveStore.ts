@@ -35,6 +35,7 @@ import {
   isStartableFixture,
   parseMvpNominations,
   parseMvpGrantees,
+  resolutionBegun,
   parseResolutionState,
   EMPTY_MVP_NOMINATIONS,
   EMPTY_RESOLUTION_STATE,
@@ -44,6 +45,9 @@ import {
   type ResolutionSideState,
   type ResolutionState,
   type TeamSide,
+  hasMvpDraw,
+  parseMvpDraws,
+  type MvpDraw,
 } from "./liveMatch";
 import { eventAuthorSide, isAckableKind } from "./livePhase";
 import { buildKickoffEvents, type BuildKickoffEventsInput } from "./kickoff";
@@ -1652,6 +1656,9 @@ export async function nominateMvpLiveMatch(
   if (row.status !== "finished") {
     throw Object.assign(new Error("match not finished"), { status: 409 });
   }
+  if (hasMvpDraw(row.pendingResolution)) {
+    throw Object.assign(new Error("mvp already drawn"), { status: 409 });
+  }
   const current = liveMatchRowToState(row);
 
   await deps.prisma.$transaction(async (tx) => {
@@ -1660,26 +1667,7 @@ export async function nominateMvpLiveMatch(
     const existing = await tx.matchResult.findUnique({ where: { fixtureId: input.fixtureId } });
     if (existing) throw Object.assign(new Error("already resolved"), { status: 409 });
 
-    const teams = await tx.team.findMany({
-      where: { id: { in: [input.teamId] } },
-      select: {
-        id: true,
-        raceId: true,
-        roster: true,
-        coaching: true,
-        treasury: true,
-        players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
-      },
-    });
-    const team = teams[0];
-    if (!team) throw Object.assign(new Error("not found"), { status: 404 });
-
-    const rosterIds = eligibleMvpIds(team.roster, parsePersistedJourneymen(row.journeymen)?.[input.side]);
-    const availability = new Map(
-      team.players.map((p) => [p.rosterPlayerId, { alive: p.alive, missNextMatch: p.missNextMatch }]),
-    );
-    const invalid = validateSingleMvpNomination(input.players, rosterIds, availability);
-    if (invalid) throw Object.assign(new Error(invalid), { status: 400 });
+    await assertValidSideNomination(tx, input, row.journeymen);
 
     const nextNominations: MvpNominations = {
       ...parseMvpNominations(row.mvpNominations),
@@ -1710,6 +1698,108 @@ export async function nominateMvpLiveMatch(
   // is empty; a connected rival's modal/conso adjusts from the view frame).
   deps.hub.publish(input.fixtureId, { ...view, events: [] });
   return { seq: next.seq, view };
+}
+
+export interface DrawLiveMvpResult {
+  seq: number;
+  view: ReturnType<typeof toLiveViewState>;
+  draw: MvpDraw;
+  /** Both grantees once the second side has drawn; null while one is pending. */
+  mvp: { home: string; away: string } | null;
+}
+
+/**
+ * Closing phase: stores ONE side's six nominations and draws its MVP with a
+ * server 1D6 in the same write, so the draw is final. `pendingResolution.mvp`
+ * only appears once BOTH sides have drawn; the report commit waits for it.
+ */
+export async function drawLiveMvp(
+  input: NominateMvpInput,
+  deps: StoreDeps,
+): Promise<DrawLiveMvpResult> {
+  const row = await deps.prisma.liveMatch.findFirst({ where: { fixtureId: input.fixtureId } });
+  if (!row) throw Object.assign(new Error("not found"), { status: 404 });
+  if (row.status !== "finished") {
+    throw Object.assign(new Error("match not finished"), { status: 409 });
+  }
+  // One closing flow per match: the classic resolution wizard applies its steps
+  // as it goes and shares these fields, so once begun it owns the close.
+  if (resolutionBegun(parseResolutionState(row.resolutionState))) {
+    throw Object.assign(new Error("classic resolution in progress"), { status: 409 });
+  }
+  const draws = parseMvpDraws(row.pendingResolution);
+  if (draws[input.side]) {
+    throw Object.assign(new Error("already drawn"), { status: 409 });
+  }
+
+  const nextNominations: MvpNominations = {
+    ...parseMvpNominations(row.mvpNominations),
+    [input.side]: input.players,
+  };
+  const roll6 = deps.rollD6 ?? rollD6;
+
+  const { draw, mvp } = await deps.prisma.$transaction(async (tx) => {
+    const existing = await tx.matchResult.findUnique({ where: { fixtureId: input.fixtureId } });
+    if (existing) throw Object.assign(new Error("already resolved"), { status: 409 });
+    await assertValidSideNomination(tx, input, row.journeymen);
+
+    const roll = roll6();
+    const draw: MvpDraw = { playerId: computeMvpGrantee(input.players, roll), roll };
+    const nextDraws = { ...draws, [input.side]: draw };
+    const mvp =
+      nextDraws.home && nextDraws.away
+        ? { home: nextDraws.home.playerId, away: nextDraws.away.playerId }
+        : null;
+    const mvpDraws = Object.fromEntries(
+      Object.entries(nextDraws).filter(([, value]) => value !== null),
+    );
+    const updated = await tx.liveMatch.updateMany({
+      where: { id: row.id, seq: row.seq },
+      data: {
+        mvpNominations: nextNominations as unknown as Prisma.InputJsonValue,
+        pendingResolution: { mvpDraws, ...(mvp ? { mvp } : {}) } as unknown as Prisma.InputJsonValue,
+        seq: row.seq + 1,
+      },
+    });
+    if (updated.count === 0) throw Object.assign(new Error("seq conflict"), { status: 409 });
+    return { draw, mvp };
+  });
+
+  const view = toLiveViewState(
+    { ...liveMatchRowToState(row), seq: row.seq + 1, mvpNominations: nextNominations },
+    input.now,
+    { viewerSide: input.side },
+  );
+  deps.hub.publish(input.fixtureId, { ...view, events: [] });
+  return { seq: row.seq + 1, view, draw, mvp };
+}
+
+/** The side's six must be distinct, fielded-or-roster and available (400). */
+async function assertValidSideNomination(
+  tx: StoreTx,
+  input: NominateMvpInput,
+  journeymen: Prisma.JsonValue | null,
+): Promise<void> {
+  const teams = await tx.team.findMany({
+    where: { id: { in: [input.teamId] } },
+    select: {
+      id: true,
+      raceId: true,
+      roster: true,
+      coaching: true,
+      treasury: true,
+      players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
+    },
+  });
+  const team = teams[0];
+  if (!team) throw Object.assign(new Error("not found"), { status: 404 });
+
+  const rosterIds = eligibleMvpIds(team.roster, parsePersistedJourneymen(journeymen)?.[input.side]);
+  const availability = new Map(
+    team.players.map((p) => [p.rosterPlayerId, { alive: p.alive, missNextMatch: p.missNextMatch }]),
+  );
+  const invalid = validateSingleMvpNomination(input.players, rosterIds, availability);
+  if (invalid) throw Object.assign(new Error(invalid), { status: 400 });
 }
 
 /** RAU-51: the side a coach nominates for + their own side's team id. */
@@ -1744,6 +1834,9 @@ export async function rollLiveMvp(
   if (!row) throw Object.assign(new Error("not found"), { status: 404 });
   if (row.status !== "finished") {
     throw Object.assign(new Error("match not finished"), { status: 409 });
+  }
+  if (hasMvpDraw(row.pendingResolution)) {
+    throw Object.assign(new Error("mvp already drawn"), { status: 409 });
   }
   const nominations = parseMvpNominations(row.mvpNominations);
   if (!nominations.home || !nominations.away) {
@@ -1821,10 +1914,11 @@ export async function rollLiveMvp(
 
     // RAU-49 fix: persist the previewed resolution so `resolveMatch` reuses
     // THESE exact values at commit (the summary the user approved IS what gets
-    // reported). Overwrite-on-reroll is fine; the write is in the same
-    // transaction as the guard so a race cannot roll after resolution.
-    await tx.liveMatch.updateMany({
-      where: { id: row.id },
+    // reported). Overwrite-on-reroll is fine. The write is guarded by the
+    // `seq` read above: a draw (or any command) committed in between would
+    // otherwise be overwritten. The preview itself does not move `seq`.
+    const updated = await tx.liveMatch.updateMany({
+      where: { id: row.id, seq: row.seq },
       data: {
         pendingResolution: {
           mvp: { home: homeMvp, away: awayMvp },
@@ -1833,6 +1927,7 @@ export async function rollLiveMvp(
         },
       },
     });
+    if (updated.count === 0) throw Object.assign(new Error("seq conflict"), { status: 409 });
 
     return {
       mvp: { home: homeMvp, away: awayMvp },
@@ -1911,6 +2006,7 @@ export async function resolveLiveMatch(
   if (row.status !== "finished") {
     throw Object.assign(new Error("match not finished"), { status: 409 });
   }
+  assertNoClosingPhase(row);
   const wizardRaw = row.resolutionState;
   const wizard = parseResolutionState(wizardRaw);
   if (wizardRaw != null) {
@@ -1918,9 +2014,10 @@ export async function resolveLiveMatch(
     if (wizard.home.step !== "done" || wizard.away.step !== "done") {
       throw Object.assign(new Error("resolution incomplete"), { status: 409 });
     }
-    const closed = await deps.prisma.$transaction((tx) =>
-      runWizardClose(tx, row as LiveMatch & { events: LiveEvent[] }, input, wizard, deps),
-    );
+    const closed = await deps.prisma.$transaction(async (tx) => {
+      await lockLiveRow(tx, row);
+      return runWizardClose(tx, row as LiveMatch & { events: LiveEvent[] }, input, wizard, deps, row.seq);
+    });
     return closed.outcome;
   }
 
@@ -1938,6 +2035,7 @@ export async function resolveLiveMatch(
   return deps.prisma.$transaction(async (tx) => {
     const existing = await tx.matchResult.findUnique({ where: { fixtureId: input.fixtureId } });
     if (existing) throw Object.assign(new Error("already resolved"), { status: 409 });
+    await lockLiveRow(tx, row);
 
     const fixture = await tx.fixture.findUnique({
       where: { id: input.fixtureId },
@@ -2115,7 +2213,10 @@ export async function resolveLiveMatch(
         },
       ],
     });
-    await tx.liveMatch.updateMany({ where: { id: row.id }, data: { seq: awaySeq } });
+    await tx.liveMatch.updateMany({
+      where: { id: row.id },
+      data: { seq: Math.max(awaySeq, row.seq + 1) },
+    });
 
     // Close the fixture IDEMPOTENTLY: skip when already closed (a concede
     // walkover already wrote scores + winner in the SAME tx as its events).
@@ -2231,6 +2332,8 @@ async function runWizardClose(
   input: ResolveLiveMatchInput,
   wizard: ResolutionState,
   deps: StoreDeps,
+  /** The row's seq as this transaction locked it. */
+  lockedSeq: number,
 ): Promise<{ outcome: ResolveLiveOutcome; seq: number }> {
   const existing = await tx.matchResult.findUnique({ where: { fixtureId: input.fixtureId } });
   if (existing) throw Object.assign(new Error("already resolved"), { status: 409 });
@@ -2387,7 +2490,8 @@ async function runWizardClose(
       },
     ],
   });
-  await tx.liveMatch.updateMany({ where: { id: row.id }, data: { seq: awaySeq } });
+  const closedSeq = Math.max(awaySeq, lockedSeq + 1);
+  await tx.liveMatch.updateMany({ where: { id: row.id }, data: { seq: closedSeq } });
 
   if (fixture.homeScore == null && fixture.awayScore == null) {
     await tx.fixture.update({
@@ -2441,7 +2545,7 @@ async function runWizardClose(
       mvp: { home: homeMvp, away: awayMvp },
       resultId: report.id,
     },
-    seq: awaySeq,
+    seq: closedSeq,
   };
 }
 
@@ -2729,6 +2833,17 @@ export interface ResolutionWizardInput {
   loadedBy?: string;
 }
 
+/** Locks the row for the rest of the transaction, but only if it is still the
+ * one that was read: a draw (or any command that moves `seq`) committed since
+ * then makes this a 409. The caller must leave `seq` above the locked value. */
+async function lockLiveRow(tx: StoreTx, row: Pick<LiveMatch, "id" | "seq">): Promise<void> {
+  const locked = await tx.liveMatch.updateMany({
+    where: { id: row.id, seq: row.seq },
+    data: { seq: { increment: 0 } },
+  });
+  if (locked.count === 0) throw Object.assign(new Error("seq conflict"), { status: 409 });
+}
+
 /** Loads the LiveMatch row or throws 404. */
 async function loadResolutionRow(
   fixtureId: string,
@@ -2736,7 +2851,16 @@ async function loadResolutionRow(
 ): Promise<LiveMatch> {
   const row = await deps.prisma.liveMatch.findFirst({ where: { fixtureId } });
   if (!row) throw Object.assign(new Error("not found"), { status: 404 });
+  assertNoClosingPhase(row);
   return row;
+}
+
+/** The mirror of the draw guard: once a side has drawn, the closing phase owns
+ * the close and every classic resolution path is refused. */
+function assertNoClosingPhase(row: Pick<LiveMatch, "pendingResolution">): void {
+  if (hasMvpDraw(row.pendingResolution)) {
+    throw Object.assign(new Error("closing phase in progress"), { status: 409 });
+  }
 }
 
 /** Persists the next per-side cursor under the optimistic `seq` guard (0 rows →
@@ -3203,6 +3327,7 @@ export async function resolutionJourneymenDone(
         },
         next,
         deps,
+        row.seq + 1,
       );
       // The close bumped the row seq past the appended mvp events.
       finalSeq = closed.seq;

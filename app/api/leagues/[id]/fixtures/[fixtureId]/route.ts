@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getDbRole, resolveLeagueAccess } from "@/lib/leagueAccess";
 import { liveHub } from "@/lib/liveHub";
 import { expireStaleLiveMatches } from "@/lib/liveStore";
-import { deriveLiveClock, isDisplayEvent, parseMvpGrantees, parseMvpNominations, parseResolutionState } from "@/lib/liveMatch";
+import { deriveLiveClock, isDisplayEvent, parseMvpDraws, parseMvpGrantees, parseMvpNominations, parseResolutionState, type MvpDraws } from "@/lib/liveMatch";
 import { enrichFixture } from "@/app/api/leagues/[id]/route";
 import {
   mergeRosterWithJourneymen,
@@ -89,6 +89,8 @@ export interface LiveDto {
    * the resolution reveal in `pendingResolution.mvp`; null per side until the
    * BOTH-sides reveal runs. The modal's casualties step shows them. */
   mvpGrantees: { home: string | null; away: string | null };
+  /** Closing phase: each side's own draw, visible before the rival has drawn. */
+  mvpDraws: MvpDraws;
   /** LM-29: the reason the current turn began (`voluntary|turnover|injury`),
    * persisted so a reload keeps it visible. Feed event lists are UNCHANGED —
    * the reason is state, never a feed row (LM-16 intact). Null for a legacy
@@ -216,6 +218,7 @@ export function serializeLive(
     // The revealed MVP grantees (persisted at the BOTH-sides reveal) — the
     // casualties step shows them; null until the reveal runs.
     mvpGrantees: parseMvpGrantees(row.pendingResolution),
+    mvpDraws: parseMvpDraws(row.pendingResolution),
     // LM-29: expose the current turn's reason (OPTIONAL: absent for old rows).
     // It is STATE, never feed — the filter below keeps turn/turnStart/requestTurn
     // out of the served event list regardless.
