@@ -519,6 +519,9 @@ describe("resolutionJourneymenDone — the LAST step (step 5 → done)", () => {
       { ...baseInput, side: "home", leagueId: "l-1", homeTeamId: "home-t", awayTeamId: "away-t", loadedBy: "u1" },
       deps,
     );
+    // The cursor write took the row to seq+1; the close must end above THAT,
+    // even though the appended mvp events sit at a lower seq.
+    expect(view.seq).toBe(row.seq + 2);
     expect(view.view.resolutionState.home.step).toBe("done");
     // The close committed in the SAME transaction as the completion: the report
     // row, the idempotent fixture close, the RAU-40 league close + the MVP rows.

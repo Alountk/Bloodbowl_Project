@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PE_MVP } from "@/lib/rules";
+import { positionName } from "../liveActionEntry";
 import type { RosterPlayerRef } from "../MatchResolveModal";
 import type { MvpDraw } from "../api";
 
@@ -10,34 +10,47 @@ const NOMINEES = 6;
 export interface ClosingMvpProps {
   side: "home" | "away";
   teamName: string;
+  /** Resolves each player's position name. */
+  raceId: string;
   /** The players who may be nominated: available roster and journeymen. */
   roster: RosterPlayerRef[];
   draw: MvpDraw | null;
-  /** "own" picks at once, "absent" picks behind the admin override, "none"
-   * only reports the status. */
-  access: "own" | "absent" | "none";
+  /** The six sent to the draw, in die order; shown read-only afterwards. */
+  nominees: string[] | null;
+  /** The picks so far, held by the caller so leaving the dialog keeps them. */
+  picked: string[];
+  onPickedChange: (players: string[]) => void;
   onDraw: (players: string[]) => Promise<void>;
 }
 
 /**
- * One team's closing phase: nominate six players, numbered in pick order, and
- * let the server roll 1D6 for the MVP. A stored draw is final.
+ * One team's part of the closing phase: nominate six players, numbered in pick
+ * order, and let the server roll 1D6 for the MVP. A drawn side is read-only.
  */
-export function ClosingMvp({ side, teamName, roster, draw, access, onDraw }: ClosingMvpProps) {
-  const [picked, setPicked] = useState<string[]>([]);
-  const [overriding, setOverriding] = useState(false);
+export function ClosingMvp({
+  side,
+  teamName,
+  raceId,
+  roster,
+  draw,
+  nominees,
+  picked,
+  onPickedChange,
+  onDraw,
+}: ClosingMvpProps) {
   const [drawing, setDrawing] = useState(false);
   const [failed, setFailed] = useState(false);
-  const picking = !draw && (access === "own" || (access === "absent" && overriding));
+  const nameOf = (id: string) => roster.find((player) => player.id === id)?.name ?? id;
+  const positionOf = (player: RosterPlayerRef | undefined) => {
+    if (!player?.positionalKey) return null;
+    const position = positionName(raceId, player.positionalKey);
+    return player.journeyman ? `${position} · Sustituto` : position;
+  };
 
-  const toggle = (id: string) =>
-    setPicked((prev) =>
-      prev.includes(id)
-        ? prev.filter((other) => other !== id)
-        : prev.length < NOMINEES
-          ? [...prev, id]
-          : prev,
-    );
+  const toggle = (id: string) => {
+    if (picked.includes(id)) onPickedChange(picked.filter((other) => other !== id));
+    else if (picked.length < NOMINEES) onPickedChange([...picked, id]);
+  };
 
   const submit = async () => {
     setFailed(false);
@@ -52,19 +65,35 @@ export function ClosingMvp({ side, teamName, roster, draw, access, onDraw }: Clo
   };
 
   return (
-    <div data-testid={`closing-mvp-${side}`} className="border border-border p-3">
+    <div data-testid={`closing-mvp-${side}`} className="border border-border bg-panel p-3">
       <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-slate">{teamName}</p>
       {draw ? (
-        <p role="status" className="mt-1 text-sm text-ink">
-          MVP:{" "}
-          <b className="text-navy">
-            {roster.find((player) => player.id === draw.playerId)?.name ?? draw.playerId}
-          </b>{" "}
-          <span className="text-slate">
-            · 1D6: {draw.roll} · ★{PE_MVP} PE
-          </span>
-        </p>
-      ) : picking ? (
+        <>
+          <p role="status" className="mt-1 text-sm text-ink">
+            MVP: <b className="text-navy">{nameOf(draw.playerId)}</b>{" "}
+            <span className="text-slate">· 1D6: {draw.roll}</span>
+          </p>
+          {nominees ? (
+            <ol className="mt-2 grid gap-1 sm:grid-cols-2">
+              {nominees.map((id, index) => (
+                <li
+                  key={id}
+                  className={`border px-2 py-1.5 text-sm text-ink ${
+                    id === draw.playerId ? "border-navy bg-background font-bold" : "border-border"
+                  }`}
+                >
+                  <span className="block">
+                    {`${index + 1} · ${nameOf(id)}${id === draw.playerId ? " — MVP" : ""}`}
+                  </span>
+                  <span className="block text-xs font-normal text-slate">
+                    {positionOf(roster.find((player) => player.id === id))}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </>
+      ) : (
         <>
           <p className="mt-1 text-xs text-slate-600">
             Elige 6 jugadores que hayan jugado. El orden es su número en el 1D6 y el sorteo es
@@ -87,9 +116,18 @@ export function ClosingMvp({ side, teamName, roster, draw, access, onDraw }: Clo
                       disabled={drawing || (!number && picked.length === NOMINEES)}
                       onChange={() => toggle(player.id)}
                       aria-label={label}
+                      aria-describedby={`closing-mvp-position-${side}-${player.id}`}
                       className="accent-navy"
                     />
-                    <span className="truncate">{label}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate">{label}</span>
+                      <span
+                        id={`closing-mvp-position-${side}-${player.id}`}
+                        className="block truncate text-xs text-slate"
+                      >
+                        {positionOf(player)}
+                      </span>
+                    </span>
                   </label>
                 </li>
               );
@@ -113,21 +151,6 @@ export function ClosingMvp({ side, teamName, roster, draw, access, onDraw }: Clo
               Sortear MVP
             </button>
           </div>
-        </>
-      ) : (
-        <>
-          <p role="status" className="mt-1 text-sm text-slate">
-            Pendiente de que su entrenador elija los 6.
-          </p>
-          {access === "absent" ? (
-            <button
-              type="button"
-              onClick={() => setOverriding(true)}
-              className="mt-2 min-h-11 rounded-sm border border-navy px-3 py-1.5 text-xs font-semibold text-navy hover:bg-background"
-            >
-              Elegir por el entrenador ausente
-            </button>
-          ) : null}
         </>
       )}
     </div>

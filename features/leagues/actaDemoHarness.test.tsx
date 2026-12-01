@@ -393,7 +393,6 @@ describe("ActaDemoHarness — pre-match surface (stale saves, header wiring)", (
           activeSide: "home",
           viewerSide: "home",
           nextSeq: 100,
-          closureOpen: false,
           autoFollow: true,
           submittedBy: null,
         },
@@ -1418,22 +1417,7 @@ describe("ActaDemoHarness — T13: reload mid-wizard with the second coach (L48)
  * controls (canCloseActa gate → fill → `submitResult` → the harness's demo
  * save shim).
  *
- * T22 · L51 CLOSED the two first-cut debts (INTENTIONAL changes, WHY):
- * (a) ENTRY-POINT: the harness trim (d1e6f72) removed «Abrir cierre» — the
- *   ONLY `openClosure` dispatch — so the first cut seeded `closureOpen:
- *   true` (the exact state that button produced after a reload). WHY
- *   restore: a finished match must reach the real closure form THROUGH THE
- *   UI. The trigger is back in the harness chrome and these tests now CLICK
- *   it — entry path only, the closure-flow assertions are kept.
- * (b) FIXTURE: the stock «segundo-tercio»/«finalizado» homeScore was 2
- *   against a narrative feed carrying ONE home TD (seq 9) + one away TD
- *   (seq 10) and `validateActa`'s Σ anotaciones == marcador guard blocked
- *   every save over it. WHY the score and not the feed: the feed is the
- *   source of truth for the anotaciones (the closure derives its per-player
- *   TD credits from it), so the SCORE was the wrong side — home corrected
- *   2 → 1 (its single feed TD), away already matched (o1). The seeded
- *   `homeScore: 1` override is gone: these tests run over the STOCK
- *   `demoState` scores, pinned by the T22 suite below.
+ * The closing phase lives in the match (`ActaClosingSection`).
  */
 
 /** The late-match v5 seed: the STOCK «segundo-tercio» scores (T22 · aligned
@@ -1472,131 +1456,94 @@ const loadFinishedMatch = () => {
   return render(<ActaDemoHarness />);
 };
 
-/** One coach's closing phase: nominate the first six and draw the MVP. */
+/** One coach's closing phase, from their own perspective: enter the match
+ *  section, nominate the first six, draw and leave. */
 const drawSide = async (side: "home" | "away") => {
-  const panel = () => screen.getByTestId(`closing-mvp-${side}`);
-  const override = within(panel()).queryByRole("button", {
-    name: "Elegir por el entrenador ausente",
-  });
-  if (override) fireEvent.click(override);
-  within(panel())
+  fireEvent.click(
+    perspective(side === "home" ? "Águilas de Khemri" : "Colmillos del Caos"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Completar cierre" }));
+  const panel = screen.getByTestId(`closing-mvp-${side}`);
+  within(panel)
     .getAllByRole("checkbox")
     .slice(0, 6)
     .forEach((box) => fireEvent.click(box));
-  fireEvent.click(within(panel()).getByRole("button", { name: "Sortear MVP" }));
-  await waitFor(() => expect(within(panel()).queryAllByRole("checkbox")).toHaveLength(0));
+  fireEvent.click(within(panel).getByRole("button", { name: "Sortear MVP" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByTestId(`closing-mvp-${side}`)?.querySelector("input") ?? null,
+    ).toBeNull(),
+  );
+  const dialog = screen.queryByRole("dialog", { name: "Cierre del partido" });
+  if (dialog) fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar" }));
 };
 
-/** Fill the REAL closure controls: both MVP draws, final FF + fan 1D6 per team
- *  (the asked missing data — captured feed rows are never re-keyed). */
+/** Both closing phases: the report signs itself after the second draw. */
 const fillClosure = async () => {
   await drawSide("home");
   await drawSide("away");
-  fireEvent.change(
-    screen.getByRole("spinbutton", { name: "Factor fan · Águilas de Khemri" }),
-    { target: { value: "7" } },
-  );
-  fireEvent.change(
-    screen.getByRole("spinbutton", { name: "Factor fan · Colmillos del Caos" }),
-    { target: { value: "5" } },
-  );
-  fireEvent.change(
-    screen.getByRole("spinbutton", {
-      name: "Afición · tirada 1D6 · Águilas de Khemri",
-    }),
-    { target: { value: "3" } },
-  );
-  fireEvent.change(
-    screen.getByRole("spinbutton", {
-      name: "Afición · tirada 1D6 · Colmillos del Caos",
-    }),
-    { target: { value: "4" } },
-  );
 };
 
+const closingSection = () => screen.getByRole("region", { name: "Después del partido" });
+const signed = () => within(closingSection()).findByText("Acta firmada");
+
 describe("ActaDemoHarness — T14: close-out through the real closure form (L50)", () => {
-  it("the closure form opens ONLY at match end through the real «Abrir cierre» trigger (hidden mid-match)", () => {
+  it("the closing phase appears ONLY at match end, inside the match", () => {
     loadLateMatch();
 
-    // 2T8, home playing: NO closure form and NO entry trigger mid-match —
-    // the finished gate holds both back.
+    // 2T8, home playing: no closing phase mid-match.
     expect(screen.getByText(/TURNO 8 EN JUEGO/)).toBeTruthy();
-    expect(screen.queryByTestId("acta-closure")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Abrir cierre" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Después del partido" })).toBeNull();
     expect(screen.getByTestId("acta-capture-grid")).toBeTruthy();
 
-    // First flip: the pair is still open → still no closure.
     finTurno("Voluntario");
-    expect(screen.queryByTestId("acta-closure")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Después del partido" })).toBeNull();
 
-    // Second flip closes the pair → the match ENDS. INTENTIONAL CHANGE (T22,
-    // WHY): the form no longer auto-opens at the end — the first cut seeded
-    // `closureOpen: true` because d1e6f72's trim had removed the «Abrir
-    // cierre» entry point; the trigger is BACK and the real form opens
-    // through it (entry path only — the closure-flow assertions are kept).
+    // The second flip ends the match: the section is there, nothing opens alone.
     finTurno("Voluntario");
-    expect(screen.queryByTestId("acta-closure")).toBeNull();
-    fireEvent.click(demoButton("Abrir cierre"));
-    const closure = screen.getByTestId("acta-closure");
-    expect(within(closure).getByText("Cierre del acta")).toBeTruthy();
-    expect(
-      within(closure).getByRole("button", { name: "Guardar acta" }),
-    ).toBeTruthy();
-    // The derived final score line (from the live capture).
-    expect(closure.textContent).toMatch(
-      /Águilas de Khemri 1\s*–\s*1 Colmillos del Caos/,
-    );
-    // The capture dock is gone with the finished match.
+    expect(closingSection().textContent).toContain("MVP pendiente");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByTestId("acta-capture-grid")).toBeNull();
   });
 
-  it("submitting the REAL closure form reports the acta and the closure survives a reload (v5)", async () => {
+  it("the second draw signs the report, shows the automatic rolls and survives a reload (v5)", async () => {
     const first = loadLateMatch();
     finishMatch();
-    fireEvent.click(demoButton("Abrir cierre"));
-    const closure = screen.getByTestId("acta-closure");
-
-    // Captured casualty rolls ride through (the feed's bajas carry their
-    // 1D16 + 1D6): nothing is re-asked, and the save gates on missing data.
-    expect(within(closure).getByText("Sin tiradas pendientes.")).toBeTruthy();
-    const save = within(closure).getByRole("button", { name: "Guardar acta" });
-    expect(save.hasAttribute("disabled")).toBe(true);
-
-    // Fill the REAL controls: MVP per team, final FF + fan 1D6 per team.
-    await fillClosure();
-    expect(save.hasAttribute("disabled")).toBe(false);
-
-    // Submit through the real save path: the demo save shim answers the POST,
-    // marks the single submitter and the form gives way to the report chrome.
-    fireEvent.click(save);
-    await waitFor(() => expect(screen.queryByTestId("acta-closure")).toBeNull());
+    await drawSide("home");
+    // The first MVP shows in the match; that coach can re-enter read-only.
+    expect(closingSection().textContent).toMatch(/Águilas de Khemri: MVP (?!pendiente)/);
+    fireEvent.click(within(closingSection()).getByRole("button", { name: "Ver mi cierre" }));
     expect(
-      screen.getByText(/Resultado reportado por Águilas de Khemri/),
-    ).toBeTruthy();
-    // The entry trigger retires with the report (nothing left to open).
-    expect(screen.queryByRole("button", { name: "Abrir cierre" })).toBeNull();
+      within(screen.getByRole("dialog")).queryAllByRole("checkbox"),
+    ).toHaveLength(0);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cerrar" }));
 
-    // The closed acta survives the reload (v5 blob keeps finished + submitter).
+    await drawSide("away");
+
+    await signed();
+    expect(closingSection().textContent).toContain("Ganancias");
+    expect(closingSection().textContent).toMatch(/Factor fan: (sube|baja|se mantiene)/);
+    expect(within(closingSection()).queryAllByRole("button")).toHaveLength(0);
+    expect(
+      screen.getByText(/Resultado reportado por Colmillos del Caos/),
+    ).toBeTruthy();
+
     first.unmount();
     render(<ActaDemoHarness />);
-    expect(
-      screen.getByText(/Resultado reportado por Águilas de Khemri/),
-    ).toBeTruthy();
-    expect(screen.queryByTestId("acta-closure")).toBeNull();
+    expect(closingSection().textContent).toContain("Acta firmada");
     const saved = JSON.parse(
       window.localStorage.getItem("bb-demo-partido") ?? "null",
     ) as { v?: number; state?: { status?: string; submittedBy?: string } } | null;
     expect(saved?.v).toBe(5);
     expect(saved?.state?.status).toBe("finished");
-    expect(saved?.state?.submittedBy).toBe("home");
+    expect(saved?.state?.submittedBy).toBe("away");
   });
 });
 
 /**
- * T22 · L51 — the two T14 closure debts CLOSED at the root (see the T14
- * block note for the WHY of each intentional change):
+ * T22 · L51 — fixture alignment behind the automatic signing.
  *
- * (b) FIXTURE: the scoreboard of every close-out scenario equals its OWN
+ * FIXTURE: the scoreboard of every close-out scenario equals its OWN
  * narrative feed's TD tally. Documented choice (WHY the score and not the
  * feed): the FEED is the source of truth for the anotaciones — `validateActa`
  * compares Σ anotaciones (per-player TD credits derived from these events)
@@ -1606,9 +1553,8 @@ describe("ActaDemoHarness — T14: close-out through the real closure form (L50)
  * o1 in 1T2): home is corrected 2 → 1, away already matched at 1. The feed
  * was never edited.
  *
- * And the proof asked by the debt: with the STOCK scores (no seeded
- * overrides) the real closure form SAVES for both scenarios — the
- * Σ anotaciones == marcador guard passes and «Guardar acta» goes through.
+ * With the STOCK scores (no seeded overrides) both scenarios sign: the
+ * Σ anotaciones == marcador guard passes.
  */
 describe("ActaDemoHarness — T22: the stock fixtures close out cleanly (L51 debts)", () => {
   it("the close-out scenarios' scoreboard equals each one's own feed TD tally (validateActa's Σ anotaciones == marcador)", () => {
@@ -1626,37 +1572,21 @@ describe("ActaDemoHarness — T22: the stock fixtures close out cleanly (L51 deb
     }
   });
 
-  it("«segundo-tercio» STOCK scores: the closure SAVES through the real form (no seeded score)", async () => {
+  it("«segundo-tercio» STOCK scores: the report signs (no seeded score)", async () => {
     loadLateMatch();
     finishMatch();
-    fireEvent.click(demoButton("Abrir cierre"));
-    const closure = screen.getByTestId("acta-closure");
-    const save = within(closure).getByRole("button", { name: "Guardar acta" });
 
-    // The aligned scores clear validateActa: filling the asked data enables
-    // the save and the demo save shim reports the acta.
+    // The aligned scores clear validateActa, so the report signs itself.
     await fillClosure();
-    expect(save.hasAttribute("disabled")).toBe(false);
-    fireEvent.click(save);
-    await waitFor(() => expect(screen.queryByTestId("acta-closure")).toBeNull());
-    expect(
-      screen.getByText(/Resultado reportado por Águilas de Khemri/),
-    ).toBeTruthy();
+    await signed();
   });
 
-  it("«finalizado» STOCK scores: the closure SAVES through the real form", async () => {
+  it("«finalizado» STOCK scores: the report signs", async () => {
     loadFinishedMatch();
-    fireEvent.click(demoButton("Abrir cierre"));
-    const closure = screen.getByTestId("acta-closure");
-    const save = within(closure).getByRole("button", { name: "Guardar acta" });
 
+    // The aligned scores clear validateActa, so the report signs itself.
     await fillClosure();
-    expect(save.hasAttribute("disabled")).toBe(false);
-    fireEvent.click(save);
-    await waitFor(() => expect(screen.queryByTestId("acta-closure")).toBeNull());
-    expect(
-      screen.getByText(/Resultado reportado por Águilas de Khemri/),
-    ).toBeTruthy();
+    await signed();
   });
 });
 

@@ -3,10 +3,8 @@ import {
   actaDraftKey,
   clearActaDraft,
   collectActaInputs,
-  collectClosureInputs,
   readActaDraft,
   restoreActaInputs,
-  restoreClosureInputs,
   writeActaDraft,
   type ActaInputsDraft,
   type ActaDraftRosters,
@@ -76,9 +74,8 @@ afterEach(() => {
 });
 
 describe("actaDraft · storage envelope", () => {
-  it("keys drafts per fixture under the bb-acta-draft namespace, one per surface", () => {
+  it("keys drafts per fixture under the bb-acta-draft namespace", () => {
     expect(actaDraftKey("acta", "fx1")).toBe("bb-acta-draft:acta:fx1");
-    expect(actaDraftKey("cierre", "fx1")).toBe("bb-acta-draft:cierre:fx1");
   });
 
   it("round-trips a written draft", () => {
@@ -116,12 +113,8 @@ describe("actaDraft · storage envelope", () => {
     expect(window.localStorage.getItem(key)).toBeNull();
   });
 
-  it("discards a draft written for another surface or wizard mode", () => {
+  it("discards a draft written for another wizard mode", () => {
     const key = actaDraftKey("acta", "fx-mismatch");
-    writeActaDraft(key, { v: 1, form: "acta", mode: "load", rolls: [], home: { ff: 5 } });
-    expect(readActaDraft(key, "cierre")).toBeNull();
-    expect(window.localStorage.getItem(key)).toBeNull();
-
     writeActaDraft(key, { v: 1, form: "acta", mode: "load", rolls: [], home: { ff: 5 } });
     expect(readActaDraft(key, "acta", "correct")).toBeNull();
     expect(window.localStorage.getItem(key)).toBeNull();
@@ -336,104 +329,5 @@ describe("actaDraft · wizard inputs (collect + restore)", () => {
       ],
     };
     expect(restoreActaInputs(draft, seed, rosters).home.injuryRoll).toEqual([12]);
-  });
-});
-
-describe("actaDraft · closure inputs (asked-only)", () => {
-  function closureSeeds(): {
-    seed: ActaState;
-    captured: ActaState;
-  } {
-    const seed: ActaState = {
-      ...emptyActaState(),
-      home: teamDraft({ score: 2 }),
-      away: teamDraft({ score: 1 }),
-    };
-    return { seed, captured: seed };
-  }
-
-  it("collects only the ASKED inputs — derived acta parts never enter the draft", () => {
-    const { seed } = closureSeeds();
-    const current: ActaState = {
-      weather: "Ventisca",
-      duration: 45,
-      home: teamDraft({
-        score: 99,
-        neverHeld: true,
-        inducements: 7,
-        ff: 6,
-        fanRoll: 3,
-        mvpGrantee: "h1",
-      }),
-      away: teamDraft({ score: 1 }),
-    };
-    const draft = collectClosureInputs(seed, current);
-    expect(draft.weather).toBeUndefined();
-    expect(draft.duration).toBeUndefined();
-    expect(draft.home).toEqual({ ff: 6, fanRoll: 3, mvpGrantee: "h1" });
-    expect(draft.away).toBeUndefined();
-    expect(draft.rolls).toEqual([]);
-  });
-
-  it("restores rolls only into still-ASKED (unset) slots — a captured roll is never overridden", () => {
-    // Drafted while the casualty was pending: the user answered 8.
-    const draft: ActaInputsDraft = {
-      v: 1,
-      form: "cierre",
-      home: { ff: 6, fanRoll: 3, mvpGrantee: "h1" },
-      away: { ff: 4 },
-      rolls: [
-        { victimTeam: "away", victimRosterPlayerId: "a1", occurrence: 0, injuryRoll: 8, permanentRoll: 5 },
-      ],
-    };
-    const base: ActaState = {
-      ...emptyActaState(),
-      home: teamDraft({
-        score: 2,
-        actions: [casualtyLine("c1", "h1", "a1")],
-      }),
-    };
-    // The fresh derivation captured the 1D16 meanwhile (13 = Permanente).
-    const withCaptured: ActaState = {
-      ...base,
-      home: teamDraft({
-        score: 2,
-        actions: base.home.actions,
-        injuryRoll: [13],
-      }),
-    };
-    const restored = restoreClosureInputs(draft, withCaptured, rosters);
-    expect(restored.home.injuryRoll).toEqual([13]);
-    // The 1D6 is still ASKED (unset) → the drafted one restores.
-    expect(restored.home.permanentRoll).toEqual([5]);
-    // Asked scalars restore.
-    expect(restored.home.ff).toBe(6);
-    expect(restored.home.fanRoll).toBe(3);
-    expect(restored.home.mvpGrantee).toBe("h1");
-    expect(restored.away.ff).toBe(4);
-  });
-
-  it("drops stale draft values for fields that no longer exist (vanished victim, vanished MVP, junk fields)", () => {
-    const draft = {
-      v: 1,
-      form: "cierre",
-      home: { score: 99, neverHeld: true, actions: [], mvpGrantee: "h9", ff: 99 },
-      away: { score: 99 },
-      rolls: [
-        { victimTeam: "away", victimRosterPlayerId: "a9", occurrence: 0, injuryRoll: 8 },
-      ],
-    } as unknown as ActaInputsDraft;
-    const seed: ActaState = {
-      ...emptyActaState(),
-      home: teamDraft({ score: 2, actions: [casualtyLine("c1", "h1", "a1")] }),
-    };
-    const restored = restoreClosureInputs(draft, seed, rosters);
-    // Derived score/neverHeld/actions are re-derived, never draft-fed.
-    expect(restored.home.score).toBe(2);
-    expect(restored.home.actions).toEqual(seed.home.actions);
-    // The vanished victim's roll and the vanished MVP grantee never leak.
-    expect(restored.home.injuryRoll).toEqual([]);
-    expect(restored.home.mvpGrantee).toBe("");
-    expect(restored.home.ff).toBeUndefined();
   });
 });
