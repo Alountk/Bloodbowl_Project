@@ -42,7 +42,7 @@ import {
   type CoachingStaff,
   type PlayerEntry,
 } from "@/features/teams/types";
-import { parseMvpGrantees, parseResolutionState, resolutionBegun } from "@/lib/liveMatch";
+import { parseMvpDraws, parseResolutionState, resolutionBegun } from "@/lib/liveMatch";
 
 /**
  * Sentinel thrown inside the result `$transaction` when the legacy per-side
@@ -56,6 +56,9 @@ class ResolutionStartedError extends Error {
     super("match resolution already started");
   }
 }
+
+/** A side drew while the report was being saved: it must be rebuilt. */
+class DrawChangedError extends Error {}
 
 interface TeamResultBody {
   score: number;
@@ -185,7 +188,11 @@ function asPlayerActions(raw: unknown): ResultPlayerAction[] {
 
 /** `drawnMvp` is the server-side closing-phase draw: when present it IS the
  * grantee (journeymen included) and whatever the client sent is ignored. */
-function parseTeamResult(raw: unknown, drawnMvp?: string): TeamResultBody | null {
+function parseTeamResult(
+  raw: unknown,
+  drawnMvp?: string,
+  savedMvp?: string,
+): TeamResultBody | null {
   if (typeof raw !== "object" || raw === null) return null;
   const team = raw as Record<string, unknown>;
   const score = team.score;
@@ -214,7 +221,9 @@ function parseTeamResult(raw: unknown, drawnMvp?: string): TeamResultBody | null
   if (drawnMvp !== undefined) {
     // Already validated when it was drawn.
   } else if (grantee != null) {
-    if (grantee === "" || isJourneymanId(grantee)) return null;
+    // A correction may keep a journeyman who is already the saved MVP (a
+    // closing-phase draw can pick one); it can never hand it to another.
+    if (grantee === "" || (isJourneymanId(grantee) && grantee !== savedMvp)) return null;
   } else if (nominations.length !== 6) {
     return null;
   }
@@ -476,15 +485,17 @@ export async function POST(
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   const raw = rawBody as Record<string, unknown>;
-  // Closing phase: a finished live match is only reported once BOTH teams have
-  // drawn their MVP, and the report uses those server-side draws.
+  // Closing phase: once either team of a finished live match has drawn its MVP,
+  // the report waits for BOTH and uses those server-side draws. With no draw at
+  // all the classic report wizard, which has no draw step, works as before.
   const finishedLive = fixture.liveMatch?.status === "finished";
-  const drawn = parseMvpGrantees(fixture.liveMatch?.pendingResolution);
-  if (finishedLive && (drawn.home === null || drawn.away === null)) {
+  const draws = parseMvpDraws(finishedLive ? fixture.liveMatch?.pendingResolution : null);
+  if (Boolean(draws.home) !== Boolean(draws.away)) {
     return NextResponse.json({ error: "Both teams must draw their MVP first" }, { status: 409 });
   }
-  const home = parseTeamResult(raw.home, finishedLive ? drawn.home ?? undefined : undefined);
-  const away = parseTeamResult(raw.away, finishedLive ? drawn.away ?? undefined : undefined);
+  const closingPhase = draws.home !== null && draws.away !== null;
+  const home = parseTeamResult(raw.home, draws.home?.playerId);
+  const away = parseTeamResult(raw.away, draws.away?.playerId);
   if (!home || !away) {
     return NextResponse.json({ error: "Invalid result payload" }, { status: 400 });
   }
@@ -501,18 +512,18 @@ export async function POST(
 
   // RAU-122: winnings use the FINAL input FF as-is (no 1D3); a legacy payload
   // without FF falls back to the server-rolled pre-match attendance factor.
-  // A finished live match reports its recorded pre-match roll; the client or a
+  // The closing phase reports the recorded pre-match roll; the client or a
   // server roll only fill in when none was recorded.
-  const attendance = finishedLive ? fixture.liveMatch?.events?.[0]?.payload : undefined;
+  const attendance = closingPhase ? fixture.liveMatch?.events?.[0]?.payload : undefined;
   const homeFf = recordedAttendanceFf(attendance, "home") ?? home.ff ?? preMatchFanFactor({ roll3: rollD3(), dedicatedFans: dedicatedFansOf(fixture.homeTeam) });
   const awayFf = recordedAttendanceFf(attendance, "away") ?? away.ff ?? preMatchFanFactor({ roll3: rollD3(), dedicatedFans: dedicatedFansOf(fixture.awayTeam) });
   const homeOutcome: MatchOutcome = home.score > away.score ? "win" : home.score < away.score ? "loss" : "draw";
   const awayOutcome: MatchOutcome = away.score > home.score ? "win" : away.score < home.score ? "loss" : "draw";
   // The post-match fan-factor roll runs against the dedicated-fans ATTRIBUTE
-  // (mirrors the live `resolutionFanRoll`). The server rolls it for a finished
-  // live match; otherwise the client 1D6 is used as-is.
-  const homeFan = rollPostMatchFanFactor({ ff: dedicatedFansOf(fixture.homeTeam), result: homeOutcome, roll6: (finishedLive ? null : home.fanRoll) ?? rollD6() });
-  const awayFan = rollPostMatchFanFactor({ ff: dedicatedFansOf(fixture.awayTeam), result: awayOutcome, roll6: (finishedLive ? null : away.fanRoll) ?? rollD6() });
+  // (mirrors the live `resolutionFanRoll`). The server rolls it in the closing
+  // phase; otherwise the client 1D6 is used as-is.
+  const homeFan = rollPostMatchFanFactor({ ff: dedicatedFansOf(fixture.homeTeam), result: homeOutcome, roll6: (closingPhase ? null : home.fanRoll) ?? rollD6() });
+  const awayFan = rollPostMatchFanFactor({ ff: dedicatedFansOf(fixture.awayTeam), result: awayOutcome, roll6: (closingPhase ? null : away.fanRoll) ?? rollD6() });
   const homeWinnings = computeWinnings({ ffHome: homeFf, ffAway: awayFf, ownTds: home.score, heldBall: home.heldBall });
   const awayWinnings = computeWinnings({ ffHome: awayFf, ffAway: homeFf, ownTds: away.score, heldBall: away.heldBall });
 
@@ -600,13 +611,26 @@ export async function POST(
       // — inside this transaction, never as a read-then-write outside it — and
       // a begun wizard rejects with 409 before any mutation. (The reverse order
       // is safe: the wizard's own `matchResult` guard 409s after this commit.)
+      let lockedSeq = 0;
       if (fixture.liveMatch) {
+        // Lock the live row first (a no-op write): a draw now either committed
+        // already, and the re-read sees it, or waits and then fails its own
+        // sequence guard against the bump below.
+        await tx.liveMatch.updateMany({
+          where: { id: fixture.liveMatch.id },
+          data: { seq: { increment: 0 } },
+        });
         const progress = await tx.liveMatch.findUnique({
           where: { id: fixture.liveMatch.id },
-          select: { resolutionState: true },
+          select: { seq: true, resolutionState: true, pendingResolution: true },
         });
+        lockedSeq = progress?.seq ?? 0;
         if (resolutionBegun(parseResolutionState(progress?.resolutionState ?? null))) {
           throw new ResolutionStartedError();
+        }
+        const current = parseMvpDraws(finishedLive ? progress?.pendingResolution : null);
+        if (JSON.stringify(current) !== JSON.stringify(draws)) {
+          throw new DrawChangedError();
         }
       }
       // D20/LM-mvp: a fixture with a LiveMatch appends the home+away MJP grantee
@@ -656,10 +680,11 @@ export async function POST(
           ],
         });
         // Bump the LiveMatch row seq past BOTH mvp seqs so the next live/result
-        // transition's event (seq = row.seq + 1) never collides (D20).
+        // transition's event (seq = row.seq + 1) never collides (D20), and
+        // always past the locked value so a waiting draw fails its seq guard.
         await tx.liveMatch.updateMany({
           where: { id: lm.id },
-          data: { seq: awaySeq },
+          data: { seq: Math.max(awaySeq, lockedSeq + 1) },
         });
       }
       await tx.fixture.update({
@@ -729,6 +754,12 @@ export async function POST(
     if (error instanceof ResolutionStartedError) {
       return NextResponse.json(
         { error: "Match resolution already in progress" },
+        { status: 409 },
+      );
+    }
+    if (error instanceof DrawChangedError) {
+      return NextResponse.json(
+        { error: "The MVP draw changed, reload the match" },
         { status: 409 },
       );
     }
@@ -907,8 +938,9 @@ export async function PUT(
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   const raw = rawBody as Record<string, unknown>;
-  const home = parseTeamResult(raw.home);
-  const away = parseTeamResult(raw.away);
+  const savedMvp = (fixture.result.scores as unknown as CorrectionSnapshot | null)?.mvp;
+  const home = parseTeamResult(raw.home, undefined, savedMvp?.home);
+  const away = parseTeamResult(raw.away, undefined, savedMvp?.away);
   if (!home || !away) {
     return NextResponse.json({ error: "Invalid result payload" }, { status: 400 });
   }

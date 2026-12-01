@@ -68,6 +68,27 @@ export const CierreDisponible = {
   render: () => <Closure detail={finishedLive()} viewer={viewer} />,
 };
 
+export const UnMvpSorteado = {
+  name: "Un MVP sorteado — esperando al contrincante",
+  render: () => {
+    const base = finishedLive();
+    const nominees = base.homeTeam.players.slice(0, 6).map((p) => p.rosterPlayerId);
+    return (
+      <Closure
+        detail={{
+          ...base,
+          live: {
+            ...base.live!,
+            mvpDraws: { home: { playerId: nominees[3], roll: 4 }, away: null },
+            mvpNominations: { home: nominees, away: null },
+          },
+        }}
+        viewer={viewer}
+      />
+    );
+  },
+};
+
 export const ResultadoYaReportado = {
   name: "Acta firmada",
   render: () => (
