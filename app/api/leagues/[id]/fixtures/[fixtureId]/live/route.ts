@@ -21,6 +21,7 @@ import {
   rollLiveMvp,
   resolveLiveMatch,
   nominateMvpLiveMatch,
+  drawLiveMvp,
   hireJourneymanLiveMatch,
   resolutionWinningsSeen,
   resolutionFanRoll,
@@ -626,6 +627,12 @@ type ControlCommand =
       type: "resolveMatch";
     }
   | {
+      /** Closing phase: one side's six nominations, drawn at once (final). */
+      type: "drawMvp";
+      side: "home" | "away";
+      players: string[];
+    }
+  | {
       /** RAU-51: a coach submits THEIR OWN side's six MJP nominations (the
        * route enforces the caller owns that side's team). Persisted per-side on
        * `LiveMatch.mvpNominations`; replace-on-resubmit; both sides gate the
@@ -774,6 +781,7 @@ function isControlCommand(value: unknown): value is ControlCommand {
       // RAU-51: the resolution commands no longer carry the nominations in the
       // body — the server rolls from the PERSISTED per-side `mvpNominations`.
       return true;
+    case "drawMvp":
     case "nominateMvp":
       // RAU-51: the caller's side + their six roster ids (6-distinct + roster/
       // availability membership are validated in the store → 400).
@@ -1183,6 +1191,38 @@ export async function POST(
   // transaction. All three skip the LM-12 side gate below (they are not
   // turn-phase events); the coach/admin gate + the finished-league guard already
   // ran. `nominateMvp` is additionally restricted to the side's OWN owner.
+  // Closing phase: each coach draws their own side; the league admin may draw
+  // either one so an absent coach never blocks the match report.
+  if (command.type === "drawMvp") {
+    if (userId !== ctx.league.ownerId && command.side !== side) {
+      return Response.json({ error: "Not your team" }, { status: 409 });
+    }
+    try {
+      const result = await drawLiveMvp(
+        {
+          fixtureId,
+          teamId: command.side === "home" ? ctx.homeTeamId : ctx.awayTeamId,
+          side: command.side,
+          players: command.players,
+          now,
+        },
+        deps,
+      );
+      return Response.json(
+        { view: { ...result.view, viewerSide: side }, draw: result.draw, mvp: result.mvp },
+        { status: 200 },
+      );
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      if (status === 400) return Response.json({ error: "Invalid MVP nominations" }, { status: 400 });
+      if (status === 409) {
+        return Response.json({ error: "Cannot draw the MVP in current state" }, { status: 409 });
+      }
+      if (status === 404) return Response.json({ error: "Not found" }, { status: 404 });
+      throw error;
+    }
+  }
+
   if (command.type === "nominateMvp") {
     if (side === null) {
       return Response.json({ error: "No side to nominate" }, { status: 409 });
@@ -1232,6 +1272,9 @@ export async function POST(
         if ((error as Error).message === "both sides must nominate first") {
           return Response.json({ error: "Both sides must nominate first" }, { status: 409 });
         }
+        if ((error as Error).message === "seq conflict") {
+          return Response.json({ error: "The match changed, reload the match" }, { status: 409 });
+        }
         return Response.json({ error: "Cannot roll MVP for a resolved match" }, { status: 409 });
       }
       if (status === 404) return Response.json({ error: "Not found" }, { status: 404 });
@@ -1265,6 +1308,9 @@ export async function POST(
       if (status === 409) {
         if ((error as Error).message === "both sides must nominate first") {
           return Response.json({ error: "Both sides must nominate first" }, { status: 409 });
+        }
+        if ((error as Error).message === "seq conflict") {
+          return Response.json({ error: "The match changed, reload the match" }, { status: 409 });
         }
         return Response.json({ error: "Cannot resolve match in current state" }, { status: 409 });
       }

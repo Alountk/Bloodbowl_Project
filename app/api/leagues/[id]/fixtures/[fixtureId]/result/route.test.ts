@@ -1211,6 +1211,42 @@ describe("PUT /api/.../[fixtureId]/result (correction)", () => {
     }
   });
 
+  it("PUT keeps the recorded fans from before the match", async () => {
+    authMock.mockResolvedValue({ user: { id: "user-admin" } });
+    const played = playedFixture();
+    Object.assign(played.result.scores.home, { fansBefore: 3 });
+    prismaMock.fixture.findFirst.mockResolvedValue(played);
+    prismaMock.player.updateMany.mockResolvedValue({ count: 1 });
+
+    const res = await callRoute("PUT", wizardBody());
+
+    expect(res.status).toBe(200);
+    const scores = prismaMock.matchResult.update.mock.calls[0][0].data.scores;
+    expect(scores.home.fansBefore).toBe(3);
+    expect(scores.away).not.toHaveProperty("fansBefore");
+  });
+
+  it("PUT accepts the journeyman who is already the saved MVP, and no other", async () => {
+    authMock.mockResolvedValue({ user: { id: "user-admin" } });
+    const played = playedFixture();
+    Object.assign(played.result.scores, { mvp: { home: "journeyman-t1-1", away: "p5" } });
+    prismaMock.fixture.findFirst.mockResolvedValue(played);
+    prismaMock.player.updateMany.mockResolvedValue({ count: 1 });
+    const withMvp = (grantee: string) => {
+      const body = wizardBody();
+      body.home.mvp = { nominations: [], grantee };
+      return body;
+    };
+
+    expect((await callRoute("PUT", withMvp("journeyman-t1-2"))).status).toBe(400);
+    expect(prismaMock.matchResult.update).not.toHaveBeenCalled();
+
+    expect((await callRoute("PUT", withMvp("journeyman-t1-1"))).status).toBe(200);
+    expect(prismaMock.matchResult.update.mock.calls[0][0].data.scores.mvp.home).toBe(
+      "journeyman-t1-1",
+    );
+  });
+
   it("s5a FIX-1: a legacy correction (winnings present, ff absent) keeps the winnings and never moves treasury", async () => {
     // The production case reachable TODAY: the legacy ResultModal sends no `ff`
     // and every production snapshot persists `winnings` with no `ff`. A correction
@@ -1914,7 +1950,10 @@ describe("POST /api/.../[fixtureId]/result — legacy resolution-wizard interlea
     expect(prismaMock.player.createMany).not.toHaveBeenCalled();
     expect(prismaMock.player.updateMany).not.toHaveBeenCalled();
     expect(prismaMock.liveEvent.createMany).not.toHaveBeenCalled();
-    expect(prismaMock.liveMatch.updateMany).not.toHaveBeenCalled();
+    // Only the no-op row lock ran, inside the transaction that rolls back.
+    expect(prismaMock.liveMatch.updateMany.mock.calls).toEqual([
+      [{ where: { id: "lm-1" }, data: { seq: { increment: 0 } } }],
+    ]);
   });
 
   it("rejects on ANY begun side / later step (triangulate: away deep in the wizard with applied fans + injuries)", async () => {
@@ -1969,5 +2008,229 @@ describe("POST /api/.../[fixtureId]/result — legacy resolution-wizard interlea
     expect(content).not.toMatch(/prisma\.liveMatch\.findUnique/);
     // The rejection is a 409 (never a silent pass or a 500).
     expect(content).toMatch(/ResolutionStartedError[\s\S]{0,400}status: 409/);
+  });
+});
+
+describe("POST /api/.../[fixtureId]/result — closing-phase MVP gate", () => {
+  function finishedLiveFixture(pendingResolution: unknown) {
+    prismaMock.liveMatch.findUnique.mockResolvedValue({ resolutionState: null, pendingResolution });
+    return buildFixture({
+      liveMatch: {
+        id: "lm-1",
+        status: "finished",
+        half: 2,
+        turnNumber: 8,
+        finishedAt: new Date("2026-01-15T12:00:00.000Z"),
+        pendingResolution,
+      },
+    });
+  }
+  const draw = (playerId: string) => ({ playerId, roll: 1 });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    stubTransaction();
+    authMock.mockResolvedValue({ user: { id: "user-admin" } });
+    requirePermissionMock.mockResolvedValue({ ok: false, status: 403, error: "Forbidden" });
+    prismaMock.fixture.update.mockResolvedValue({ id: "f1" });
+    prismaMock.matchResult.create.mockResolvedValue({ id: "r1" });
+    prismaMock.player.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.liveEvent.aggregate.mockResolvedValue({ _max: { seq: 7 } });
+    prismaMock.league.findUnique.mockResolvedValue({ status: "started" });
+    prismaMock.fixture.findMany.mockResolvedValue([]);
+    stubFixedRolls();
+  });
+
+  it("does not save when a side draws between the first read and the transaction", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(finishedLiveFixture(null));
+    prismaMock.liveMatch.findUnique.mockResolvedValue({
+      resolutionState: null,
+      pendingResolution: { mvpDraws: { home: draw("late-draw") } },
+    });
+
+    const res = await callRoute("POST", validBody);
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "The MVP draw changed, reload the match" });
+    expect(prismaMock.matchResult.create).not.toHaveBeenCalled();
+    // The live row is locked before that re-read, so a later draw has to wait.
+    expect(prismaMock.liveMatch.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      prismaMock.liveMatch.findUnique.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("always moves the live row past the value it locked, so a waiting draw fails", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(finishedLiveFixture(null));
+    // The row sits above the last event seq (7), where the two mvp events end at 9.
+    prismaMock.liveMatch.findUnique.mockResolvedValue({
+      seq: 9,
+      resolutionState: null,
+      pendingResolution: null,
+    });
+
+    const res = await callRoute("POST", {
+      ...validBody,
+      home: { ...validBody.home, mvp: { grantee: "client-home" } },
+      away: { ...validBody.away, mvp: { grantee: "client-away" } },
+    });
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.liveMatch.updateMany).toHaveBeenLastCalledWith({
+      where: { id: "lm-1" },
+      data: { seq: 10 },
+    });
+  });
+
+  it("does not save the report while only one side has drawn", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      finishedLiveFixture({ mvpDraws: { home: draw("journeyman-1") } }),
+    );
+
+    const res = await callRoute("POST", validBody);
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Both teams must draw their MVP first" });
+    expect(prismaMock.matchResult.create).not.toHaveBeenCalled();
+  });
+
+  // The classic report wizard has no draw step: until someone uses the closing
+  // phase, a finished live match is reported exactly as before it existed.
+  it.each([
+    ["no pending resolution", null],
+    ["a legacy MVP preview", { mvp: { home: "preview-home", away: "preview-away" } }],
+  ])("keeps the classic report when nobody has drawn (%s)", async (_label, pendingResolution) => {
+    const fixture = finishedLiveFixture(pendingResolution) as ReturnType<typeof buildFixture> & {
+      liveMatch: object;
+    };
+    prismaMock.fixture.findFirst.mockResolvedValue({
+      ...fixture,
+      liveMatch: {
+        ...fixture.liveMatch,
+        events: [{ payload: { home: { total: 7 }, away: { total: 5 } } }],
+      },
+    });
+    randomMock.rollD6.mockReset();
+    randomMock.rollD6.mockReturnValue(4);
+
+    const res = await callRoute("POST", {
+      ...validBody,
+      home: { ...validBody.home, ff: 3, fanRoll: 1, mvp: { grantee: "client-home" } },
+      away: { ...validBody.away, ff: 2, fanRoll: 2, mvp: { grantee: "client-away" } },
+    });
+
+    expect(res.status).toBe(200);
+    const scores = prismaMock.matchResult.create.mock.calls[0][0].data.scores;
+    expect(scores.mvp).toEqual({ home: "client-home", away: "client-away" });
+    expect([scores.home.ff, scores.away.ff]).toEqual([3, 2]);
+    expect([scores.home.fanRoll, scores.away.fanRoll]).toEqual([1, 2]);
+  });
+
+  const drawnBoth = {
+    mvpDraws: { home: draw("drawn-home"), away: draw("drawn-away") },
+    mvp: { home: "drawn-home", away: "drawn-away" },
+  };
+  const recorded = {
+    payload: { home: { base: 5, dice: 2, total: 7 }, away: { base: 2, dice: 3, total: 5 } },
+  };
+  const savedScores = () => prismaMock.matchResult.create.mock.calls[0][0].data.scores;
+
+  function drawnFixtureWith(events: unknown[]) {
+    const fixture = finishedLiveFixture(drawnBoth) as ReturnType<typeof buildFixture> & {
+      liveMatch: object;
+    };
+    return { ...fixture, liveMatch: { ...fixture.liveMatch, events } };
+  }
+
+  it("records each team's fans before the post-match roll, to tell the change", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(drawnFixtureWith([recorded]));
+
+    const res = await callRoute("POST", validBody);
+
+    expect(res.status).toBe(200);
+    // Both fixture teams start with one dedicated fan.
+    expect(savedScores().home.fansBefore).toBe(1);
+    expect(savedScores().away.fansBefore).toBe(1);
+  });
+
+  it("takes both attendance fan factors from the recorded pre-match roll", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(drawnFixtureWith([recorded]));
+
+    const res = await callRoute("POST", {
+      ...validBody,
+      home: { ...validBody.home, ff: 2 },
+      away: { ...validBody.away, ff: 2 },
+    });
+
+    expect(res.status).toBe(200);
+    expect(savedScores().home.ff).toBe(7);
+    expect(savedScores().away.ff).toBe(5);
+  });
+
+  it("rolls the post-match fan die on the server, ignoring the client's", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(drawnFixtureWith([recorded]));
+    randomMock.rollD6.mockReset();
+    randomMock.rollD6.mockReturnValue(4);
+
+    const res = await callRoute("POST", {
+      ...validBody,
+      home: { ...validBody.home, fanRoll: 1 },
+      away: { ...validBody.away, fanRoll: 1 },
+    });
+
+    expect(res.status).toBe(200);
+    expect(savedScores().home.fanRoll).toBe(4);
+    expect(savedScores().away.fanRoll).toBe(4);
+  });
+
+  it("never hands a captured 1D6 to a casualty the server rolled", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(drawnFixtureWith([recorded]));
+    // The home casualty is pending and the server rolls it permanent (13); the
+    // away one was captured permanent with its 1D6 (5).
+    randomMock.rollD16.mockReturnValue(13);
+    randomMock.rollD6.mockReset();
+    randomMock.rollD6.mockReturnValue(1);
+
+    const res = await callRoute("POST", {
+      ...validBody,
+      home: {
+        ...validBody.home,
+        casualties: [{ team: "away", rosterPlayerId: "a1" }],
+        injuryRoll: [null],
+        permanentRoll: [],
+      },
+      away: {
+        ...validBody.away,
+        casualties: [{ team: "home", rosterPlayerId: "h1" }],
+        injuryRoll: [13],
+        permanentRoll: [5],
+      },
+    });
+
+    expect(res.status).toBe(200);
+    // Rolls are persisted under the victim's team.
+    expect(savedScores().away.permanentRoll).toEqual([1]);
+    expect(savedScores().home.permanentRoll).toEqual([5]);
+  });
+
+  it("saves the drawn grantees, journeymen included, ignoring whatever the client sent", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      finishedLiveFixture({
+        mvpDraws: { home: draw("journeyman-1"), away: draw("drawn-away") },
+        mvp: { home: "journeyman-1", away: "drawn-away" },
+      }),
+    );
+    const withoutMvp = {
+      ...validBody,
+      home: { ...validBody.home, mvp: undefined },
+      away: { ...validBody.away, mvp: { grantee: "client-pick" } },
+    };
+
+    const res = await callRoute("POST", withoutMvp);
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.matchResult.create.mock.calls[0][0].data.scores.mvp).toEqual({
+      home: "journeyman-1",
+      away: "drawn-away",
+    });
   });
 });

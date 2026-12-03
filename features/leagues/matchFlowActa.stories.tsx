@@ -65,7 +65,6 @@ export const FinalizadoConCierre = {
         finishedAt: BASE + 92 * MIN,
       })}
       nowMin={92}
-      closureOpen
     />
   ),
 };

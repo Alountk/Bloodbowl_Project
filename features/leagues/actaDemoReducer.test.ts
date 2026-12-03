@@ -359,14 +359,6 @@ describe("actaDemoReducer — demo match state machine (dual-view demo)", () => 
     expect(s.status).toBe("finished");
   });
 
-  it("openClosure is gated: only an unfinished-submission finished match opens it", () => {
-    const live = reduce(state({ status: "live" }), { type: "openClosure" });
-    expect(live.closureOpen).toBe(false);
-
-    const done = reduce(state({ status: "finished" }), { type: "openClosure" });
-    expect(done.closureOpen).toBe(true);
-  });
-
   it("submitClosure records the single submitter (acta V2 semantics)", () => {
     const s = reduce(state({ status: "finished" }), {
       type: "submitClosure",
@@ -380,9 +372,8 @@ describe("actaDemoReducer — demo match state machine (dual-view demo)", () => 
       state(),
       { type: "submitCommand", command: { type: "td", side: "home", playerRosterId: "p1" } },
       { type: "finish" },
-      { type: "openClosure" },
     );
-    expect(dirty.closureOpen).toBe(true);
+    expect(dirty.status).toBe("finished");
 
     const s = actaDemoReducer(dirty, { type: "reset", scenario: "inicio" });
     expect(s.status).toBe("live");
@@ -407,18 +398,16 @@ describe("actaDemoReducer — demo match state machine (dual-view demo)", () => 
       value: "perfect",
       roll: 4,
     });
-    expect(s.closureOpen).toBe(false);
     expect(s.submittedBy).toBeNull();
     expect(s.nextSeq).toBeGreaterThan(MAX_FIXTURE_SEQ);
   });
 
   it("reset(scenario) jumps to the scenario preset, dropping demo progress", () => {
-    const s = actaDemoReducer(state({ status: "finished", closureOpen: true }), {
+    const s = actaDemoReducer(state({ status: "finished" }), {
       type: "reset",
       scenario: "segundo-tercio",
     });
     expect(s.status).toBe("live");
-    expect(s.closureOpen).toBe(false);
     expect(s.half).toBe(2);
     expect(s.turnNumber).toBe(5);
     expect(s.events.length).toBeGreaterThan(0);
@@ -441,10 +430,10 @@ describe("actaDemoReducer — demo match state machine (dual-view demo)", () => 
     expect(s.nextSeq).toBeGreaterThan(MAX_FIXTURE_SEQ);
   });
 
-  it("the finished preset starts finished with its closure still closed", () => {
+  it("the finished preset starts finished and unreported", () => {
     const s = demoState("finalizado");
     expect(s.status).toBe("finished");
-    expect(s.closureOpen).toBe(false);
+    expect(s.submittedBy).toBeNull();
     expect(s.half).toBe(2);
   });
 

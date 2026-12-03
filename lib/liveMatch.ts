@@ -337,6 +337,32 @@ export function parseResolutionState(value: unknown): ResolutionState {
   return { home: side(raw.home), away: side(raw.away) };
 }
 
+/** One side's closing-phase MVP draw: the 1D6 and the nominee it selected. */
+export interface MvpDraw {
+  playerId: string;
+  roll: number;
+}
+
+export type MvpDraws = Record<TeamSide, MvpDraw | null>;
+
+/** Defensive parse of `pendingResolution.mvpDraws` (null per undrawn side). */
+export function parseMvpDraws(value: unknown): MvpDraws {
+  const raw = (value as { mvpDraws?: Record<string, unknown> } | null | undefined)?.mvpDraws;
+  const side = (candidate: unknown): MvpDraw | null => {
+    const draw = candidate as Partial<MvpDraw> | null | undefined;
+    return typeof draw?.playerId === "string" && typeof draw.roll === "number"
+      ? { playerId: draw.playerId, roll: draw.roll }
+      : null;
+  };
+  return { home: side(raw?.home), away: side(raw?.away) };
+}
+
+/** True once any side has drawn: that MVP is final and must not be rewritten. */
+export function hasMvpDraw(value: unknown): boolean {
+  const draws = parseMvpDraws(value);
+  return draws.home !== null || draws.away !== null;
+}
+
 /**
  * Defensively parses a persisted `pendingResolution` MVP-grantees value (the
  * reveal persisted `{ mvp: { home, away } }`): malformed/absent collapses to
