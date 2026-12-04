@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit review configuration. Keep it small: the rules below mirror AGENTS.md.
+language: es
+reviews:
+  profile: chill
+  high_level_summary: true
+  auto_review:
+    enabled: true
+    # Chained PRs target feature branches, not main.
+    base_branches:
+      - "^feat/.*$"
+      - "^fix/.*$"
+      - "^chore/.*$"
+  path_filters:
+    - "!pnpm-lock.yaml"
+  path_instructions:
+    - path: "app/api/**"
+      instructions: |
+        Business rules must be enforced server-side. Check for: 401/403/404/409 semantics,
+        user scoping by owner (findFirst by owner returns 404, never leak existence), league
+        guards, and a minimum of 11 players. For live-match writes, check the `seq`
+        optimistic-concurrency guard and what happens when two transactions race.
+    - path: "lib/**"
+      instructions: |
+        Look for race conditions in Prisma transactions and for logic that only the frontend
+        validates. Business rules belong here, not in components.
+    - path: "prisma/**"
+      instructions: |
+        Migrations must be additive. Flag any destructive change to stored data.
+    - path: "features/**"
+      instructions: |
+        UI is mobile-first. Design system is "rulebook light": navy #12225a, red #d11938,
+        background #f8fafc, white square panels. Flag new color or shadow variants.
+        UI copy follows the section it lives in (Spanish for detail/creation/leagues,
+        English for home chrome).
+    - path: "**/*.test.{ts,tsx}"
+      instructions: |
+        Tests should assert observable behavior through the public interface. The repo has no
+        jest-dom matchers, so assertions use textContent or regex.
+    - path: "e2e/**"
+      instructions: |
+        E2E suites assert exact labels, regions and aria attributes. Flag brittle selectors
+        and tests that depend on timing.
+chat:
+  auto_reply: true
