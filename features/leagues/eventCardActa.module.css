@@ -297,3 +297,13 @@
   border-right: 3px solid var(--color-red);
   border-radius: 6px 0 0 6px;
 }
+
+/* ---- Nocturno theme (dark live match): softer corners and no paper
+ * shadow; colors already follow the match-surface tokens. ---- */
+:global([data-theme="nocturno"] [data-surface="match"]) .acta__tab {
+  border-radius: 8px 8px 0 0;
+}
+:global([data-theme="nocturno"] [data-surface="match"]) .acta__body {
+  border-radius: 0 16px 16px 16px;
+  box-shadow: none;
+}

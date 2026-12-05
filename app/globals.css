@@ -266,6 +266,20 @@
 [data-theme="nocturno"] [data-surface="match"] .text-green-700 { color: var(--color-success-strong); }
 [data-theme="nocturno"] [data-surface="match"] .text-red-600 { color: var(--color-red); }
 
+/* Touchdowns are the highlight of the timeline: a gold card and gold tab. */
+[data-theme="nocturno"] [data-surface="match"] [data-testid="acta-event-row"][data-kind="td"] {
+  border-color: rgba(245, 192, 74, 0.45);
+  background: linear-gradient(135deg, rgba(245, 192, 74, 0.16), var(--color-panel) 60%);
+}
+[data-theme="nocturno"] [data-surface="match"] [data-kind="td"] [data-testid="acta-event-tab"] {
+  background-color: #f5c04a;
+  color: #1a1300;
+}
+[data-theme="nocturno"] [data-surface="match"] [data-kind="td"] [data-testid="acta-bubble-icon"] {
+  background-color: rgba(245, 192, 74, 0.18);
+  color: #f5c04a;
+}
+
 /* -------------------------------------------------------------------------
  * Acta en Vivo motion layer (MVA-6 — T10 Slice D of
  * openspec/changes/match-live-acta). Keyframes, durations, delays and easing

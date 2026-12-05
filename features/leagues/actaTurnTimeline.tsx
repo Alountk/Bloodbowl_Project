@@ -832,7 +832,7 @@ function EventBubble({
     <div
       data-testid="acta-event-row"
       data-kind={event.kind}
-      className={`relative flex w-[92%] flex-col gap-2 rounded-sm border border-border p-2.5 ${
+      className={`relative flex w-[92%] flex-col gap-2 rounded-sm border border-border p-2.5 nocturno:w-[94%] nocturno:gap-2.5 nocturno:rounded-2xl nocturno:border-l nocturno:border-r nocturno:border-border nocturno:p-3.5 ${
         system
           ? "mx-auto border-l-4 border-l-slate bg-fill-hover"
           : mirrored
@@ -848,7 +848,7 @@ function EventBubble({
           aria-hidden="true"
           data-testid="acta-bubble-icon"
           data-icon={icon}
-          className={`flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-panel ${
+          className={`flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-panel nocturno:size-10 nocturno:rounded-xl nocturno:border-0 nocturno:bg-fill-hover ${
             muted ? "text-slate" : tab.injury ? "text-red" : "text-navy"
           }`}
         >
@@ -860,7 +860,7 @@ function EventBubble({
               the description at 390px (T18, L60). */}
           <span
             data-testid="acta-event-tab"
-            className={`mb-1.5 flex h-[26px] w-fit items-center rounded-sm px-3 text-[10px] font-bold uppercase tracking-[0.12em] text-white ${
+            className={`mb-1.5 flex h-[26px] w-fit items-center rounded-sm px-3 text-[10px] font-bold uppercase tracking-[0.12em] text-white nocturno:h-6 nocturno:rounded-md nocturno:px-2.5 nocturno:tracking-[0.08em] ${
               muted || system ? "bg-slate" : tab.injury ? "bg-red" : "bg-navy"
             }`}
           >
@@ -875,7 +875,7 @@ function EventBubble({
           {voices != null ? (
             <div
               data-testid="acta-victim-note"
-              className={`mt-2.5 border border-border bg-background px-2.5 py-2 ${
+              className={`mt-2.5 border border-border bg-background px-2.5 py-2 nocturno:rounded-xl ${
                 // T20 (L70, the user's exact words): «cuando el jugador es el de
                 // la derecha deberiamos cambiar border-l-red y border-l-[3px] a
                 // border-r-red y border-r-[3px]» — the accent stays on the
@@ -912,7 +912,7 @@ function EventBubble({
         {marker != null ? (
           <div
             data-testid="acta-event-spp"
-            className={`ml-auto w-fit rounded-sm border border-border bg-fill-hover px-3 py-1 text-[11px] font-bold ${marker.className}`}
+            className={`ml-auto w-fit rounded-sm border border-border bg-fill-hover px-3 py-1 text-[11px] font-bold nocturno:shrink-0 nocturno:whitespace-nowrap nocturno:rounded-md nocturno:border-0 ${marker.className}`}
           >
             {marker.text}
           </div>
@@ -970,7 +970,7 @@ function InjuryRollCallout({
   return (
     <div
       data-testid="acta-injury-callout"
-      className="acta-motion-pulse-glow space-y-2.5 rounded-sm border-2 border-red bg-panel p-3"
+      className="acta-motion-pulse-glow space-y-2.5 rounded-sm border-2 border-red bg-panel p-3 nocturno:rounded-2xl nocturno:p-4"
     >
       <div className="flex items-center gap-1.5 text-red">
         <ActaIcon name="warning" className="size-4.5" />
@@ -992,7 +992,7 @@ function InjuryRollCallout({
             data-testid="acta-injury-roll"
             aria-expanded={open}
             onClick={() => setOpen((value) => !value)}
-            className="flex w-full items-center justify-center gap-2 rounded bg-navy px-3 py-2.5 text-sm font-bold uppercase tracking-wider text-white hover:bg-navy-hover"
+            className="flex w-full items-center justify-center gap-2 rounded bg-navy px-3 py-2.5 text-sm font-bold uppercase tracking-wider text-white hover:bg-navy-hover nocturno:min-h-12 nocturno:rounded-xl"
           >
             <ActaIcon
               name="dice"
@@ -1007,7 +1007,7 @@ function InjuryRollCallout({
       ) : null}
       <div
         data-testid="acta-severity-table"
-        className="overflow-hidden rounded-sm border border-border text-[11px]"
+        className="overflow-hidden rounded-sm border border-border text-[11px] nocturno:rounded-xl"
       >
         <div className="flex justify-between border-b border-border bg-fill-hover px-2 py-1 font-bold uppercase text-slate-strong">
           <span>Resultado 1D16</span>
@@ -1102,7 +1102,7 @@ export function ActaTurnTimeline({
                 state-coded colors). */}
             <div className="flex items-center gap-2">
               <span aria-hidden="true" className="h-px flex-1 bg-border" />
-              <span className="flex items-center gap-1.5 rounded-sm border border-border bg-fill-hover px-2 py-1">
+              <span className="flex items-center gap-1.5 rounded-sm border border-border bg-fill-hover px-2 py-1 nocturno:rounded-full nocturno:px-3 nocturno:py-1.5">
                 <span
                   className={`font-display text-[11px] font-bold uppercase tracking-wide ${
                     card.state === "closed" ? "text-slate-strong" : "text-ink"
@@ -1111,7 +1111,7 @@ export function ActaTurnTimeline({
                   T{card.turnNumber} · {teamLabel}
                 </span>
                 <span
-                  className={`shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${chip.className}`}
+                  className={`shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider nocturno:rounded-full nocturno:px-2 ${chip.className}`}
                 >
                   {chip.label}
                 </span>
