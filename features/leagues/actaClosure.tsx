@@ -309,22 +309,22 @@ export function ActaClosingSection({
     <section
       aria-label="Después del partido"
       data-testid="acta-closing"
-      className="mt-4 border border-navy/20 bg-white p-4"
+      className="mt-4 border border-navy/20 bg-white p-4 nocturno:rounded-2xl nocturno:border-border nocturno:bg-panel nocturno:p-5"
     >
-      <h2 className="text-lg font-bold text-navy">Después del partido</h2>
+      <h2 className="text-lg font-bold text-navy nocturno:font-display nocturno:text-[22px] nocturno:font-normal nocturno:uppercase nocturno:tracking-wide nocturno:text-ink">Después del partido</h2>
       {report ? (
         <p role="status" className="text-sm font-bold text-navy">
           Acta firmada
         </p>
       ) : null}
 
-      <ul className="mt-2 space-y-2">
+      <ul className="mt-2 space-y-2 nocturno:mt-3">
         {SIDES.map((side) => {
           const mvp = mvpOf(side);
           const die = draws[side]?.roll;
           const team = report?.[side];
           return (
-            <li key={side} className="border border-border px-3 py-2 text-sm text-ink">
+            <li key={side} className="border border-border px-3 py-2 text-sm text-ink nocturno:rounded-xl nocturno:bg-background nocturno:px-3.5 nocturno:py-3">
               <p>
                 <b>{names[side]}</b>:{" "}
                 {mvp ? (
@@ -370,7 +370,7 @@ export function ActaClosingSection({
           <button
             type="button"
             onClick={() => void sign()}
-            className="min-h-11 rounded-sm bg-red px-4 py-2 text-sm font-bold text-white hover:bg-red-hover"
+            className="min-h-11 rounded-sm bg-red px-4 py-2 text-sm font-bold text-white hover:bg-red-hover nocturno:rounded-xl"
           >
             Reintentar firma
           </button>
@@ -387,7 +387,7 @@ export function ActaClosingSection({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="mt-3 min-h-11 rounded-sm bg-navy px-4 py-2 font-display text-xs font-bold uppercase tracking-wide text-white hover:bg-navy-hover"
+          className="mt-3 min-h-11 rounded-sm bg-navy px-4 py-2 font-display text-xs font-bold uppercase tracking-wide text-white hover:bg-navy-hover nocturno:rounded-xl nocturno:px-5"
         >
           {entryLabel}
         </button>
@@ -401,7 +401,7 @@ export function ActaClosingSection({
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="min-h-11 rounded-sm border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-panel"
+                className="min-h-11 rounded-sm border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-panel nocturno:rounded-xl nocturno:hover:bg-fill-hover"
               >
                 {t("acta.close")}
               </button>
