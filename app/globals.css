@@ -253,12 +253,13 @@
 }
 
 /* Solid fills that carry white text keep a deep tone, and the few Tailwind
- * default neutrals in the match views follow the dark palette. */
-[data-theme="nocturno"] [data-surface="match"] :is(.bg-navy, .bg-navy-grad) { background-color: #2f4bd1; }
+ * default neutrals in the match views follow the dark palette. An element
+ * with its own `nocturno:bg-*` class opts out of these fills. */
+[data-theme="nocturno"] [data-surface="match"] :is(.bg-navy, .bg-navy-grad):not([class*="nocturno:bg-"]) { background-color: #2f4bd1; }
 [data-theme="nocturno"] [data-surface="match"] .hover\:bg-navy-hover:hover { background-color: #3d5ce0; }
-[data-theme="nocturno"] [data-surface="match"] .bg-red { background-color: #d92d4b; }
+[data-theme="nocturno"] [data-surface="match"] .bg-red:not([class*="nocturno:bg-"]) { background-color: #d92d4b; }
 [data-theme="nocturno"] [data-surface="match"] .hover\:bg-red-hover:hover { background-color: #e5405c; }
-[data-theme="nocturno"] [data-surface="match"] .bg-white { background-color: var(--color-panel); }
+[data-theme="nocturno"] [data-surface="match"] .bg-white:not([class*="nocturno:bg-"]) { background-color: var(--color-panel); }
 [data-theme="nocturno"] [data-surface="match"] .bg-green-50 { background-color: var(--color-success-fill); }
 [data-theme="nocturno"] [data-surface="match"] :is(.text-slate-500, .text-slate-600) { color: var(--color-slate); }
 [data-theme="nocturno"] [data-surface="match"] :is(.text-slate-700, .text-slate-800) { color: var(--color-slate-strong); }
