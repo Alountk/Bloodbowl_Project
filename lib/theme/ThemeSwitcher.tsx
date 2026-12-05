@@ -12,7 +12,7 @@ import { THEME_OPTIONS, type Theme } from "./theme";
 import { useTheme } from "./index";
 
 /**
- * Vintage / scoreboard toggle with rulebook-light navy/white styling, used in
+ * Vintage / scoreboard / nocturno toggle with rulebook-light navy/white styling, used in
  * the shell (AS-8), mirroring `LocaleSwitcher`.
  *
  * When a session is present the switch PATCHes the ACCOUNT theme

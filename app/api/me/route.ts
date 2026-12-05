@@ -12,7 +12,7 @@ import { isTheme } from "@/lib/theme/theme";
  * external/`http(s)://` URL, or any value that is not the current stored value
  * must be rejected so a client-supplied avatar can never persist (XSS via
  * stored URL). `locale` (RAU-58) is accepted only as `"es"` or `"en"`. `theme`
- * (theme-selector) is accepted only as `"vintage"` or `"scoreboard"`. Unknown
+ * (theme-selector) is accepted only as `"vintage"`, `"scoreboard"` or `"nocturno"`. Unknown
  * fields are also rejected. Returns `{ ok: true, data }` for the update or
  * `{ ok: false, error }` for a rejected payload.
  */
@@ -62,7 +62,7 @@ export function patchUserData(
     if (isTheme(body.theme)) {
       data.theme = body.theme;
     } else {
-      return { ok: false, error: "theme must be \"vintage\" or \"scoreboard\"" };
+      return { ok: false, error: "theme must be \"vintage\", \"scoreboard\" or \"nocturno\"" };
     }
   }
 

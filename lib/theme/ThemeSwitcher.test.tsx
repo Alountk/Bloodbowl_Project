@@ -69,6 +69,17 @@ beforeEach(() => {
 });
 
 describe("ThemeSwitcher (AS-8 auth-aware)", () => {
+  it("offers the Nocturno theme and switches an anonymous visitor to it", async () => {
+    renderSwitcher("vintage");
+
+    const nocturno = screen.getByRole("button", { name: "Nocturno" });
+    expect(nocturno.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(nocturno);
+
+    await waitFor(() => expect(document.cookie).toContain("bb-theme=nocturno"));
+    expect(nocturno.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("marks the ACTIVE theme from the provider theme", () => {
     renderSwitcher("vintage");
 

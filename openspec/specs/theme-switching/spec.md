@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Per-account and per-browser UI theme selection with `vintage` (default) and `scoreboard`, mirroring the RAU-58 `locale` pattern: DB-backed for signed-in users, `bb-theme` cookie for anonymous visitors, and SSR `data-theme` on `<html>` so the correct theme paints before hydration (no flash).
+Per-account and per-browser UI theme selection with `vintage` (default), `scoreboard` and `nocturno`, mirroring the RAU-58 `locale` pattern: DB-backed for signed-in users, `bb-theme` cookie for anonymous visitors, and SSR `data-theme` on `<html>` so the correct theme paints before hydration (no flash).
 
 ## Requirements
 
 ### Requirement: Theme Set (TS-1)
 
-The system MUST support exactly two themes: `vintage` (default) and `scoreboard`. Any other value MUST be treated as invalid at every boundary (API, resolver, cookie).
+The system MUST support exactly three themes: `vintage` (default), `scoreboard` and `nocturno`. Any other value MUST be treated as invalid at every boundary (API, resolver, cookie).
 
 #### Scenario: Default theme
 
@@ -18,7 +18,7 @@ The system MUST support exactly two themes: `vintage` (default) and `scoreboard`
 
 #### Scenario: Unknown theme rejected
 
-- GIVEN an API payload or cookie holding a value other than `vintage`/`scoreboard`
+- GIVEN an API payload or cookie holding a value other than `vintage`/`scoreboard`/`nocturno`
 - WHEN it is validated
 - THEN the API returns 400, and a cookie/resolver value is ignored (never applied)
 

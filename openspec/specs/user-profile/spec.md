@@ -74,7 +74,7 @@ POST `/api/me/avatar` MUST require a session (401). A payload over 2MB, or one w
 
 ### Requirement: Current User API
 
-Req ID: UP-4. GET `/api/me` MUST return the session user's `id`, `name`, `email`, `avatar`, `locale`, and `theme` (401 unauthenticated). PATCH `/api/me` MUST accept only `name` (free text), `avatar`, `locale` (`"es"`|`"en"`), and `theme` (`"vintage"`|`"scoreboard"`), where `avatar` MUST be exactly `null` (clear) or the adapter-issued value previously returned. Any other field, an invalid `locale`/`theme`, or a `data:`/external `avatar` MUST return 400.
+Req ID: UP-4. GET `/api/me` MUST return the session user's `id`, `name`, `email`, `avatar`, `locale`, and `theme` (401 unauthenticated). PATCH `/api/me` MUST accept only `name` (free text), `avatar`, `locale` (`"es"`|`"en"`), and `theme` (`"vintage"`|`"scoreboard"`|`"nocturno"`), where `avatar` MUST be exactly `null` (clear) or the adapter-issued value previously returned. Any other field, an invalid `locale`/`theme`, or a `data:`/external `avatar` MUST return 400.
 (Previously: GET returned only id/name/email/avatar and PATCH accepted only name/avatar; the shipped `locale` field was omitted from the spec.)
 
 #### Scenario: Read own profile
@@ -147,7 +147,7 @@ The league detail GET MUST carry each fixture owner's `avatar` (enrichFixture â†
 
 ### Requirement: Theme Field on User (UP-7)
 
-The system MUST persist `User.theme String @default("vintage")` via an additive Prisma migration. The value MUST be restricted to `vintage`/`scoreboard` at the API boundary; a fresh user MUST default to `vintage`.
+The system MUST persist `User.theme String @default("vintage")` via an additive Prisma migration. The value MUST be restricted to `vintage`/`scoreboard`/`nocturno` at the API boundary; a fresh user MUST default to `vintage`.
 
 #### Scenario: Fresh user defaults to vintage
 

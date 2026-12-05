@@ -24,7 +24,7 @@ model User {
   /// The per-browser `bb-locale` cookie still applies to anonymous visitors,
   /// but the account locale wins whenever the user is signed in.
   locale            String             @default("es")
-  /// theme-selector: the account-level visual theme ("vintage" | "scoreboard").
+  /// theme-selector: the account-level visual theme ("vintage" | "scoreboard" | "nocturno").
   /// Defaults to "vintage" (the Reglamento look); "scoreboard" is the opt-in
   /// Tablón theme. The per-browser `bb-theme` cookie still applies to anonymous
   /// visitors, but the account theme wins whenever the user is signed in.

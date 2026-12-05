@@ -174,7 +174,7 @@ Below the `md` breakpoint the nav MUST offer a drawer: a hamburger button (visib
 
 ### Requirement: Theme and Locale Switchers in Nav Chrome (AS-8)
 
-The desktop right slot (`hidden md:flex`) and the mobile drawer MUST each mount a `ThemeSwitcher` and a `LocaleSwitcher`. The `ThemeSwitcher` MUST present the two `THEME_OPTIONS` (`vintage`, `scoreboard`) with their i18n labels, expose `role="group"` with an `aria-label`, and mark each option with `aria-pressed`. With a session, selecting a theme MUST `patchMe({ theme })` and then apply it via the provider (which also writes the `bb-theme` cookie); anonymous visitors MUST apply cookie-only with no PATCH. A failed PATCH MUST keep the current theme and surface the `nav.themeError` copy.
+The desktop right slot (`hidden md:flex`) and the mobile drawer MUST each mount a `ThemeSwitcher` and a `LocaleSwitcher`. The `ThemeSwitcher` MUST present the three `THEME_OPTIONS` (`vintage`, `scoreboard`, `nocturno`) with their i18n labels, expose `role="group"` with an `aria-label`, and mark each option with `aria-pressed`. With a session, selecting a theme MUST `patchMe({ theme })` and then apply it via the provider (which also writes the `bb-theme` cookie); anonymous visitors MUST apply cookie-only with no PATCH. A failed PATCH MUST keep the current theme and surface the `nav.themeError` copy.
 
 #### Scenario: Desktop switchers present
 
