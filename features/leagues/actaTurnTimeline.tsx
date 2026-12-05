@@ -861,7 +861,11 @@ function EventBubble({
           <span
             data-testid="acta-event-tab"
             className={`mb-1.5 flex h-[26px] w-fit items-center rounded-sm px-3 text-[10px] font-bold uppercase tracking-[0.12em] text-white nocturno:h-6 nocturno:rounded-md nocturno:px-2.5 nocturno:tracking-[0.08em] ${
-              muted || system ? "bg-slate" : tab.injury ? "bg-red" : "bg-navy"
+              muted || system
+                ? "bg-slate nocturno:bg-border-subtle nocturno:text-slate-strong"
+                : tab.injury
+                  ? "bg-red"
+                  : "bg-navy"
             }`}
           >
             {tab.label}

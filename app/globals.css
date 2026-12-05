@@ -257,6 +257,11 @@
  * with its own `nocturno:bg-*` class opts out of these fills. */
 [data-theme="nocturno"] [data-surface="match"] :is(.bg-navy, .bg-navy-grad):not([class*="nocturno:bg-"]) { background-color: #2f4bd1; }
 [data-theme="nocturno"] [data-surface="match"] .hover\:bg-navy-hover:hover { background-color: #3d5ce0; }
+[data-theme="nocturno"] [data-surface="match"] .hover\:bg-navy:hover { background-color: #2f4bd1; }
+/* Inactive turn cells of the legacy header: a dark fill under their light number. */
+[data-theme="nocturno"] [data-surface="match"] .bg-navy-tint:not([class*="nocturno:bg-"]) { background-color: var(--color-fill-hover); }
+/* `border-subtle` stays a dark border token; used as text it needs a light tone. */
+[data-theme="nocturno"] [data-surface="match"] .text-border-subtle { color: #dbe3ff; }
 [data-theme="nocturno"] [data-surface="match"] .bg-red:not([class*="nocturno:bg-"]) { background-color: #d92d4b; }
 [data-theme="nocturno"] [data-surface="match"] .hover\:bg-red-hover:hover { background-color: #e5405c; }
 [data-theme="nocturno"] [data-surface="match"] .bg-white:not([class*="nocturno:bg-"]) { background-color: var(--color-panel); }
