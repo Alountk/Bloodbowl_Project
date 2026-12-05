@@ -880,7 +880,7 @@ export function MatchViewV2({ leagueId, fixtureId }: MatchViewV2Props) {
   }
 
   return (
-    <section aria-label={t("match.pageAria", { round: detail.fixture.round })}>
+    <section data-surface="match" aria-label={t("match.pageAria", { round: detail.fixture.round })}>
       {canShare || canResetLive ? (
         <div className="flex flex-wrap items-center justify-end gap-2 border-b border-border bg-panel px-3 py-1.5">
           {shareState === "error" ? (

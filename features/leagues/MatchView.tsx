@@ -2179,7 +2179,7 @@ export function MatchView({ leagueId, fixtureId }: { leagueId: string; fixtureId
     // v7: the duplicated "Partido {round}" + Volver page header is GONE — the
     // back navigation lives in the sticky rulebook header's back arrow (only
     // the notFound/error/loading panels keep their own chrome).
-    <section aria-label={t("match.pageAria", { round: detail.fixture.round })}>
+    <section data-surface="match" aria-label={t("match.pageAria", { round: detail.fixture.round })}>
       {canResetLive || canShare ? (
         <div className="flex items-center justify-end gap-2 border-b border-border bg-panel px-3 py-1.5">
           {shareState === "error" ? (

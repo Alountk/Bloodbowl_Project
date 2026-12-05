@@ -150,7 +150,8 @@
  * navy/naranja y la tipografía condensada. Los colores SEMÁNTICOS (severidad,
  * ack, danger) NO se tocan aquí: la semántica trasciende el tema.
  */
-[data-theme="scoreboard"] {
+[data-theme="scoreboard"],
+[data-theme="nocturno"] {
   --color-navy: #12225a;
   --color-navy-hover: #0f1d48;
   --color-navy-tint: #1f3a7a;
@@ -169,6 +170,100 @@
   --color-fill-hover: #f1f5f9;
   --font-display: "Anton", "Arial Narrow", sans-serif;
 }
+
+/*
+ * Modo "Nocturno" (dark live match). Outside the match surface it is the
+ * scoreboard palette above, so every other page keeps its contrast. Inside an
+ * element marked `data-surface="match"` the tokens switch to a dark palette,
+ * semantic tokens included (their light fills would glare on a dark ground).
+ * `navy`/`red` become light tints because the match views use them mostly as
+ * TEXT; the few solid fills that carry white text get deep tones below.
+ * The `nocturno:` variant styles an element only inside that surface, so the
+ * vintage and scoreboard themes never see those classes.
+ */
+@custom-variant nocturno (&:where([data-theme="nocturno"] [data-surface="match"], [data-theme="nocturno"] [data-surface="match"] *));
+
+[data-theme="nocturno"] [data-surface="match"] {
+  color-scheme: dark;
+  --color-navy: #8fa6ff;
+  --color-navy-hover: #b4c3ff;
+  --color-navy-tint: #5b7cfa;
+  --color-navy-grad: #2f4bd1;
+  --color-red: #ff8095;
+  --color-red-hover: #ffa3b2;
+  --color-red-hover-bright: #ff6b83;
+  --color-red-tint: #f0445f;
+  --color-endzone: #f5c04a;
+  --color-background: #0a0f1f;
+  --color-panel: #131a30;
+  --color-fill-hover: #1c2442;
+  --color-ink: #e8ecf6;
+  --color-slate-strong: #c5cce0;
+  --color-slate: #94a3b8;
+  --color-border: #222b47;
+  --color-border-subtle: #2a3456;
+  --color-accent-home: rgba(91, 124, 250, 0.45);
+  --color-accent-away: rgba(240, 68, 95, 0.45);
+  --shadow-dock: 0 -2px 12px rgba(0, 0, 0, 0.45);
+  --shadow-sheet: 0 -8px 24px rgba(0, 0, 0, 0.55);
+  --shadow-card-hover: 0 6px 16px rgba(0, 0, 0, 0.45);
+  --color-bruise-fill: #1c2442;
+  --color-bruise-border: #2a3456;
+  --color-bruise-text: #c5cce0;
+  --color-apaleado-fill: rgba(253, 224, 71, 0.12);
+  --color-apaleado-border: rgba(253, 224, 71, 0.4);
+  --color-apaleado-text: #fde68a;
+  --color-grave-fill: rgba(252, 211, 77, 0.14);
+  --color-grave-border: rgba(252, 211, 77, 0.45);
+  --color-grave-text: #fcd34d;
+  --color-permanent-fill: rgba(253, 186, 116, 0.14);
+  --color-permanent-border: rgba(253, 186, 116, 0.45);
+  --color-permanent-text: #fdba74;
+  --color-dead-fill: rgba(252, 165, 165, 0.14);
+  --color-dead-border: rgba(252, 165, 165, 0.45);
+  --color-dead-text: #fca5a5;
+  --color-ack-ok-fill: rgba(110, 231, 160, 0.12);
+  --color-ack-ok-border: rgba(110, 231, 160, 0.35);
+  --color-ack-ok-text: #6ee7a0;
+  --color-ack-review-fill: rgba(255, 128, 149, 0.12);
+  --color-ack-review-border: rgba(255, 128, 149, 0.4);
+  --color-ack-review-text: #ff8095;
+  --color-chip-td-border: rgba(245, 192, 74, 0.45);
+  --color-chip-td-text: #f5c04a;
+  --color-star: #f5c04a;
+  --color-success-fill: rgba(110, 231, 160, 0.14);
+  --color-success-strong: #6ee7a0;
+  --color-success: #34d399;
+  --color-info-fill: rgba(91, 124, 250, 0.14);
+  --color-info-border: rgba(91, 124, 250, 0.4);
+  --color-info-muted: rgba(91, 124, 250, 0.22);
+  --color-warning-fill: rgba(245, 192, 74, 0.2);
+  --color-warning: #f5c04a;
+  --color-warning-deep: #f59e0b;
+  --color-error-fill: rgba(240, 68, 95, 0.14);
+  --color-error-border: rgba(240, 68, 95, 0.4);
+  background-color: var(--color-background);
+  color: var(--color-ink);
+}
+
+/* A page that holds the match surface paints its whole ground dark, so the
+ * surface is not framed by the light shell background. */
+[data-theme="nocturno"]:has([data-surface="match"]) body {
+  background-color: #0a0f1f;
+}
+
+/* Solid fills that carry white text keep a deep tone, and the few Tailwind
+ * default neutrals in the match views follow the dark palette. */
+[data-theme="nocturno"] [data-surface="match"] :is(.bg-navy, .bg-navy-grad) { background-color: #2f4bd1; }
+[data-theme="nocturno"] [data-surface="match"] .hover\:bg-navy-hover:hover { background-color: #3d5ce0; }
+[data-theme="nocturno"] [data-surface="match"] .bg-red { background-color: #d92d4b; }
+[data-theme="nocturno"] [data-surface="match"] .hover\:bg-red-hover:hover { background-color: #e5405c; }
+[data-theme="nocturno"] [data-surface="match"] .bg-white { background-color: var(--color-panel); }
+[data-theme="nocturno"] [data-surface="match"] .bg-green-50 { background-color: var(--color-success-fill); }
+[data-theme="nocturno"] [data-surface="match"] :is(.text-slate-500, .text-slate-600) { color: var(--color-slate); }
+[data-theme="nocturno"] [data-surface="match"] :is(.text-slate-700, .text-slate-800) { color: var(--color-slate-strong); }
+[data-theme="nocturno"] [data-surface="match"] .text-green-700 { color: var(--color-success-strong); }
+[data-theme="nocturno"] [data-surface="match"] .text-red-600 { color: var(--color-red); }
 
 /* -------------------------------------------------------------------------
  * Acta en Vivo motion layer (MVA-6 — T10 Slice D of
