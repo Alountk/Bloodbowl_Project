@@ -166,27 +166,27 @@ function ActaIcon({ name, className = "" }: { name: keyof typeof ICON_PATHS; cla
 function TeamBlock({ team, tone }: { team: ActaTeamLine; tone: "navy" | "red" }) {
   return (
     <div
-      className={`flex items-center justify-between rounded-sm border-l-2 bg-fill-hover p-2 ${
+      className={`flex items-center justify-between rounded-sm border-l-2 bg-fill-hover p-2 nocturno:min-h-[104px] nocturno:items-start nocturno:rounded-2xl nocturno:border nocturno:border-border nocturno:bg-panel nocturno:p-3 ${
         tone === "navy" ? "border-l-navy" : "border-l-red"
       }`}
     >
       <div className="min-w-0">
-        <span className="block truncate text-[10px] font-bold uppercase text-slate">{team.name}</span>
-        <span className="text-[10px] font-medium text-slate-strong">
+        <span className="block truncate text-[10px] font-bold uppercase text-slate nocturno:mb-1 nocturno:whitespace-normal nocturno:text-[13px] nocturno:leading-tight nocturno:normal-case nocturno:text-ink">{team.name}</span>
+        <span className="text-[10px] font-medium text-slate-strong nocturno:text-[11px] nocturno:text-slate">
           RR: {team.rerolls ?? "—"} • Soborno: {team.bribes}
         </span>
         {team.inducements != null && team.inducements.length > 0 ? (
-          <span className="block truncate text-[10px] text-slate-strong">
+          <span className="block truncate text-[10px] text-slate-strong nocturno:text-[11px] nocturno:text-slate">
             Inducements: {team.inducements.map(inducementLineLabel).join(", ")}
           </span>
         ) : null}
         {team.fanFactor != null ? (
-          <span className="block text-[10px] text-slate-strong">
+          <span className="block text-[10px] text-slate-strong nocturno:text-[11px] nocturno:text-slate">
             Afición: {team.fanFactor.base} + 🎲{team.fanFactor.dice} = <b>{team.fanFactor.total}</b>
           </span>
         ) : null}
       </div>
-      <span className={`font-display text-2xl leading-none ${tone === "navy" ? "text-navy" : "text-red"}`}>
+      <span className={`font-display text-2xl leading-none nocturno:pl-2 nocturno:text-[44px] ${tone === "navy" ? "text-navy" : "text-red"}`}>
         {team.score}
       </span>
     </div>
@@ -203,7 +203,7 @@ function TurnChip({
   /** Derived owning side (S3 tint source); undefined → legacy state styling. */
   side?: TurnSide;
 }) {
-  const base = "flex h-8 shrink-0 items-center justify-center rounded-sm text-[10px] font-bold";
+  const base = "flex h-8 shrink-0 items-center justify-center rounded-sm text-[10px] font-bold nocturno:h-9 nocturno:rounded-lg";
   if (state === "done") {
     // S3: the check carries the OWNING side's color — home navy · away red ·
     // both/unknown slate; no derived side → the legacy navy check.
@@ -286,25 +286,25 @@ export function ActaSheetHeader({
       {/* 1. Sticky top bar (artboard: fixed app bar) — score line + menu. */}
       <header
         data-testid="ui-v2-match-header"
-        className="sticky top-0 z-40 flex items-center justify-between gap-2 bg-navy px-4 py-2 text-white shadow-sm"
+        className="sticky top-0 z-40 flex items-center justify-between gap-2 bg-navy px-4 py-2 text-white shadow-sm nocturno:border-b nocturno:border-border nocturno:bg-background/95 nocturno:py-3 nocturno:text-ink nocturno:shadow-none nocturno:backdrop-blur"
       >
         <span className="flex min-w-0 items-center gap-2">
           <ActaIcon name="emblem" className="h-5 w-5 shrink-0" />
-          <h1 className="min-w-0 truncate font-display text-lg uppercase tracking-wider">
+          <h1 className="min-w-0 truncate font-display text-lg uppercase tracking-wider nocturno:text-base nocturno:tracking-wide">
             {home.name} {home.score} - {away.score} {away.name}
           </h1>
         </span>
         <button
           type="button"
           aria-label="Abrir menú"
-          className="shrink-0 rounded p-1 text-white transition-colors hover:bg-navy-hover"
+          className="shrink-0 rounded p-1 text-white transition-colors hover:bg-navy-hover nocturno:rounded-xl nocturno:p-2.5 nocturno:text-ink nocturno:hover:bg-fill-hover"
         >
           <ActaIcon name="menu" className="size-5" />
         </button>
       </header>
 
       {/* 2. Subheader — status line + team blocks + weather/referee line. */}
-      <section data-testid="ui-v2-match-status" className="border-b border-border bg-panel px-4 py-2">
+      <section data-testid="ui-v2-match-status" className="border-b border-border bg-panel px-4 py-2 nocturno:border-0 nocturno:bg-transparent nocturno:px-1 nocturno:pt-4">
         <div className="flex items-center justify-between pb-1 text-slate">
           <span className="flex items-center gap-1.5">
             <span className="relative flex h-2 w-2" data-live={live}>
@@ -315,21 +315,21 @@ export function ActaSheetHeader({
             </span>
             <span className="text-[11px] font-bold uppercase tracking-wider text-ink">{statusLine}</span>
           </span>
-          <span className="rounded bg-fill-hover px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-strong">
+          <span className="rounded bg-fill-hover px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-strong nocturno:rounded-full nocturno:px-2.5 nocturno:text-[11px]">
             Oficial
           </span>
         </div>
         <div
           data-testid="ui-v2-match-score"
-          className="mt-1 grid grid-cols-2 gap-2 border-t border-border pt-1.5"
+          className="mt-1 grid grid-cols-2 gap-2 border-t border-border pt-1.5 nocturno:mt-3 nocturno:gap-3 nocturno:border-0 nocturno:pt-0"
         >
           <TeamBlock team={home} tone="navy" />
           <TeamBlock team={away} tone="red" />
         </div>
-        <div className="mt-1.5 text-[10px] text-slate-strong">
+        <div className="mt-1.5 text-[10px] text-slate-strong nocturno:mt-3 nocturno:text-[11px] nocturno:text-slate">
           {"Caja menor: diferencia de VAE + gasto rival en incentivos (máx. +50.000 M.O. de tesorería)"}
         </div>
-        <div className="mt-2 flex items-center justify-between border-t border-border pt-1.5 text-[11px] text-slate">
+        <div className="mt-2 flex items-center justify-between border-t border-border pt-1.5 text-[11px] text-slate nocturno:mt-3 nocturno:rounded-2xl nocturno:border nocturno:bg-panel nocturno:px-3 nocturno:py-2.5 nocturno:text-xs">
           <span className="flex items-center gap-1">
             <ActaIcon name="sun" className="size-3.5" />
             <span>
@@ -347,12 +347,12 @@ export function ActaSheetHeader({
       {/* 3. Horizontal turn stepper (MVA-3 half) — T1-T8, scrollable. */}
       <section
         data-testid="ui-v2-match-stepper"
-        className="border-b border-border bg-panel px-4 py-2 shadow-sm"
+        className="border-b border-border bg-panel px-4 py-2 shadow-sm nocturno:mt-3 nocturno:rounded-2xl nocturno:border nocturno:px-3 nocturno:py-3 nocturno:shadow-none"
       >
         <div className="mb-2 flex items-center justify-between">
-          <span className="font-display text-[15px] uppercase tracking-wide text-ink">{halfLabel}</span>
+          <span className="font-display text-[15px] uppercase tracking-wide text-ink nocturno:text-lg">{halfLabel}</span>
           {live ? (
-            <span className="acta-motion-pulse-badge flex items-center gap-1 rounded bg-navy px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+            <span className="acta-motion-pulse-badge flex items-center gap-1 rounded bg-navy px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white nocturno:rounded-full nocturno:px-2.5 nocturno:py-1">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red motion-reduce:animate-none" />
               TURNO {turnNumber} EN JUEGO
             </span>

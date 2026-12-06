@@ -65,8 +65,8 @@ export function ClosingMvp({
   };
 
   return (
-    <div data-testid={`closing-mvp-${side}`} className="border border-border bg-panel p-3">
-      <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-slate">{teamName}</p>
+    <div data-testid={`closing-mvp-${side}`} className="border border-border bg-panel p-3 nocturno:rounded-2xl nocturno:p-4">
+      <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-slate nocturno:text-xs">{teamName}</p>
       {draw ? (
         <>
           <p role="status" className="mt-1 text-sm text-ink">
@@ -74,11 +74,11 @@ export function ClosingMvp({
             <span className="text-slate">· 1D6: {draw.roll}</span>
           </p>
           {nominees ? (
-            <ol className="mt-2 grid gap-1 sm:grid-cols-2">
+            <ol className="mt-2 grid gap-1 sm:grid-cols-2 nocturno:gap-2">
               {nominees.map((id, index) => (
                 <li
                   key={id}
-                  className={`border px-2 py-1.5 text-sm text-ink ${
+                  className={`border px-2 py-1.5 text-sm text-ink nocturno:rounded-xl nocturno:px-3 nocturno:py-2 ${
                     id === draw.playerId ? "border-navy bg-background font-bold" : "border-border"
                   }`}
                 >
@@ -99,14 +99,14 @@ export function ClosingMvp({
             Elige 6 jugadores que hayan jugado. El orden es su número en el 1D6 y el sorteo es
             definitivo.
           </p>
-          <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+          <ul className="mt-2 grid gap-1 sm:grid-cols-2 nocturno:gap-2">
             {roster.map((player) => {
               const number = picked.indexOf(player.id) + 1;
               const label = number ? `${number} · ${player.name}` : player.name;
               return (
                 <li key={player.id}>
                   <label
-                    className={`flex min-h-11 items-center gap-2 border px-2 py-1.5 text-sm text-ink ${
+                    className={`flex min-h-11 items-center gap-2 border px-2 py-1.5 text-sm text-ink nocturno:min-h-14 nocturno:gap-3 nocturno:rounded-xl nocturno:px-3 ${
                       number ? "border-navy bg-background" : "border-border"
                     }`}
                   >
@@ -117,7 +117,7 @@ export function ClosingMvp({
                       onChange={() => toggle(player.id)}
                       aria-label={label}
                       aria-describedby={`closing-mvp-position-${side}-${player.id}`}
-                      className="accent-navy"
+                      className="accent-navy nocturno:size-5"
                     />
                     <span className="min-w-0">
                       <span className="block truncate">{label}</span>
@@ -146,7 +146,7 @@ export function ClosingMvp({
               type="button"
               onClick={() => void submit()}
               disabled={drawing || picked.length !== NOMINEES}
-              className="min-h-11 rounded-sm bg-navy px-4 py-2 text-sm font-bold text-white hover:bg-navy-hover disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 rounded-sm bg-navy px-4 py-2 text-sm font-bold text-white hover:bg-navy-hover disabled:cursor-not-allowed disabled:opacity-50 nocturno:min-h-12 nocturno:rounded-xl nocturno:px-5"
             >
               Sortear MVP
             </button>

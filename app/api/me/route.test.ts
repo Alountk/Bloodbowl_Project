@@ -72,6 +72,19 @@ describe("patchUserData (pure allowlist)", () => {
     }
   });
 
+  it("keeps a valid account theme nocturno", () => {
+    expect(patchUserData({ theme: "nocturno" }, { theme: "vintage" })).toEqual({
+      ok: true,
+      data: { theme: "nocturno" },
+    });
+  });
+
+  it("names every valid theme when it rejects an invalid one", () => {
+    const res = patchUserData({ theme: "grimdark" }, { theme: "vintage" });
+    if (res.ok) throw new Error("expected rejection");
+    expect(res.error).toBe('theme must be "vintage", "scoreboard" or "nocturno"');
+  });
+
   it("keeps a valid account theme vintage|scoreboard", () => {
     expect(patchUserData({ theme: "vintage" }, { theme: "scoreboard" })).toEqual({
       ok: true,

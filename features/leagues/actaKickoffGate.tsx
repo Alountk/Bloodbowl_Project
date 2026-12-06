@@ -152,7 +152,7 @@ function ManualDie({
     <div className="flex items-center gap-2">
       <span
         aria-hidden
-        className="flex h-10 w-10 items-center justify-center border border-navy/30 bg-white font-display text-lg font-bold text-navy"
+        className="flex h-10 w-10 items-center justify-center border border-navy/30 bg-white font-display text-lg font-bold text-navy nocturno:rounded-xl"
       >
         {value ?? "–"}
       </span>
@@ -162,7 +162,7 @@ function ManualDie({
         max={6}
         inputMode="numeric"
         aria-label={label}
-        className="w-16 border border-navy/30 bg-white px-2 py-1.5 text-center font-display text-sm font-bold text-navy disabled:opacity-40"
+        className="w-16 border border-navy/30 bg-white px-2 py-1.5 text-center font-display text-sm font-bold text-navy disabled:opacity-40 nocturno:rounded-xl"
         value={value ?? ""}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
@@ -213,7 +213,7 @@ export function ActaKickoffGate({
     <section
       aria-label="Patada inicial"
       data-testid="acta-kickoff-gate"
-      className="mt-4 border border-navy/20 bg-white p-4"
+      className="mt-4 border border-navy/20 bg-white p-4 nocturno:rounded-2xl nocturno:border-border nocturno:p-5"
     >
       {/* Header — «PATADA INICIAL · EVENTO 2D6» + Patea/Recibe chips. */}
       <div className="border-l-2 border-red pl-3">

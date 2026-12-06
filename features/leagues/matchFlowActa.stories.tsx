@@ -81,3 +81,55 @@ export const FlujoInteractivo = {
   name: "Flujo interactivo — demo (Fase 1)",
   render: () => <ActaDemoHarness label="Demo · Fase 1" />,
 };
+
+/**
+ * Nocturno theme: the same flows under `data-theme="nocturno"`, where the
+ * match surface switches to the dark "Directo nocturno" palette. Vintage and
+ * scoreboard stories above stay unchanged.
+ */
+function Nocturno({ children }: { children: React.ReactNode }) {
+  return (
+    <div data-theme="nocturno" style={{ minHeight: "100vh", backgroundColor: "#0a0f1f" }}>
+      {children}
+    </div>
+  );
+}
+
+export const NocturnoEnVivoTurnoPropio = {
+  name: "Nocturno — en vivo, turno propio",
+  render: () => (
+    <Nocturno>
+      <ActaFlow
+        state={liveState({
+          half: 1,
+          turnNumber: 2,
+          activeSide: "home",
+          homeScore: 1,
+          awayScore: 0,
+          elapsed: 24 * MIN,
+        })}
+        nowMin={24}
+      />
+    </Nocturno>
+  ),
+};
+
+export const NocturnoFinalizadoConCierre = {
+  name: "Nocturno — finalizado, cierre abierto",
+  render: () => (
+    <Nocturno>
+      <ActaFlow
+        state={liveState({
+          status: "finished",
+          half: 2,
+          turnNumber: 8,
+          homeScore: 2,
+          awayScore: 1,
+          elapsed: 92 * MIN,
+          finishedAt: BASE + 92 * MIN,
+        })}
+        nowMin={92}
+      />
+    </Nocturno>
+  ),
+};

@@ -1397,7 +1397,7 @@ export function ActaPreMatchReport({
   const lines: ReactNode[] = [];
   if (snapshot.weather != null) {
     lines.push(
-      <p key="weather" className="text-sm text-navy">
+      <p key="weather" className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
         Clima: 2D6 = {snapshot.weather.roll} ·{" "}
         {weatherFromRoll(snapshot.weather.roll).label}
       </p>,
@@ -1407,7 +1407,7 @@ export function ActaPreMatchReport({
     const fan = snapshot.fans[side];
     if (fan != null) {
       lines.push(
-        <p key={`fan-${side}`} className="text-sm text-navy">
+        <p key={`fan-${side}`} className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
           Afición — {nameOf(side)}: {fan.base} + 🎲{fan.dice} = {fan.total}
         </p>,
       );
@@ -1423,7 +1423,7 @@ export function ActaPreMatchReport({
             .map((item) => `${displayNameOf(item.id)} ×${item.count}`)
             .join(", ");
     lines.push(
-      <p key={`ind-${side}`} className="text-sm text-navy">
+      <p key={`ind-${side}`} className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
         Incentivos — {nameOf(side)}: {joined}
       </p>,
     );
@@ -1434,7 +1434,7 @@ export function ActaPreMatchReport({
     const rolls = snapshot.prayerRolls?.[side] ?? [];
     if (rolls.length === 0) continue;
     lines.push(
-      <p key={`prayers-${side}`} className="text-sm text-navy">
+      <p key={`prayers-${side}`} className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
         Plegarias — {nameOf(side)}: {rolls.map(prayerLabel).join(", ")}
       </p>,
     );
@@ -1451,13 +1451,13 @@ export function ActaPreMatchReport({
       : null;
   if (kickTie) {
     lines.push(
-      <p key="kick" className="text-sm text-navy">
+      <p key="kick" className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
         Sorteo: empate 🎲{snapshot.kickDice.home} — repetir tirada
       </p>,
     );
   } else if (kickWinner != null) {
     lines.push(
-      <p key="kick" className="text-sm text-navy">
+      <p key="kick" className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
         Sorteo: 🎲{snapshot.kickDice.home} vs 🎲{snapshot.kickDice.away} — gana{" "}
         {nameOf(kickWinner)}
       </p>,
@@ -1465,7 +1465,7 @@ export function ActaPreMatchReport({
   }
   if (snapshot.kicking != null) {
     lines.push(
-      <p key="kicking" className="text-sm text-navy">
+      <p key="kicking" className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
         Recibe: {nameOf(snapshot.kicking === "home" ? "away" : "home")}
       </p>,
     );
@@ -1474,9 +1474,9 @@ export function ActaPreMatchReport({
     <div
       role="region"
       aria-label="Lo que ha sucedido"
-      className="mt-4 border-t border-navy/15 pt-3"
+      className="mt-4 border-t border-navy/15 pt-3 nocturno:flex nocturno:flex-col nocturno:gap-2 nocturno:border-border nocturno:pt-4"
     >
-      <h3 className="font-semibold text-navy">Lo que ha sucedido</h3>
+      <h3 className="font-semibold text-navy nocturno:font-display nocturno:text-lg nocturno:font-normal nocturno:uppercase nocturno:tracking-wide nocturno:text-ink">Lo que ha sucedido</h3>
       {lines.length === 0 ? (
         <p className="text-sm text-navy">Aún no hay nada confirmado.</p>
       ) : (
@@ -1541,39 +1541,39 @@ export function ActaPreMatchSummary({
     <div
       role="region"
       aria-label="Lo que ha sucedido"
-      className="mt-4 border-t border-navy/15 pt-3"
+      className="mt-4 border-t border-navy/15 pt-3 nocturno:flex nocturno:flex-col nocturno:gap-2 nocturno:border-border nocturno:pt-4"
     >
-      <h3 className="font-semibold text-navy">Lo que ha sucedido</h3>
+      <h3 className="font-semibold text-navy nocturno:font-display nocturno:text-lg nocturno:font-normal nocturno:uppercase nocturno:tracking-wide nocturno:text-ink">Lo que ha sucedido</h3>
       <table
         aria-label="Resumen pre-partido"
         className="mt-2 w-full border-collapse text-left text-xs text-ink"
       >
         <thead>
-          <tr className="border-b border-navy/20 font-display uppercase tracking-wide text-navy">
-            <th className="py-1 pr-2 font-bold">Fase</th>
-            <th className="py-1 pr-2 font-bold">{homeName}</th>
-            <th className="py-1 font-bold">{awayName}</th>
+          <tr className="border-b border-navy/20 nocturno:border-border nocturno:text-slate font-display uppercase tracking-wide text-navy">
+            <th className="py-1 nocturno:py-2 pr-2 font-bold">Fase</th>
+            <th className="py-1 nocturno:py-2 pr-2 font-bold">{homeName}</th>
+            <th className="py-1 nocturno:py-2 font-bold">{awayName}</th>
           </tr>
         </thead>
         <tbody>
-          <tr className="border-b border-navy/10">
+          <tr className="border-b border-navy/10 nocturno:border-border">
             <th
               scope="row"
-              className="py-1 pr-2 font-display font-bold text-navy"
+              className="py-1 pr-2 nocturno:py-2 font-display font-bold text-navy"
             >
               Afición
             </th>
-            <td className="py-1 pr-2">{fanCell("home")}</td>
-            <td className="py-1">{fanCell("away")}</td>
+            <td className="py-1 nocturno:py-2 pr-2">{fanCell("home")}</td>
+            <td className="py-1 nocturno:py-2">{fanCell("away")}</td>
           </tr>
-          <tr className="border-b border-navy/10">
+          <tr className="border-b border-navy/10 nocturno:border-border">
             <th
               scope="row"
-              className="py-1 pr-2 font-display font-bold text-navy"
+              className="py-1 pr-2 nocturno:py-2 font-display font-bold text-navy"
             >
               Clima
             </th>
-            <td className="py-1" colSpan={2}>
+            <td className="py-1 nocturno:py-2" colSpan={2}>
               {snapshot.weather == null
                 ? "—"
                 : `2D6 = ${snapshot.weather.roll} · ${
@@ -1581,45 +1581,45 @@ export function ActaPreMatchSummary({
                   }`}
             </td>
           </tr>
-          <tr className="border-b border-navy/10">
+          <tr className="border-b border-navy/10 nocturno:border-border">
             <th
               scope="row"
-              className="py-1 pr-2 font-display font-bold text-navy"
+              className="py-1 pr-2 nocturno:py-2 font-display font-bold text-navy"
             >
               Incentivos
             </th>
-            <td className="py-1 pr-2">
+            <td className="py-1 nocturno:py-2 pr-2">
               {cartLines("home").map((line) => (
                 <p key={line}>{line}</p>
               ))}
             </td>
-            <td className="py-1">
+            <td className="py-1 nocturno:py-2">
               {cartLines("away").map((line) => (
                 <p key={line}>{line}</p>
               ))}
             </td>
           </tr>
           {anyPrayers ? (
-            <tr className="border-b border-navy/10">
+            <tr className="border-b border-navy/10 nocturno:border-border">
               <th
                 scope="row"
-                className="py-1 pr-2 font-display font-bold text-navy"
+                className="py-1 pr-2 nocturno:py-2 font-display font-bold text-navy"
               >
                 Plegarias
               </th>
-              <td className="py-1 pr-2">
+              <td className="py-1 nocturno:py-2 pr-2">
                 {prayerCells("home").map((line) => (
                   <p key={line}>{line}</p>
                 ))}
               </td>
-              <td className="py-1">
+              <td className="py-1 nocturno:py-2">
                 {prayerCells("away").map((line) => (
                   <p key={line}>{line}</p>
                 ))}
               </td>
             </tr>
           ) : null}
-          <tr className="border-b border-navy/10">
+          <tr className="border-b border-navy/10 nocturno:border-border">
             <td className="py-1 text-xs text-ink/70" colSpan={3}>
               Caja menor: diferencia de VAE + gasto rival en incentivos (máx.
               +50.000 M.O. de tesorería).
@@ -1628,12 +1628,12 @@ export function ActaPreMatchSummary({
           <tr>
             <th
               scope="row"
-              className="py-1 pr-2 font-display font-bold text-navy"
+              className="py-1 pr-2 nocturno:py-2 font-display font-bold text-navy"
             >
               Sorteo
             </th>
-            <td className="py-1 pr-2">🎲{snapshot.kickDice.home ?? "—"}</td>
-            <td className="py-1">🎲{snapshot.kickDice.away ?? "—"}</td>
+            <td className="py-1 nocturno:py-2 pr-2">🎲{snapshot.kickDice.home ?? "—"}</td>
+            <td className="py-1 nocturno:py-2">🎲{snapshot.kickDice.away ?? "—"}</td>
           </tr>
         </tbody>
       </table>
@@ -1677,7 +1677,7 @@ export function ActaReceiverPicker({
     <div
       role="group"
       aria-label="¿Quién recibe el balón?"
-      className="mt-3 border border-red/40 px-4 py-4"
+      className="mt-3 border border-red/40 px-4 py-4 nocturno:rounded-2xl nocturno:bg-error-fill"
     >
       <p className="font-display text-sm font-bold uppercase tracking-[0.16em] text-red">
         ¿Quién recibe el balón?
@@ -1775,17 +1775,17 @@ export function ActaPreMatchSection(props: ActaPreMatchSectionProps) {
   return (
     <section
       aria-label="Antes del partido"
-      className="mt-4 border border-navy/20 bg-white p-4"
+      className="mt-4 border border-navy/20 bg-white p-4 nocturno:rounded-2xl nocturno:border-border nocturno:bg-panel nocturno:p-5"
     >
-      <h2 className="text-lg font-bold text-navy">Antes del partido</h2>
+      <h2 className="text-lg font-bold text-navy nocturno:font-display nocturno:text-[22px] nocturno:font-normal nocturno:uppercase nocturno:tracking-wide nocturno:text-ink">Antes del partido</h2>
       {!mine ? (
         <>
-          <p className="text-sm text-navy">
+          <p className="text-sm text-navy nocturno:text-slate">
             Solo rellenas tu parte; el acta informa de lo que ha sucedido.
           </p>
           <button
             type="button"
-            className="mt-2 rounded-sm bg-navy px-4 py-2 font-display text-xs font-bold uppercase tracking-wide text-white hover:bg-navy-hover"
+            className="mt-2 rounded-sm bg-navy px-4 py-2 nocturno:mt-3 nocturno:min-h-11 nocturno:rounded-xl nocturno:px-5 font-display text-xs font-bold uppercase tracking-wide text-white hover:bg-navy-hover"
             onClick={() => setOpen(true)}
           >
             {hasCapture
@@ -1800,7 +1800,7 @@ export function ActaPreMatchSection(props: ActaPreMatchSectionProps) {
         </>
       ) : !theirs ? (
         /* S7.4 — my sequence is finished and closed (S7.3): wait for the rival. */
-        <div role="status" className="mt-3 border border-navy/20 px-4 py-6">
+        <div role="status" className="mt-3 border border-navy/20 px-4 py-6 nocturno:rounded-2xl nocturno:border-border nocturno:bg-background">
           <p className="font-display text-xl font-bold uppercase tracking-[0.16em] text-red">
             Esperando al contrincante…
           </p>
@@ -1823,7 +1823,7 @@ export function ActaPreMatchSection(props: ActaPreMatchSectionProps) {
             ) : (
               <p
                 role="status"
-                className="mt-3 border border-navy/20 px-4 py-3 text-sm text-navy"
+                className="mt-3 border border-navy/20 px-4 py-3 text-sm text-navy nocturno:rounded-xl nocturno:border-border nocturno:bg-background"
               >
                 Esperando a que {nameOf(kickWinner)} decida quién recibe el
                 balón.

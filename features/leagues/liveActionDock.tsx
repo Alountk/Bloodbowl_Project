@@ -245,7 +245,7 @@ function ActaDockButton({
     <button
       type="button"
       onClick={onClick}
-      className={`relative flex flex-col items-center justify-center rounded-sm border px-1 py-1.5 ${ACTA_TONE[tone]}`}
+      className={`relative flex flex-col items-center justify-center rounded-sm border px-1 py-1.5 nocturno:min-h-[52px] nocturno:rounded-xl ${ACTA_TONE[tone]}`}
     >
       <svg viewBox="0 0 960 960" aria-hidden="true" focusable="false" className="size-5">
         <path d={ACTA_ICONS[icon]} fill="currentColor" />
@@ -393,7 +393,7 @@ function PendingInjuryCallout({
   return (
     <div
       data-testid="dock-pending-injury"
-      className="acta-motion-pulse-glow space-y-2 rounded-sm border-2 border-red bg-panel p-3"
+      className="acta-motion-pulse-glow space-y-2 rounded-sm border-2 border-red bg-panel p-3 nocturno:rounded-2xl nocturno:p-4"
     >
       <p className="text-[10px] font-bold uppercase tracking-wider text-red">
         TIRADA DE LESIÓN PENDIENTE
@@ -411,7 +411,7 @@ function PendingInjuryCallout({
           data-testid="dock-injury-roll"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          className="rounded bg-navy px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-navy-hover"
+          className="rounded bg-navy px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-navy-hover nocturno:min-h-10 nocturno:rounded-xl nocturno:px-4"
         >
           TIRAR 1D16 DE LESIÓN
         </button>
@@ -803,7 +803,7 @@ export function LiveActionDock({
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
         <div
           data-testid="live-action-modal"
-          className="w-full max-w-md rounded-lg border border-border bg-panel p-4 shadow-xl"
+          className="w-full max-w-md rounded-lg border border-border bg-panel p-4 shadow-xl nocturno:rounded-2xl nocturno:p-5"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="min-w-0">
@@ -939,7 +939,7 @@ export function LiveActionDock({
                 type="button"
                 data-testid="dock-block-throw"
                 onClick={throwBlockDice}
-                className="rounded bg-navy px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-navy-hover"
+                className="rounded bg-navy px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-navy-hover nocturno:min-h-10 nocturno:rounded-xl nocturno:px-4"
               >
                 Tirar dados de bloqueo
               </button>
@@ -1115,7 +1115,7 @@ export function LiveActionDock({
             role="button"
             aria-label={t("match.endTurn")}
             title={t("match.endTurn")}
-            className="rounded border border-red bg-red px-3 py-1.5 text-xs font-bold text-white hover:bg-red-hover"
+            className="rounded border border-red bg-red px-3 py-1.5 text-xs font-bold text-white hover:bg-red-hover nocturno:min-h-10 nocturno:rounded-xl"
           >
             {t("match.endTurn")}
           </button>
@@ -1144,7 +1144,7 @@ export function LiveActionDock({
           <button
             type="button"
             onClick={() => begin("casualtyCaused")}
-            className="rounded border border-[#f3c1c8] bg-panel px-3 py-1.5 text-xs font-bold text-red
+            className="rounded border border-[#f3c1c8] bg-panel px-3 py-1.5 text-xs font-bold text-red nocturno:border-red/40
                hover:bg-background"
             role="button"
             aria-label={t("match.strip.casualty")}
@@ -1182,7 +1182,7 @@ export function LiveActionDock({
         <button
           type="button"
           onClick={() => begin("bothDown")}
-          className="rounded border border-[#f3c1c8] bg-panel px-3 py-1.5 text-xs font-bold text-red
+          className="rounded border border-[#f3c1c8] bg-panel px-3 py-1.5 text-xs font-bold text-red nocturno:border-red/40
              hover:bg-background"
           role="button"
           aria-label={t("match.strip.bothDown")}
@@ -1244,7 +1244,7 @@ export function LiveActionDock({
            nav anchor is not part of the app shell yet. The full five actions
            render for the ACTIVE coach; the non-active coach keeps only their
            LM-12-legal casualty records (never a 409 button — MVA-4 principle). */
-        <div className="bg-panel px-2 py-2 shadow-[0_-4px_12px_rgba(18,34,90,0.08)]">
+        <div className="bg-panel px-2 py-2 shadow-[0_-4px_12px_rgba(18,34,90,0.08)] nocturno:bg-background/95 nocturno:px-3 nocturno:py-2.5 nocturno:shadow-dock nocturno:backdrop-blur">
           <div
             data-testid="acta-capture-grid"
             className={`grid gap-1.5 ${active ? "grid-cols-5" : "grid-cols-2"}`}
@@ -1279,7 +1279,7 @@ export function LiveActionDock({
         </div>
         ) : null
       ) : (
-        <div className="bg-white/95 shadow-[0_-2px_10px_rgba(18,34,90,0.08)] backdrop-blur">
+        <div className="bg-white/95 shadow-[0_-2px_10px_rgba(18,34,90,0.08)] backdrop-blur nocturno:bg-background/95 nocturno:shadow-dock">
           {/* Align the bar's content with the app's main content (same horizontal
               padding as the shell) so the chips line up with the event cards'
               edges, and center them within that width. */}

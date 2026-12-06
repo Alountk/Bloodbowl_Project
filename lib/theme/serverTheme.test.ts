@@ -15,21 +15,29 @@ describe("theme domain (TS-1)", () => {
     expect(DEFAULT_THEME).toBe("vintage");
   });
 
-  it("accepts only the two stable themes: vintage | scoreboard", () => {
+  it("accepts only the three stable themes: vintage | scoreboard | nocturno", () => {
     expect(isTheme("vintage")).toBe(true);
     expect(isTheme("scoreboard")).toBe(true);
-    for (const bad of ["grimdark", "VINTAGE", "Tablón", 42, null, undefined, ""]) {
+    expect(isTheme("nocturno")).toBe(true);
+    for (const bad of ["grimdark", "VINTAGE", "NOCTURNO", "Tablón", 42, null, undefined, ""]) {
       expect(isTheme(bad)).toBe(false);
     }
   });
 
-  it("exports the two stable theme options with their future i18n label keys", () => {
-    expect(THEME_OPTIONS.map((o) => o.value)).toEqual(["vintage", "scoreboard"]);
+  it("exports the three stable theme options with their i18n label keys", () => {
+    expect(THEME_OPTIONS.map((o) => o.value)).toEqual(["vintage", "scoreboard", "nocturno"]);
     for (const option of THEME_OPTIONS) {
       expect(option.labelKey).toMatch(/^theme\./);
     }
     const vintage = THEME_OPTIONS.find((o) => o.value === "vintage");
     expect(vintage?.labelKey).toBe("theme.vintage");
+    const nocturno = THEME_OPTIONS.find((o) => o.value === "nocturno");
+    expect(nocturno?.labelKey).toBe("theme.nocturno");
+  });
+
+  it("resolves a nocturno account or cookie theme like any other valid theme", () => {
+    expect(resolveServerTheme({ dbTheme: "nocturno", cookieTheme: "vintage" })).toBe("nocturno");
+    expect(resolveServerTheme({ cookieTheme: "nocturno" })).toBe("nocturno");
   });
 });
 

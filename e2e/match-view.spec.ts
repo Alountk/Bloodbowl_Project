@@ -318,7 +318,8 @@ test("match view: pending → scheduled date → played summary, and Ver partido
     await expect(admin.getByText(/Clima/)).toBeVisible();
     await expect(admin.getByText("Perfecto")).toBeVisible();
     // No live/timeline shell placeholder.
-    await expect(admin.locator("body")).not.toContainText(/turno|minuto|½/i);
+    // Whole words only: the theme switcher's «Nocturno» label contains "turno".
+    await expect(admin.locator("body")).not.toContainText(/\bturno|\bminuto|½/i);
   } finally {
     await league.admin.context().close();
     await league.rival.context().close();

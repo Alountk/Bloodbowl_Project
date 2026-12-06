@@ -17,7 +17,7 @@ export interface Profile {
   avatar: string | null;
   /** RAU-58: the account-level UI language (es|en). */
   locale: Locale;
-  /** theme-selector: the account-level visual theme (vintage|scoreboard).
+  /** theme-selector: the account-level visual theme (vintage|scoreboard|nocturno).
    *  Optional so pre-existing factories/fixtures stay green without a value. */
   theme?: Theme;
   /** RAU-52: RBAC role (user/developer/admin) — DB snapshot. */
@@ -60,7 +60,7 @@ export async function getMe(): Promise<Profile> {
 /**
  * PATCH /api/me — updates only `name` (free text), `avatar` (null to clear, or
  * the current adapter-issued value), `locale` (`"es"` | `"en"`), or `theme`
- * (`"vintage"` | `"scoreboard"`). Any other field, an invalid locale/theme, or
+ * (`"vintage"` | `"scoreboard"` | `"nocturno"`). Any other field, an invalid locale/theme, or
  * a `data:`/external avatar returns 400.
  */
 export async function patchMe(patch: {

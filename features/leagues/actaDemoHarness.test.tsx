@@ -1911,3 +1911,13 @@ describe("ActaFlow — a dead player leaves the dock", () => {
     expect(chips()).toHaveLength(0);
   });
 });
+
+describe("ActaFlow — Nocturno match surface", () => {
+  it("marks its root as the match surface so the Nocturno palette applies only inside it", () => {
+    const state = liveState({ activeSide: "home", viewerSide: "home" });
+    const { container } = render(<ActaFlow state={state} events={narrativeEvents} />);
+    const surface = container.querySelector('[data-surface="match"]');
+    expect(surface).toBe(container.firstElementChild);
+    expect(surface?.contains(screen.getByTestId("ui-v2-match-header"))).toBe(true);
+  });
+});

@@ -30,7 +30,7 @@ Stack: **Next.js 16** (App Router, Turbopack) · React 19 · TypeScript · Tailw
 - **PostgreSQL + Prisma**: teams and leagues per user; automatic migrations on deploy.
 - **Storage**: local mode (no login) uses an **in-memory store** (localStorage deprecated); the **legacy localStorage → account migration** is kept (idempotent, source never deleted).
 - **RBAC + plans**: additive `User.plan` (`free`/`club`/`premium`), a typed permission layer (`lib/permissions`) and a generalized `requirePermission` guard; a developer-only `/dev/users` section manages roles and plans (server-side 403, self-role lockout).
-- **Account theme**: `vintage` (default) or `scoreboard`, resolved server-side on `<html data-theme>` (account → cookie → default) with a toggle in the nav and a selector in My Profile (anti-FOUC).
+- **Account theme**: `vintage` (default), `scoreboard` or `nocturno` (dark live match), resolved server-side on `<html data-theme>` (account → cookie → default) with a toggle in the nav and a selector in My Profile (anti-FOUC).
 - **Security hardening**: rate limiting on signup/login/password change, security headers + CSP, JWT invalidation on password change, a 401 JSON gate for unmatched `/api` paths in the proxy, payload caps and deep roster validation, and fail-fast when `AUTH_SECRET` is missing.
 
 ### Leagues & championships
