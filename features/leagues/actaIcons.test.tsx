@@ -7,7 +7,7 @@ import { BASE, MIN, awayTeam, homeTeam, narrativeEvents } from "./actaFlow.fixtu
 
 /**
  * Icon box-sizing contract for the acta surfaces. An inline
- * `<svg viewBox="0 0 960 960">` with no intrinsic size defaults to 100% of its
+ * `<svg viewBox="0 -960 960 960">` with no intrinsic size defaults to 100% of its
  * container: a call site relying on `text-*` (font-size does not size an svg
  * box) turns the event rows into giant squares and squeezes the row text to
  * 0px wide — observed in the Storybook flow stories. Every rendered ActaIcon
@@ -16,11 +16,19 @@ import { BASE, MIN, awayTeam, homeTeam, narrativeEvents } from "./actaFlow.fixtu
 
 const SIZED = /\b(size-\d|size-\[|h-\d|w-\d)/;
 
+/**
+ * The icon paths are Material Symbols outlines, drawn in a 960-unit box whose
+ * y axis runs from -960 to 0. A `0 0 960 960` viewBox would push every path
+ * above the visible area, so the icons would render empty.
+ */
+const MATERIAL_VIEWBOX = "0 -960 960 960";
+
 function expectIconsSized(container: HTMLElement) {
   const svgs = Array.from(container.querySelectorAll("svg"));
   expect(svgs.length).toBeGreaterThan(0);
   for (const svg of svgs) {
     expect(svg.getAttribute("class") ?? "").toMatch(SIZED);
+    expect(svg.getAttribute("viewBox")).toBe(MATERIAL_VIEWBOX);
   }
 }
 
