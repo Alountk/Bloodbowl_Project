@@ -60,6 +60,7 @@ export const EnJuego = {
       away={teams.away}
       weather="sun"
       casualtyTurns={[2, 4]}
+      touchdownTurns={[3, 4]}
     />
   ),
 };
@@ -77,6 +78,7 @@ export const PrimerTiempo = {
       away={teams.away}
       weather={null}
       casualtyTurns={[3]}
+      touchdownTurns={[6]}
     />
   ),
 };
@@ -94,6 +96,7 @@ export const Finalizado = {
       away={teams.away}
       weather="sun"
       casualtyTurns={[2, 4]}
+      touchdownTurns={[3, 4]}
     />
   ),
 };

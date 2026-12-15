@@ -13,7 +13,7 @@ import {
   type DemoScenario,
 } from "./actaDemoReducer";
 import { ActaKickoffGate } from "./actaKickoffGate";
-import { ActaSheetHeader, bribesOf, casualtyTurnsOf } from "./actaSheetHeader";
+import { ActaSheetHeader, bribesOf, casualtyTurnsOf, touchdownTurnsOf } from "./actaSheetHeader";
 import {
   fanFactorOf,
   inducementsOf,
@@ -166,6 +166,7 @@ export function ActaFlow({
           weather={weatherNow.value}
           weatherRoll={weatherNow.roll}
           casualtyTurns={casualtyTurnsOf(events, state.half)}
+          touchdownTurns={touchdownTurnsOf(events, state.half)}
           turnSides={turnSidesOf(events, state.half, state)}
         />
         {matchStarted ? (

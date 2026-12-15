@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 
-import { ActaSheetHeader, type ActaTeamLine } from "./actaSheetHeader";
+import { ActaSheetHeader, type ActaTeamLine, touchdownTurnsOf } from "./actaSheetHeader";
 
 const home: ActaTeamLine = {
   name: "Águilas de Khemri",
@@ -127,5 +127,58 @@ describe("ActaSheetHeader — turn pills tinted by owning side (S3)", () => {
     expect(casualty?.className).toContain("text-red");
     // The corner marker dot keeps its red semantics (it marks a casualty).
     expect(casualty?.querySelector("span[aria-hidden]")?.className).toContain("bg-red");
+  });
+});
+
+describe("ActaSheetHeader — turn markers", () => {
+  const chip = (container: HTMLElement, turn: number) =>
+    container.querySelector(`li[data-turn="${turn}"]`);
+  const mark = (container: HTMLElement, turn: number, kind: "casualty" | "td") =>
+    chip(container, turn)?.querySelector(`[data-testid="turn-mark-${kind}"]`) ?? null;
+
+  it("marks a played casualty turn with a check and a helmet at the top right", () => {
+    const { container } = renderHeader({ casualtyTurns: [2] });
+
+    expect(chip(container, 2)?.textContent).toBe("");
+    expect(chip(container, 2)?.getAttribute("aria-label")).toBe("Turno 2 · baja");
+    expect(chip(container, 2)?.querySelector('[data-icon="check"]')).not.toBeNull();
+    expect(mark(container, 2, "casualty")?.getAttribute("class")).toContain("-top-1.5");
+    expect(mark(container, 2, "td")).toBeNull();
+  });
+
+  it("marks a played touchdown turn with a ball at the bottom right", () => {
+    const { container } = renderHeader({ touchdownTurns: [3] });
+
+    expect(chip(container, 3)?.getAttribute("aria-label")).toBe("Turno 3 · touchdown");
+    expect(mark(container, 3, "td")?.getAttribute("class")).toContain("-bottom-1.5");
+    expect(mark(container, 3, "casualty")).toBeNull();
+  });
+
+  it("shows both marks when a turn has a casualty and a touchdown", () => {
+    const { container } = renderHeader({ casualtyTurns: [1], touchdownTurns: [1] });
+
+    expect(chip(container, 1)?.getAttribute("aria-label")).toBe("Turno 1 · baja · touchdown");
+    expect(mark(container, 1, "casualty")).not.toBeNull();
+    expect(mark(container, 1, "td")).not.toBeNull();
+  });
+
+  it("leaves unmarked, active and upcoming turns as before", () => {
+    const { container } = renderHeader({ touchdownTurns: [4, 6] });
+
+    expect(chip(container, 1)?.getAttribute("aria-label")).toBe("Turno 1");
+    expect(mark(container, 4, "td")).toBeNull();
+    expect(mark(container, 6, "td")).toBeNull();
+  });
+
+  it("derives the touchdown turns of the current half from the feed", () => {
+    const events = [
+      { kind: "td", half: 1, turnNumber: 3 },
+      { kind: "td", half: 1, turnNumber: 2 },
+      { kind: "td", half: 1, turnNumber: 3 },
+      { kind: "td", half: 2, turnNumber: 5 },
+      { kind: "casualty", half: 1, turnNumber: 6 },
+    ] as unknown as Parameters<typeof touchdownTurnsOf>[0];
+
+    expect(touchdownTurnsOf(events, 1)).toEqual([2, 3]);
   });
 });
