@@ -157,7 +157,7 @@ const ICON_PATHS = {
 
 function ActaIcon({ name, className = "" }: { name: keyof typeof ICON_PATHS; className?: string }) {
   return (
-    <svg viewBox="0 0 960 960" aria-hidden="true" focusable="false" className={className}>
+    <svg viewBox="0 -960 960 960" aria-hidden="true" focusable="false" className={className}>
       <path d={ICON_PATHS[name]} fill="currentColor" />
     </svg>
   );
