@@ -191,16 +191,17 @@ const BTN =
   "rounded-sm border border-navy/30 px-3 py-1.5 font-display text-xs font-bold uppercase tracking-wide text-navy hover:bg-fill-hover disabled:cursor-not-allowed disabled:opacity-40";
 const PRIMARY =
   "rounded-sm bg-navy px-4 py-2 font-display text-xs font-bold uppercase tracking-wide text-white hover:bg-navy-hover disabled:cursor-not-allowed disabled:opacity-40";
-/** Official BB2025 weather table (digest §B); the resolved row is marked. */
+/** Official BB2025 weather table; the resolved row is marked. Names come from
+ *  `weatherFromRoll`, so the table cannot drift from the applied weather. */
+const WEATHER_ROWS: { min: number; max: number; effect: string }[] = [
+  { min: 2, max: 2, effect: "Fin de entrada: 1D3 jugadores al banquillo" },
+  { min: 3, max: 3, effect: "−1 a los chequeos de Pase" },
+  { min: 4, max: 10, effect: "Sin modificadores" },
+  { min: 11, max: 11, effect: "−1 a atrapar, recoger o interceptar" },
+  { min: 12, max: 12, effect: "−1 a forzar la marcha; solo pase rápido o corto" },
+];
+
 function WeatherTable({ sum }: { sum: number | null }) {
-  const rows: [string, string, string][] = [
-    ["2 – 3", "Frío glacial", "−1 a tiradas de A Por Ellos"],
-    ["4 – 5", "Ventisca / nieve", "Pases limitados a Pase Rápido"],
-    ["6 – 8", "Clima perfecto", "Sin modificadores"],
-    ["9 – 10", "Lluvia torrencial", "−1 a la tirada de Atrapar"],
-    ["11 – 12", "Calor asfixiante", "Posible desmayo 1D6 tras TD"],
-  ];
-  const activeIndex = sum == null ? -1 : sum <= 3 ? 0 : sum <= 5 ? 1 : sum <= 8 ? 2 : sum <= 10 ? 3 : 4;
   return (
     <table
       aria-label="Tabla oficial de clima"
@@ -214,20 +215,24 @@ function WeatherTable({ sum }: { sum: number | null }) {
         </tr>
       </thead>
       <tbody>
-        {rows.map(([range, name, mod], index) => (
-          <tr
-            key={range}
-            className={
-              index === activeIndex
-                ? "border-b border-navy/10 bg-red text-white"
-                : "border-b border-navy/10"
-            }
-          >
-            <td className="py-1 pr-2 font-display font-bold">{range}</td>
-            <td className="py-1 pr-2">{name}</td>
-            <td className="py-1 text-right">{mod}</td>
-          </tr>
-        ))}
+        {WEATHER_ROWS.map(({ min, max, effect }) => {
+          const active = sum != null && sum >= min && sum <= max;
+          return (
+            <tr
+              key={min}
+              aria-current={active ? "true" : undefined}
+              className={
+                active ? "border-b border-navy/10 bg-red text-white" : "border-b border-navy/10"
+              }
+            >
+              <td className="py-1 pr-2 font-display font-bold">
+                {min === max ? min : `${min} – ${max}`}
+              </td>
+              <td className="py-1 pr-2">{weatherFromRoll(min).label}</td>
+              <td className="py-1 text-right">{effect}</td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
