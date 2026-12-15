@@ -1277,3 +1277,35 @@ describe("ActaPreMatchWizard — T36 · el dado revelado tira AL MONTAR y a tama
     expect(parseFloat(scene.style.height)).toBeCloseTo(200);
   });
 });
+
+describe("ActaPreMatchSection — switching the viewing coach", () => {
+  // Home bought a prayer, so it has five steps and sits on the last one;
+  // away has only the four rulebook steps.
+  const snapshot: ActaPreMatchSnapshot = {
+    ...completeSnapshot(),
+    inducements: { home: [{ id: "prayers-to-nuffle", count: 1 }], away: [] },
+    prayerRolls: { home: [3], away: [] },
+    kickDice: { home: null, away: null },
+    kicking: null,
+  };
+  const section = (viewerSide: "home" | "away") => (
+    <ActaPreMatchSection
+      homeName={HOME}
+      awayName={AWAY}
+      homeBase={4}
+      awayBase={3}
+      viewerSide={viewerSide}
+      finance={FINANCE}
+      snapshot={snapshot}
+      onCommit={() => undefined}
+    />
+  );
+
+  it("survives a switch from a side with more steps to one with fewer", () => {
+    const { rerender } = render(section("home"));
+
+    rerender(section("away"));
+
+    expect(screen.getByRole("region", { name: "Antes del partido" })).toBeTruthy();
+  });
+});
