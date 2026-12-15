@@ -18,7 +18,7 @@ import {
 import { useLiveMatch } from "./useLiveMatch";
 import { useLiveClock } from "./useLiveClock";
 import { useLeague, type LeagueAccess } from "./useLeagueName";
-import { ActaSheetHeader, bribesOf, casualtyTurnsOf } from "./actaSheetHeader";
+import { ActaSheetHeader, bribesOf, casualtyTurnsOf, touchdownTurnsOf } from "./actaSheetHeader";
 import { turnSidesOf } from "./actaTurnSides";
 import { fanFactorOf, inducementsOf, latestWeather } from "./actaPreMatch";
 import { ActaTurnTimeline } from "./actaTurnTimeline";
@@ -510,6 +510,7 @@ function ActiveMatchBody({
         weather={weatherNow.value}
         weatherRoll={weatherNow.roll}
         casualtyTurns={casualtyTurnsOf(events, state.half)}
+        touchdownTurns={touchdownTurnsOf(events, state.half)}
         turnSides={turnSidesOf(events, state.half, state)}
       />
       {pendingOrReady ? (
@@ -653,6 +654,7 @@ function FinishedMatchBody({
         weather={weatherNow.value}
         weatherRoll={weatherNow.roll}
         casualtyTurns={casualtyTurnsOf(live.events, live.half)}
+        touchdownTurns={touchdownTurnsOf(live.events, live.half)}
         turnSides={turnSidesOf(live.events, live.half, live)}
       />
       {/* The closing phase tops the match: the chronology reads newest-first. */}
