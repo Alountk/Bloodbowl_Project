@@ -1842,7 +1842,11 @@ export function ActaPreMatchSection(props: ActaPreMatchSectionProps) {
           die completes their side (the trigger is already gone by then). It
           can only OPEN via the trigger above — so a finished sequence can
           never be edited (S7.3). */}
+      {/* Keyed by side: the step cursor and the uncommitted dice and cart
+          belong to ONE coach, and the sides can differ in step count
+          («Plegarias»). Only the demo ever switches sides in place. */}
       <ActaPreMatchWizard
+        key={viewerSide}
         {...props}
         open={open}
         onDismiss={() => setOpen(false)}
