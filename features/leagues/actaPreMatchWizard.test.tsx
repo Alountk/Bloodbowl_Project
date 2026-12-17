@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { rollD3 } from "@/lib/random";
+import { weatherFromRoll } from "@/lib/rules/weather";
 
 import {
   ActaPreMatchSection,
@@ -289,7 +290,7 @@ describe("ActaPreMatchWizard — modal «Antes del partido» (S6 · Opción 5)",
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tirar 1D6" }));
     expect(weather.textContent).toMatch(/2D6 = 7/);
-    expect(weather.textContent).toContain("Clima perfecto");
+    expect(weather.textContent).toContain("Perfecto");
     expect(
       within(weather).getByRole("table", { name: "Tabla oficial de clima" }),
     ).toBeTruthy();
@@ -1307,5 +1308,33 @@ describe("ActaPreMatchSection — switching the viewing coach", () => {
     rerender(section("away"));
 
     expect(screen.getByRole("region", { name: "Antes del partido" })).toBeTruthy();
+  });
+});
+
+describe("ActaPreMatchWizard — the weather table matches the rules engine", () => {
+  const DICE: [sum: number, mine: number, rival: number, range: string][] = [
+    [2, 1, 1, "2"],
+    [3, 1, 2, "3"],
+    [4, 1, 3, "4 – 10"],
+    [7, 4, 3, "4 – 10"],
+    [10, 4, 6, "4 – 10"],
+    [11, 5, 6, "11"],
+    [12, 6, 6, "12"],
+  ];
+
+  it.each(DICE)("2D6 = %i highlights the row of the applied weather", (sum, mine, rival, range) => {
+    const snapshot = emptySnapshot();
+    snapshot.fans.home = { base: 4, dice: 1, total: 5 };
+    snapshot.weatherDice.away = rival;
+    renderWizard({ snapshot, dice: { d3: vi.fn(() => 2), d6: vi.fn(() => mine) } });
+    fireEvent.click(screen.getByRole("button", { name: "Tirar 1D6" }));
+
+    const table = within(step(2, "El Clima")).getByRole("table", {
+      name: "Tabla oficial de clima",
+    });
+    const active = table.querySelectorAll('tr[aria-current="true"]');
+    expect(active).toHaveLength(1);
+    expect(active[0].querySelectorAll("td")[0].textContent).toBe(range);
+    expect(active[0].querySelectorAll("td")[1].textContent).toBe(weatherFromRoll(sum).label);
   });
 });
