@@ -152,15 +152,22 @@ describe("price/max display fields (T3 — acta sheet)", () => {
 });
 
 describe("race special rules (IND-5)", () => {
+  // Rulebook p. 155 («Líneas prescindibles») and p. 150 (Fierce Innocents is
+  // only for teams with that rule): Ogres and Snotlings, nobody else.
+  it("only Ogre and Snotling carry low-cost-linemen", () => {
+    const carriers = Object.keys(RACE_SPECIAL_RULES).filter((race) =>
+      RACE_SPECIAL_RULES[race].includes("low-cost-linemen"),
+    );
+    expect(carriers.sort()).toEqual(["ogre", "snotling"]);
+  });
+
   it("maps each race to its inducement special rules", () => {
-    expect(raceRules("goblin")).toEqual(
+    expect(raceRules("goblin")).toEqual(["bribery-and-corruption"]);
+    expect(raceRules("snotling")).toEqual(
       expect.arrayContaining(["bribery-and-corruption", "low-cost-linemen"]),
     );
-    expect(raceRules("snotling")).toEqual(["bribery-and-corruption"]);
     expect(raceRules("underworld-denizens")).toEqual(["bribery-and-corruption"]);
-    expect(raceRules("halfling")).toEqual(
-      expect.arrayContaining(["low-cost-linemen", "halfling-chef"]),
-    );
+    expect(raceRules("halfling")).toEqual(["halfling-chef"]);
     expect(raceRules("ogre")).toEqual(["low-cost-linemen"]);
     expect(raceRules("nurgle")).toEqual(["favoured-of-nurgle"]);
     expect(raceRules("shambling-undead")).toEqual(["masters-of-undeath"]);
@@ -221,9 +228,10 @@ describe("isEligible (IND-5)", () => {
     expect(isEligible(mortuaryAssistant, "necromantic-horror")).toBe(true);
     expect(isEligible(mortuaryAssistant, "orc")).toBe(false);
     const innocents = getInducement("fierce-innocents")!;
-    expect(isEligible(innocents, "halfling")).toBe(true);
-    expect(isEligible(innocents, "goblin")).toBe(true);
+    expect(isEligible(innocents, "snotling")).toBe(true);
     expect(isEligible(innocents, "ogre")).toBe(true);
+    expect(isEligible(innocents, "halfling")).toBe(false);
+    expect(isEligible(innocents, "goblin")).toBe(false);
     expect(isEligible(innocents, "orc")).toBe(false);
   });
 
