@@ -271,10 +271,10 @@ export const COMMON_INDUCEMENTS: readonly InducementEntry[] = CATALOG.map(withDi
  * IND-1 eligibility + costOverrides resolve against. The roster catalog does
  * NOT model inducement rules; this map owns the vocabulary. */
 export const RACE_SPECIAL_RULES: Readonly<Record<string, readonly RuleId[]>> = {
-  goblin: ["bribery-and-corruption", "low-cost-linemen"],
-  snotling: ["bribery-and-corruption"],
+  goblin: ["bribery-and-corruption"],
+  snotling: ["bribery-and-corruption", "low-cost-linemen"],
   "underworld-denizens": ["bribery-and-corruption"],
-  halfling: ["low-cost-linemen", "halfling-chef"],
+  halfling: ["halfling-chef"],
   ogre: ["low-cost-linemen"],
   nurgle: ["favoured-of-nurgle"],
   "shambling-undead": ["masters-of-undeath"],
