@@ -95,6 +95,11 @@ describe("ActaDemoHarness — Antes del partido (S6 · modal wizard)", () => {
         name: "Incentivos Colmillos del Caos",
       }),
     ).toBeNull();
+    // Rulebook p. 94: the higher value team (Águilas) confirms first; only
+    // then can the lower value team (Colmillos) confirm its own.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Avanzar al Equipo pateador" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
     fireEvent.click(perspective("Colmillos del Caos"));
     openWizard();

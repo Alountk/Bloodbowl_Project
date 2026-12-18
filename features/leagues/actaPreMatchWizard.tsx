@@ -857,13 +857,19 @@ export function ActaPreMatchWizard({
   const recordedKick =
     kickRecorded != null || snapshot.kickDice[viewerSide] != null;
   const step = steps[stepIndex];
+  // Rulebook p. 94: the higher value team buys first — its treasury spend
+  // raises the lower team's budget — so the lower team waits for it.
+  const waitingForHigherValue =
+    mayorSide != null &&
+    mayorSide !== viewerSide &&
+    !snapshot.inducementsDone[mayorSide];
   const canAdvance =
     step.name === "Los Hinchas"
       ? recordedFan
       : step.name === "El Clima"
         ? recordedWeather
         : step.name === "Incentivos"
-          ? true
+          ? !waitingForHigherValue
           : step.name === PRAYERS_STEP.name
             ? prayersDone
             : recordedKick && !kickTie;
@@ -1032,6 +1038,12 @@ export function ActaPreMatchWizard({
                   spent={spent}
                   rivalPending={!snapshot.inducementsDone[rivalSide]}
                 />
+                {waitingForHigherValue ? (
+                  <p className="mt-2 text-xs font-bold text-red">
+                    Esperando a que {nameOf(rivalSide)} confirme sus incentivos:
+                    su gasto se suma a tu dinero.
+                  </p>
+                ) : null}
                 {funds.kind === "menor" ? (
                   <p className="mt-2 text-xs text-ink">
                     Lo que no gaste se pierde. Si el VE es igual, ninguno gasta

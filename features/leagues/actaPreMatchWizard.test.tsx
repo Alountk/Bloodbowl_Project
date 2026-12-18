@@ -1311,6 +1311,59 @@ describe("ActaPreMatchSection — switching the viewing coach", () => {
   });
 });
 
+describe("ActaPreMatchWizard — the higher value team confirms inducements first (rulebook p. 94)", () => {
+  function lowerSideAtIncentives(overrides: {
+    rivalDone: boolean;
+    finance?: typeof FINANCE;
+  }) {
+    const snapshot = emptySnapshot();
+    snapshot.fans.away = { base: 3, dice: 1, total: 4 };
+    snapshot.weather = { roll: 7, value: "perfect" };
+    snapshot.weatherDice = { home: 4, away: 3 };
+    snapshot.inducementsDone.home = overrides.rivalDone;
+    return renderWizard({
+      snapshot,
+      viewerSide: "away",
+      ...(overrides.finance ? { finance: overrides.finance } : {}),
+    });
+  }
+  const advanceButton = () =>
+    screen.getByRole("button", { name: "Avanzar al Equipo pateador" }) as HTMLButtonElement;
+
+  it("the lower value team cannot confirm until the higher value team has", () => {
+    const { onCommit } = lowerSideAtIncentives({ rivalDone: false });
+    expect(advanceButton().disabled).toBe(true);
+    expect(step(3, "Incentivos").textContent).toContain("Esperando");
+    fireEvent.click(advanceButton());
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it("the lower value team can confirm once the higher value team has", () => {
+    lowerSideAtIncentives({ rivalDone: true });
+    expect(advanceButton().disabled).toBe(false);
+  });
+
+  it("the higher value team never waits", () => {
+    const snapshot = emptySnapshot();
+    snapshot.fans.home = { base: 4, dice: 1, total: 5 };
+    snapshot.weather = { roll: 7, value: "perfect" };
+    snapshot.weatherDice = { home: 4, away: 3 };
+    renderWizard({ snapshot });
+    expect(advanceButton().disabled).toBe(false);
+  });
+
+  it("equal value: nobody waits", () => {
+    lowerSideAtIncentives({
+      rivalDone: false,
+      finance: {
+        home: { ...FINANCE.home, value: 1_200_000 },
+        away: { ...FINANCE.away, value: 1_200_000 },
+      },
+    });
+    expect(advanceButton().disabled).toBe(false);
+  });
+});
+
 describe("ActaPreMatchWizard — the weather table matches the rules engine", () => {
   const DICE: [sum: number, mine: number, rival: number, range: string][] = [
     [2, 1, 1, "2"],
