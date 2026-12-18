@@ -19,6 +19,15 @@ import { MIN_PLAYERS } from "@/features/teams/roster";
 import { getRaceById } from "@/features/teams/data/races";
 import { randomPlayerName } from "@/features/teams/data/playerNames";
 import type { PlayerEntry, Positional, Race } from "@/features/teams/types";
+import { raceRules } from "@/lib/rules/inducements";
+
+/** Journeymen always carry Loner (4+) (rulebook p. 94). Catalog skill id. */
+export const JOURNEYMAN_LONER_SKILL = "loner-4-plus";
+
+/** The quantity that makes a Lineman position eligible for journeymen: «un
+ * jugador de tu Lista de equipo cuya posición sea Línea y tenga una CANT. de
+ * 0-16» (rulebook p. 94). */
+const JOURNEYMAN_LINEMAN_MAX = 16;
 
 /** The synthetic id prefix marking a journeyman (never a real roster id). */
 export const JOURNEYMAN_PREFIX = "journeyman-";
@@ -92,6 +101,35 @@ export function linemanPositionalOf(race: Race | undefined): Positional | undefi
     .sort((a, b) => b.max - a.max || a.cost - b.cost);
   if (linemen[0]) return linemen[0];
   return [...race.positionals].sort((a, b) => a.cost - b.cost)[0];
+}
+
+/**
+ * The Lineman positions a coach may field as journeymen (rulebook p. 94): the
+ * race's Lineman-role positionals with a 0-16 quantity, in catalog order. With
+ * several (only Shambling Undead: Skeleton or Zombie) the coach picks; limited
+ * Lineman-role positions (Snotling 0-6, Halfling 0-5, …) are never offered.
+ */
+export function journeymanOptions(race: Race | undefined): Positional[] {
+  if (!race) return [];
+  return race.positionals.filter(
+    (p) => (p.role ?? "").toLowerCase() === "lineman" && p.max >= JOURNEYMAN_LINEMAN_MAX,
+  );
+}
+
+/** The positional a journeyman is fielded as: the coach's valid choice among
+ * the offered Linemen, otherwise the race's core Lineman. */
+function journeymanPositional(race: Race | undefined, key?: string): Positional | undefined {
+  return journeymanOptions(race).find((p) => p.key === key) ?? linemanPositionalOf(race);
+}
+
+/**
+ * What `count` journeymen add to the team's CURRENT value (rulebook p. 94:
+ * «Los Sustitutos cuentan para la Valoración actual de equipo»). Teams with
+ * Disposable Linemen (p. 155: Ogres, Snotlings) count their Linemen as 0.
+ */
+export function journeymenValue(raceId: string, count: number, positionalKey?: string): number {
+  if (count <= 0 || raceRules(raceId).includes("low-cost-linemen")) return 0;
+  return (journeymanPositional(getRaceById(raceId), positionalKey)?.cost ?? 0) * count;
 }
 
 /** One persisted journeyman entry on the LiveMatch row (RAU-14): the synthetic
@@ -190,7 +228,7 @@ export interface TeamRosterInput {
  */
 export function mergeRosterWithJourneymen(
   team: TeamRosterInput,
-  opts: { includeJourneymen?: boolean } = {},
+  opts: { includeJourneymen?: boolean; positionalKey?: string } = {},
 ): ServedPlayer[] {
   const entries = Array.isArray(team.roster) ? (team.roster as PlayerEntry[]) : [];
   let merged: ServedPlayer[];
@@ -233,7 +271,7 @@ export function mergeRosterWithJourneymen(
   if (missing <= 0) return merged;
 
   const race = getRaceById(team.raceId);
-  const positionalKey = linemanPositionalOf(race)?.key ?? "lineman";
+  const positionalKey = journeymanPositional(race, opts.positionalKey)?.key ?? "lineman";
   // The roster's existing names (plus each journeyman's as it is generated) so
   // a journeyman never shares a name with a roster player or a fellow novato.
   const usedNames = new Set<string>(merged.map((p) => p.name).filter(Boolean));
@@ -245,7 +283,7 @@ export function mergeRosterWithJourneymen(
       name,
       positionalKey,
       pe: 0,
-      skills: [],
+      skills: [JOURNEYMAN_LONER_SKILL],
       injuries: [],
       alive: true,
       missNextMatch: false,
