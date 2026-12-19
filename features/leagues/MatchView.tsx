@@ -1,5 +1,6 @@
 "use client";
 
+import { JourneymanLinemanChoice, type JourneymanChoice } from "./JourneymanLinemanChoice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -1353,6 +1354,8 @@ function LiveActiveMatch({
   // otherwise send `endTurn` with the already-flipped side (double turn jump).
   const busyRef = useRef(false);
 
+  const [journeymanChoice, setJourneymanChoice] = useState<JourneymanChoice>({});
+
   const act = async (cmd: LiveCommand) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -1509,6 +1512,15 @@ function LiveActiveMatch({
       {/* RAU-13: the Journeymen (Novatos) notice — per affected side, whenever
           the lineup is being completed with match-only players. */}
       <JourneymenNotice homeTeam={homeTeam} awayTeam={awayTeam} />
+      {(state.status === "pending" || state.status === "ready") && state.viewerSide != null ? (
+        <JourneymanLinemanChoice
+          team={state.viewerSide === "home" ? homeTeam : awayTeam}
+          side={state.viewerSide}
+          value={journeymanChoice[state.viewerSide]}
+          onChange={(side, key) => setJourneymanChoice((c) => ({ ...c, [side]: key }))}
+          disabled={submitting}
+        />
+      ) : null}
 
       {state.status === "pending" || state.status === "ready" ? (
         <>
@@ -1518,7 +1530,12 @@ function LiveActiveMatch({
             scheduled={scheduled}
             onConsent={(side) => void act({ type: "consent", side })}
             onRetract={(side) => void act({ type: "retractConsent", side })}
-            onBegin={() => void act({ type: "begin" })}
+            onBegin={() =>
+              void act({
+                type: "begin",
+                ...(Object.keys(journeymanChoice).length > 0 ? { journeymen: journeymanChoice } : {}),
+              })
+            }
             submitting={submitting}
           />
           {purchaseStepEligible && inducementBudget?.side != null && eligibleRaceId != null ? (
