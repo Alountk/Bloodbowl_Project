@@ -65,7 +65,7 @@ import {
   type CasualtyCause,
 } from "@/lib/livePhase";
 import { ensurePlayersForTeam } from "@/lib/players";
-import { mergeRosterWithJourneymen, type ServedPlayer } from "@/lib/journeymen";
+import { isJourneymanOption, mergeRosterWithJourneymen, type ServedPlayer } from "@/lib/journeymen";
 import { brawlinBrutesRace } from "@/features/teams/data/skills";
 import type { PlayerEntry } from "@/features/teams/types";
 
@@ -264,6 +264,7 @@ async function materializeTeamRosters(
  */
 async function loadServedRosters(
   ctx: FixtureContext,
+  journeymanKeys: { home?: string; away?: string } = {},
 ): Promise<{
   home: ServedPlayer[];
   away: ServedPlayer[];
@@ -292,20 +293,23 @@ async function loadServedRosters(
       },
     }),
   ]);
-  const servedFor = (teamId: string): ServedPlayer[] => {
+  const servedFor = (teamId: string, positionalKey?: string): ServedPlayer[] => {
     const team = teamRows.find((t) => t.id === teamId);
-    return mergeRosterWithJourneymen({
-      id: teamId,
-      raceId: team?.raceId ?? "human",
-      roster: team?.roster,
-      players: players.filter((p) => p.teamId === teamId),
-    });
+    return mergeRosterWithJourneymen(
+      {
+        id: teamId,
+        raceId: team?.raceId ?? "human",
+        roster: team?.roster,
+        players: players.filter((p) => p.teamId === teamId),
+      },
+      { positionalKey },
+    );
   };
   const raceIdFor = (teamId: string): string =>
     teamRows.find((t) => t.id === teamId)?.raceId ?? "human";
   return {
-    home: servedFor(ctx.homeTeamId),
-    away: servedFor(ctx.awayTeamId),
+    home: servedFor(ctx.homeTeamId, journeymanKeys.home),
+    away: servedFor(ctx.awayTeamId, journeymanKeys.away),
     raceIds: { home: raceIdFor(ctx.homeTeamId), away: raceIdFor(ctx.awayTeamId) },
   };
 }
@@ -556,7 +560,12 @@ export async function GET(
 type ControlCommand =
   | { type: "consent"; side: TeamSide }
   | { type: "retractConsent"; side: TeamSide }
-  | { type: "begin" }
+  | {
+      type: "begin";
+      /** The Lineman position each side fields its journeymen as (rulebook
+       * p. 94; only Shambling Undead has a choice). Omitted = the core Lineman. */
+      journeymen?: { home?: string; away?: string };
+    }
   | { type: "endTurn"; side: TeamSide; reason?: TurnReason }
   | { type: "td"; side: TeamSide; playerRosterId: string }
   | { type: "completion"; side: TeamSide; playerRosterId: string }
@@ -957,7 +966,15 @@ export async function POST(
       // RAU-13: the begin flow persists a `journeyman` timeline event per side
       // that fields novatos — the served rosters share the fixture GET's naming
       // (deterministic per match), so the feed and the FAB agree on the names.
-      const served = await loadServedRosters(ctx);
+      const requestedKeys = command.journeymen ?? {};
+      const raceIds = (await loadServedRosters(ctx)).raceIds;
+      for (const sideKey of ["home", "away"] as const) {
+        const key = requestedKeys[sideKey];
+        if (key !== undefined && !isJourneymanOption(raceIds[sideKey], key)) {
+          return Response.json({ error: "Invalid journeyman position" }, { status: 400 });
+        }
+      }
+      const served = await loadServedRosters(ctx, requestedKeys);
       const journeymenSide = (side: "home" | "away") => {
         const jrny = served[side].filter((p) => p.journeyman);
         return jrny.length > 0 ? { count: jrny.length, names: jrny.map((p) => p.name) } : undefined;
@@ -966,7 +983,9 @@ export async function POST(
       // name) ride the begin write so the post-resolve hire flow can reference
       // them — the same derivation as the timeline event above.
       const persistedJourneymen = (side: "home" | "away") =>
-        served[side].filter((p) => p.journeyman).map((p) => ({ id: p.rosterPlayerId, name: p.name }));
+        served[side]
+          .filter((p) => p.journeyman)
+          .map((p) => ({ id: p.rosterPlayerId, name: p.name, positionalKey: p.positionalKey }));
       // LM-21/LM-16: every kickoff die is rolled server-side here; any rolls in
       // the POST body are ignored. D3 for a minor deduction, the D6 keep pair
       // for a catastrophe, and the per-team 1D6 em + 1D6 fan rolls.
