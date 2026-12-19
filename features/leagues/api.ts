@@ -769,7 +769,7 @@ export interface LiveMatchEventDto {
 export type LiveCommand =
   | { type: "consent"; side: "home" | "away" }
   | { type: "retractConsent"; side: "home" | "away" }
-  | { type: "begin" }
+  | { type: "begin"; journeymen?: { home?: string; away?: string } }
   | { type: "endTurn"; side: "home" | "away"; reason?: "voluntary" | "turnover" | "injury" }
   | { type: "td"; side: "home" | "away"; playerRosterId: string }
   | { type: "completion"; side: "home" | "away"; playerRosterId: string }

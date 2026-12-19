@@ -26,6 +26,7 @@ import { LiveActionDock } from "./liveActionDock";
 import { withoutLiveDead } from "./liveActionEntry";
 import { ActaClosingSection, type ActaClosureViewer } from "./actaClosure";
 import { ResetLiveMatchModal } from "./ResetLiveMatchModal";
+import { JourneymanLinemanChoice, type JourneymanChoice } from "./JourneymanLinemanChoice";
 import {
   buildMatchSummary,
   buildSummaryFeedRows,
@@ -461,6 +462,8 @@ function ActiveMatchBody({
     }
   }, [state.status, onRefresh]);
 
+  const [journeymanChoice, setJourneymanChoice] = useState<JourneymanChoice>({});
+
   const act = async (cmd: LiveCommand) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -515,13 +518,27 @@ function ActiveMatchBody({
       />
       {pendingOrReady ? (
         <div data-testid="ui-v2-match-consent">
+          {state.viewerSide != null ? (
+            <JourneymanLinemanChoice
+              team={state.viewerSide === "home" ? detail.homeTeam : detail.awayTeam}
+              side={state.viewerSide}
+              value={journeymanChoice[state.viewerSide]}
+              onChange={(side, key) => setJourneymanChoice((c) => ({ ...c, [side]: key }))}
+              disabled={submitting}
+            />
+          ) : null}
           <ConsentPanel
             state={state}
             names={names}
             scheduled={scheduled}
             onConsent={(side) => void act({ type: "consent", side })}
             onRetract={(side) => void act({ type: "retractConsent", side })}
-            onBegin={() => void act({ type: "begin" })}
+            onBegin={() =>
+              void act({
+                type: "begin",
+                ...(Object.keys(journeymanChoice).length > 0 ? { journeymen: journeymanChoice } : {}),
+              })
+            }
             submitting={submitting}
           />
         </div>

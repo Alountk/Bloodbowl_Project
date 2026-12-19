@@ -516,6 +516,47 @@ describe("MatchViewV2 full surface (slice 2, task 2.1 — consent/acta/timeline/
     expect(postBody(fetchMock, "/api/leagues/l1/fixtures/f1/live")).toEqual({ type: "begin" });
   });
 
+  it("consent zone ready: an undead coach's journeyman Lineman choice rides the begin command", async () => {
+    const base = detailWithLive(liveRow({ status: "ready", startedAt: null, events: [] }));
+    const detail = {
+      ...base,
+      homeTeam: {
+        ...base.homeTeam,
+        raceId: "shambling-undead",
+        players: [
+          ...base.homeTeam.players,
+          {
+            rosterPlayerId: "journeyman-home-1",
+            name: "Novato",
+            positionalKey: "skeleton-lineman",
+            pe: 0,
+            skills: [],
+            injuries: [],
+            alive: true,
+            missNextMatch: false,
+            valueBonus: 0,
+            journeyman: true,
+          },
+        ],
+      },
+    } as MatchDetail;
+    const fetchMock = await mountV2Detail(detail, liveRow());
+
+    await screen.findByTestId("ui-v2-match-consent");
+    fireEvent.click(screen.getByDisplayValue("zombie-lineman"));
+    fireEvent.click(screen.getByRole("button", { name: "Empezar partido" }));
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([u, init]) => String(u).endsWith("/live") && (init as RequestInit | undefined)?.method === "POST"),
+      ).toBe(true),
+    );
+    expect(postBody(fetchMock, "/api/leagues/l1/fixtures/f1/live")).toEqual({
+      type: "begin",
+      journeymen: { home: "zombie-lineman" },
+    });
+  });
+
   it("live zone: the turn stepper, acta timeline and the action dock come from the shell + shared atoms (endTurn through the dock)", async () => {
     // Two CAPTURED display events on closed turns (turnStart rows are never
     // served — LM-16 — so the timeline renders captured rows only).
