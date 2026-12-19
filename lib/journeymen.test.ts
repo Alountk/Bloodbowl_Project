@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isJourneymanId,
+  isJourneymanOption,
   JOURNEYMAN_LONER_SKILL,
   journeymanId,
   journeymanOptions,
@@ -383,5 +384,21 @@ describe("journeymenValue — journeymen count in current team value (p. 94)", (
   it("is 0 for no journeymen or an unknown race", () => {
     expect(journeymenValue("human", 0)).toBe(0);
     expect(journeymenValue("not-a-race", 2)).toBe(0);
+  });
+});
+
+describe("persisted journeyman position", () => {
+  it("keeps the chosen positionalKey and leaves legacy rows without one", () => {
+    const parsed = parsePersistedJourneymen({
+      home: [{ id: "journeyman-t-1", name: "A", positionalKey: "zombie-lineman" }],
+      away: [{ id: "journeyman-u-1", name: "B" }],
+    });
+    expect(parsed?.home[0].positionalKey).toBe("zombie-lineman");
+    expect(parsed?.away[0]).toEqual({ id: "journeyman-u-1", name: "B" });
+  });
+
+  it("validates a position against the race's 0-16 Lineman options", () => {
+    expect(isJourneymanOption("shambling-undead", "zombie-lineman")).toBe(true);
+    expect(isJourneymanOption("human", "zombie-lineman")).toBe(false);
   });
 });

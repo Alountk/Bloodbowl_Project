@@ -116,6 +116,12 @@ export function journeymanOptions(race: Race | undefined): Positional[] {
   );
 }
 
+/** True when `key` is one of the Lineman positions a coach may field as a
+ * journeyman for this race (the validation the begin command applies). */
+export function isJourneymanOption(raceId: string, key: string): boolean {
+  return journeymanOptions(getRaceById(raceId)).some((p) => p.key === key);
+}
+
 /** The positional a journeyman is fielded as: the coach's valid choice among
  * the offered Linemen, otherwise the race's core Lineman. */
 function journeymanPositional(race: Race | undefined, key?: string): Positional | undefined {
@@ -138,6 +144,10 @@ export function journeymenValue(raceId: string, count: number, positionalKey?: s
 export interface PersistedJourneyman {
   id: string;
   name: string;
+  /** The Lineman position the coach chose for this journeyman at begin (only a
+   * real choice for Shambling Undead). Absent for rows persisted before the
+   * choice existed: they were fielded as the race's core Lineman. */
+  positionalKey?: string;
 }
 
 /** The persisted per-side journeymen shape (`LiveMatch.journeymen`). */
@@ -167,7 +177,11 @@ export function parsePersistedJourneymen(value: unknown): PersistedJourneymen | 
       if (typeof item !== "object" || item === null) return null;
       const entry = item as Record<string, unknown>;
       if (typeof entry.id !== "string" || typeof entry.name !== "string") return null;
-      entries.push({ id: entry.id, name: entry.name });
+      entries.push({
+        id: entry.id,
+        name: entry.name,
+        ...(typeof entry.positionalKey === "string" ? { positionalKey: entry.positionalKey } : {}),
+      });
     }
     return entries;
   };
