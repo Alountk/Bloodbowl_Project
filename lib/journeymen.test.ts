@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   isJourneymanId,
+  JOURNEYMAN_LONER_SKILL,
   journeymanId,
+  journeymanOptions,
+  journeymenValue,
   journeymanName,
   linemanPositionalOf,
   mergeRosterWithJourneymen,
@@ -9,7 +12,7 @@ import {
   type PlayerRowLike,
   type TeamRosterInput,
 } from "./journeymen";
-import { getRaceById } from "@/features/teams/data/races";
+import { getRaceById, RACES } from "@/features/teams/data/races";
 
 /**
  * RAU-13 pure helpers: the synthetic id scheme, the race Lineman positional
@@ -136,7 +139,7 @@ describe("mergeRosterWithJourneymen — availability-driven append", () => {
       rosterPlayerId: "journeyman-t1-1",
       positionalKey: "lineman",
       pe: 0,
-      skills: [],
+      skills: ["loner-4-plus"],
       injuries: [],
       alive: true,
       missNextMatch: false,
@@ -296,5 +299,89 @@ describe("mergeRosterWithJourneymen — availability-driven append", () => {
     expect(parsePersistedJourneymen({ home: [{ id: 1, name: "X" }], away: [] })).toBeNull();
     expect(parsePersistedJourneymen({ home: [{ id: "j-1", name: "X" }, null], away: [] })).toBeNull();
     expect(parsePersistedJourneymen({ home: [], away: undefined })).toBeNull();
+  });
+});
+
+// Rulebook p. 94: a journeyman is a Lineman with a 0-16 quantity; a team with
+// several such Lineman positions lets the coach pick which one to field.
+describe("journeymanOptions — which Linemen can be hired as journeymen", () => {
+  it("only Shambling Undead offers a choice (Skeleton or Zombie)", () => {
+    const withChoice = RACES.filter((race) => journeymanOptions(race).length > 1);
+    expect(withChoice.map((race) => race.id)).toEqual(["shambling-undead"]);
+    expect(
+      journeymanOptions(getRaceById("shambling-undead")).map((p) => p.key),
+    ).toEqual(["skeleton-lineman", "zombie-lineman"]);
+  });
+
+  it("every race offers at least one Lineman, all with a 0-16 quantity", () => {
+    for (const race of RACES) {
+      const options = journeymanOptions(race);
+      expect(options.length).toBeGreaterThan(0);
+      for (const option of options) expect(option.max).toBe(16);
+    }
+  });
+
+  it("excludes limited Lineman-role positions (Underworld Snotling 0-6, Alliance Halfling 0-5)", () => {
+    expect(journeymanOptions(getRaceById("underworld-denizens")).map((p) => p.name)).toEqual([
+      "Goblin Lineman",
+    ]);
+    expect(journeymanOptions(getRaceById("old-world-alliance")).map((p) => p.name)).toEqual([
+      "Human Lineman",
+    ]);
+  });
+
+  it("returns nothing for an unknown race", () => {
+    expect(journeymanOptions(undefined)).toEqual([]);
+  });
+});
+
+describe("mergeRosterWithJourneymen — journeyman rules (p. 94)", () => {
+  const short = (overrides: Partial<TeamRosterInput> = {}) =>
+    teamRow({ roster: elevenRoster.slice(0, 9), ...overrides });
+
+  it("gives every journeyman Loner (4+)", () => {
+    const journeymen = mergeRosterWithJourneymen(short()).filter((p) => p.journeyman);
+    expect(journeymen).toHaveLength(2);
+    for (const j of journeymen) expect(j.skills).toEqual([JOURNEYMAN_LONER_SKILL]);
+    expect(JOURNEYMAN_LONER_SKILL).toBe("loner-4-plus");
+  });
+
+  it("lets the coach choose among several 0-16 Linemen", () => {
+    const served = mergeRosterWithJourneymen(short({ raceId: "shambling-undead" }), {
+      positionalKey: "zombie-lineman",
+    });
+    expect(served.filter((p) => p.journeyman).map((p) => p.positionalKey)).toEqual([
+      "zombie-lineman",
+      "zombie-lineman",
+    ]);
+  });
+
+  it("ignores a choice that is not an offered Lineman and uses the default", () => {
+    const served = mergeRosterWithJourneymen(short({ raceId: "shambling-undead" }), {
+      positionalKey: "mummy",
+    });
+    expect(served.filter((p) => p.journeyman).map((p) => p.positionalKey)).toEqual([
+      "skeleton-lineman",
+      "skeleton-lineman",
+    ]);
+  });
+});
+
+describe("journeymenValue — journeymen count in current team value (p. 94)", () => {
+  it("adds the Lineman cost of each journeyman", () => {
+    expect(journeymenValue("human", 2)).toBe(100_000);
+    expect(journeymenValue("shambling-undead", 3, "zombie-lineman")).toBe(120_000);
+  });
+
+  it("counts 0 for teams with Disposable Linemen (p. 155): Ogres and Snotlings", () => {
+    expect(journeymenValue("ogre", 4)).toBe(0);
+    expect(journeymenValue("snotling", 5)).toBe(0);
+    expect(journeymenValue("goblin", 1)).toBe(40_000);
+    expect(journeymenValue("halfling", 1)).toBe(30_000);
+  });
+
+  it("is 0 for no journeymen or an unknown race", () => {
+    expect(journeymenValue("human", 0)).toBe(0);
+    expect(journeymenValue("not-a-race", 2)).toBe(0);
   });
 });
