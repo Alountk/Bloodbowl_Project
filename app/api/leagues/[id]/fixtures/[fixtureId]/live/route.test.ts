@@ -738,9 +738,47 @@ describe("POST .../live — consent/retract/begin command handling", () => {
       new Set(roster10.map((e) => e.name)),
     );
     expect(beginArg.journeymen).toEqual({
-      home: [{ id: `journeyman-home-t-1`, name: expectedName }],
+      home: [{ id: `journeyman-home-t-1`, name: expectedName, positionalKey: "lineman" }],
       away: [],
     });
+  });
+
+  it("fields the undead coach's chosen Lineman as journeymen and persists the choice", async () => {
+    beginLiveMatchMock.mockResolvedValue({ seq: 3, view: liveView({ status: "live", viewerSide: "home" }) });
+    prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
+    prismaMock.liveMatch.findFirst.mockResolvedValue(readyRow(2));
+    rollD6Mock.mockReturnValue(1);
+    rollD3Mock.mockReturnValue(1);
+    prismaMock.team.findMany.mockResolvedValue([
+      { id: "home-t", treasury: 0, coaching: {}, raceId: "shambling-undead", roster: [] },
+      { id: "away-t", treasury: 0, coaching: {}, raceId: "human", roster: roster11 },
+    ]);
+    prismaMock.player.findMany.mockResolvedValue([]);
+
+    const res = await POST(req({ type: "begin", journeymen: { home: "zombie-lineman" } }), {
+      params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }),
+    } as never);
+    expect(res.status).toBe(200);
+
+    const persisted = beginLiveMatchMock.mock.calls[0][0].journeymen;
+    expect(persisted.home).toHaveLength(11);
+    expect(persisted.home.every((j: { positionalKey: string }) => j.positionalKey === "zombie-lineman")).toBe(true);
+  });
+
+  it("rejects a begin whose journeyman position is not a 0-16 Lineman of the race", async () => {
+    prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
+    prismaMock.liveMatch.findFirst.mockResolvedValue(readyRow(2));
+    prismaMock.team.findMany.mockResolvedValue([
+      { id: "home-t", treasury: 0, coaching: {}, raceId: "human", roster: roster11 },
+      { id: "away-t", treasury: 0, coaching: {}, raceId: "human", roster: roster11 },
+    ]);
+    prismaMock.player.findMany.mockResolvedValue([]);
+
+    const res = await POST(req({ type: "begin", journeymen: { home: "zombie-lineman" } }), {
+      params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }),
+    } as never);
+    expect(res.status).toBe(400);
+    expect(beginLiveMatchMock).not.toHaveBeenCalled();
   });
 
   it("returns 400 for an unknown command type", async () => {

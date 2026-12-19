@@ -82,8 +82,8 @@ export interface LiveDto {
    * [{ id, name }] }`) — exposed even for a FINISHED/resolved match so the
    * post-resolve HIRE flow can reference them; null when the row has none. */
   journeymen: {
-    home: { id: string; name: string }[];
-    away: { id: string; name: string }[];
+    home: { id: string; name: string; positionalKey?: string }[];
+    away: { id: string; name: string; positionalKey?: string }[];
   } | null;
   /** The revealed MVP grantees (`{ home, away }` rosterPlayerIds), persisted by
    * the resolution reveal in `pendingResolution.mvp`; null per side until the
@@ -282,8 +282,9 @@ export function parseLiveWinnings(value: unknown): { home: number; away: number 
 function mergeRosterPlayers(
   team: { id: string; raceId: string; roster: unknown; players: MatchPlayerRow[] },
   includeJourneymen: boolean,
+  positionalKey?: string,
 ): ServedPlayer[] {
-  return mergeRosterWithJourneymen(team, { includeJourneymen });
+  return mergeRosterWithJourneymen(team, { includeJourneymen, positionalKey });
 }
 
 /** A Prisma `Player` row as served for a match roster (the merge overlay). */
@@ -484,8 +485,14 @@ export async function GET(
   return NextResponse.json({
     fixture: fixtureRest,
     result: fixture.result ?? null,
-    homeTeam: { ...homeTeam, players: mergeRosterPlayers(homeTeam as never, includeJourneymen) },
-    awayTeam: { ...awayTeam, players: mergeRosterPlayers(awayTeam as never, includeJourneymen) },
+    homeTeam: {
+      ...homeTeam,
+      players: mergeRosterPlayers(homeTeam as never, includeJourneymen, live?.journeymen?.home[0]?.positionalKey),
+    },
+    awayTeam: {
+      ...awayTeam,
+      players: mergeRosterPlayers(awayTeam as never, includeJourneymen, live?.journeymen?.away[0]?.positionalKey),
+    },
     live,
     // RAU-44: the winnings persisted at live finish are surfaced ONLY once the
     // match is finished (a pending/live row has none). Once the result is
