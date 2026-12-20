@@ -786,6 +786,7 @@ describe("POST /api/.../[fixtureId]/result — MVP live-event write (LM-mvp, D20
     prismaMock.fixture.findFirst.mockResolvedValue(
       fixtureWithLiveMatch({
         inducements: { home: [], away: [{ id: "wizard", count: 1 }] },
+        journeymen: { home: [], away: [] },
       }),
     );
     stubFixedRolls();

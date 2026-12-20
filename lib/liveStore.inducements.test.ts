@@ -33,7 +33,11 @@ function teamRow(raceId: string, valueBonus: number) {
   };
 }
 
-const rowOf = (inducements: unknown) => ({ inducements: inducements as never });
+const rowOf = (inducements: unknown) => ({
+  inducements: inducements as never,
+  // Fielded at begin: these fixtures have no journeymen, only value bonuses.
+  journeymen: { home: [], away: [] } as never,
+});
 
 describe("buildInducementSnapshot (LM-30/S3)", () => {
   it("produces the lower-TV side's {budget, cards} with ES names resolved from the catalog", () => {

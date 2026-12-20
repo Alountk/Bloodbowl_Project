@@ -58,7 +58,6 @@ import { clearSuspensionUpdate, injurySuspensionUpdate, isLastingBand } from "@/
 import {
   computeMvpGrantee,
   computePettyCash,
-  computeTeamTv,
   deriveWinnerId,
 } from "@/lib/result";
 import {
@@ -75,8 +74,6 @@ import {
 import { DEFAULT_COACHING, isCoachingStaff, type PlayerEntry } from "@/features/teams/types";
 import { getRaceById } from "@/features/teams/data/races";
 import {
-  computeRosterCostFromPlayers,
-  computeCoachingCost,
   MAX_PLAYERS,
 } from "@/features/teams/roster";
 import { createId } from "@/features/teams/id";
@@ -86,8 +83,8 @@ import {
   type PersistedJourneyman,
   type PersistedJourneymen,
 } from "./journeymen";
+import { currentTeamValue, fieldedJourneymenOf, matchBudgetOf } from "./teamValue";
 import {
-  budgetForSide,
   emptyPersistedInducements,
   getInducement,
   parsePersistedInducements,
@@ -981,12 +978,10 @@ export async function purchaseInducements(
 
     // IND-2: the budget is the |ΔTV| of the two SERVER-derived team values and
     // belongs to the lower-TV side ONLY (equal TVs → side null → nobody buys).
-    const homeParts = raceTvParts(homeTeam);
-    const awayParts = raceTvParts(awayTeam);
-    const budget = budgetForSide(
-      computeTeamTv(homeParts.rosterCost, homeParts.coachingCost, homeParts.valueBonus),
-      computeTeamTv(awayParts.rosterCost, awayParts.coachingCost, awayParts.valueBonus),
-    );
+    const budget = matchBudgetOf(homeTeam, awayTeam, {
+      home: { fielded: fieldedJourneymenOf(row.journeymen, "home") },
+      away: { fielded: fieldedJourneymenOf(row.journeymen, "away") },
+    });
     if (budget.side !== input.side) {
       throw Object.assign(new Error("only the lower-TV side may purchase"), { status: 409 });
     }
@@ -1450,31 +1445,6 @@ function parseWinningsJson(value: Prisma.JsonValue | null): { home: number; away
   return { home: v.home, away: v.away };
 }
 
-/** The team's coaching-staff JSON as a typed `CoachingStaff` (result-route
- * `coachingOf` precedent); a malformed/absent value falls back to the default. */
-function coachingOf(coaching: Prisma.JsonValue | null): import("@/features/teams/types").CoachingStaff {
-  return isCoachingStaff(coaching) ? coaching : DEFAULT_COACHING;
-}
-
-/** Extracts the three TV parts from a loaded team row for the petty-cash
- * comparison (result-route `raceTvParts` precedent). */
-function raceTvParts(team: {
-  raceId: string;
-  roster: Prisma.JsonValue | null;
-  coaching: Prisma.JsonValue | null;
-  players: readonly { valueBonus: number }[];
-}): { rosterCost: number; coachingCost: number; valueBonus: number } {
-  const race = getRaceById(team.raceId);
-  const roster = Array.isArray(team.roster) ? (team.roster as unknown as PlayerEntry[]) : [];
-  const valueBonus = (team.players ?? []).reduce((total, p) => total + (p.valueBonus ?? 0), 0);
-  if (!race) return { rosterCost: 0, coachingCost: 0, valueBonus };
-  return {
-    rosterCost: computeRosterCostFromPlayers(race, roster),
-    coachingCost: computeCoachingCost(race, coachingOf(team.coaching)),
-    valueBonus,
-  };
-}
-
 /** A loaded LiveMatch row with its persisted events (resolve derivation input). */
 
 /**
@@ -1523,7 +1493,7 @@ export interface InducementSnapshotTeam {
  * `null`, so the builders omit the key (legacy rows untouched).
  */
 export function buildInducementSnapshot(
-  row: { inducements: Prisma.JsonValue | null },
+  row: { inducements: Prisma.JsonValue | null; journeymen?: Prisma.JsonValue | null },
   homeTeam: InducementSnapshotTeam,
   awayTeam: InducementSnapshotTeam,
 ): InducementSnapshot {
@@ -1533,12 +1503,10 @@ export function buildInducementSnapshot(
   // IND-2: the |ΔTV| budget belongs to the lower-TV side ONLY (equal → null
   // side / 0). Mirrors the purchase command's derivation over the SAME team
   // rows, so the snapshot budget equals the budget the purchase validated.
-  const homeParts = raceTvParts(homeTeam);
-  const awayParts = raceTvParts(awayTeam);
-  const split = budgetForSide(
-    computeTeamTv(homeParts.rosterCost, homeParts.coachingCost, homeParts.valueBonus),
-    computeTeamTv(awayParts.rosterCost, awayParts.coachingCost, awayParts.valueBonus),
-  );
+  const split = matchBudgetOf(homeTeam, awayTeam, {
+    home: { fielded: fieldedJourneymenOf(row.journeymen, "home") },
+    away: { fielded: fieldedJourneymenOf(row.journeymen, "away") },
+  });
 
   const sideOf = (side: "home" | "away"): InducementSnapshotSide | null => {
     const items = persisted[side];
@@ -2138,11 +2106,9 @@ export async function resolveLiveMatch(
     const casualties = casualtyVictimsFromEvents(events);
 
     // Petty cash: result-route parity (the lower-TV team's inducement budget).
-    const homeParts = raceTvParts(homeTeam);
-    const awayParts = raceTvParts(awayTeam);
     const pettyCash = computePettyCash(
-      computeTeamTv(homeParts.rosterCost, homeParts.coachingCost, homeParts.valueBonus),
-      computeTeamTv(awayParts.rosterCost, awayParts.coachingCost, awayParts.valueBonus),
+      currentTeamValue(homeTeam, { fielded: fieldedJourneymenOf(row.journeymen, "home") }),
+      currentTeamValue(awayTeam, { fielded: fieldedJourneymenOf(row.journeymen, "away") }),
     );
 
     // LM-30/S3: the close-time per-side inducement snapshot — resolved from the
@@ -2420,11 +2386,9 @@ async function runWizardClose(
   const awayAwards = addMvpPe(deriveLivePeAwards(events).away, awayMvp);
   const casualties = casualtyVictimsFromEvents(events);
 
-  const homeParts = raceTvParts(homeTeam);
-  const awayParts = raceTvParts(awayTeam);
   const pettyCash = computePettyCash(
-    computeTeamTv(homeParts.rosterCost, homeParts.coachingCost, homeParts.valueBonus),
-    computeTeamTv(awayParts.rosterCost, awayParts.coachingCost, awayParts.valueBonus),
+    currentTeamValue(homeTeam, { fielded: fieldedJourneymenOf(row.journeymen, "home") }),
+    currentTeamValue(awayTeam, { fielded: fieldedJourneymenOf(row.journeymen, "away") }),
   );
 
   // LM-30/S3: same close-time per-side snapshot as the legacy resolve + the

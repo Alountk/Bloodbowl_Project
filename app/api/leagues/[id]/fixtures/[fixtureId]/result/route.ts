@@ -19,7 +19,6 @@ import {
   computeMvpGrantee,
   computeTeamPeAwards,
   computePettyCash,
-  computeTeamTv,
   resolveCasualtyOutcomes,
   type ResultPlayerAction,
   type CasualtyVictim,
@@ -30,11 +29,9 @@ import { clearSuspensionUpdate, injurySuspensionUpdate } from "@/lib/playerInjur
 import { ensurePlayersForTeam } from "@/lib/players";
 import { isJourneymanId } from "@/lib/journeymen";
 import { buildInducementSnapshot } from "@/lib/liveStore";
+import { currentTeamValue, fieldedJourneymenOf } from "@/lib/teamValue";
 import type { InducementSnapshot, InducementSnapshotSide } from "@/lib/liveStore";
-import { getRaceById } from "@/features/teams/data/races";
 import {
-  computeRosterCostFromPlayers,
-  computeCoachingCost,
 } from "@/features/teams/roster";
 import {
   isCoachingStaff,
@@ -248,23 +245,6 @@ function coachingOf(team: { coaching?: unknown }): CoachingStaff {
 
 function dedicatedFansOf(team: { coaching?: unknown }): number {
   return coachingOf(team).dedicatedFans;
-}
-
-function raceTvParts(team: {
-  raceId: string;
-  roster: unknown;
-  coaching: unknown;
-  players: readonly { valueBonus: number }[];
-}): { rosterCost: number; coachingCost: number; valueBonus: number } {
-  const race = getRaceById(team.raceId);
-  const roster = Array.isArray(team.roster) ? (team.roster as PlayerEntry[]) : [];
-  const valueBonus = (team.players ?? []).reduce((total, p) => total + (p.valueBonus ?? 0), 0);
-  if (!race) return { rosterCost: 0, coachingCost: 0, valueBonus };
-  return {
-    rosterCost: computeRosterCostFromPlayers(race, roster),
-    coachingCost: computeCoachingCost(race, coachingOf(team)),
-    valueBonus,
-  };
 }
 
 /** Minimal Player write surface used by `persistCasualtyOutcomes`. */
@@ -540,10 +520,15 @@ export async function POST(
   const homeTeamVictims = resolvedCasualties.filter((c) => c.team === "home");
   const awayTeamVictims = resolvedCasualties.filter((c) => c.team === "away");
 
-  const homeParts = raceTvParts(fixture.homeTeam);
-  const awayParts = raceTvParts(fixture.awayTeam);
-  const homeTv = computeTeamTv(homeParts.rosterCost, homeParts.coachingCost, homeParts.valueBonus);
-  const awayTv = computeTeamTv(awayParts.rosterCost, awayParts.coachingCost, awayParts.valueBonus);
+  // A fixture with a LiveMatch fixes its journeymen at begin; a manual result
+  // (no live match) never fielded any.
+  const liveJourneymen = (fixture.liveMatch as { journeymen?: unknown } | null)?.journeymen;
+  const tvOpts = (side: "home" | "away") =>
+    fixture.liveMatch
+      ? { fielded: fieldedJourneymenOf(liveJourneymen, side) }
+      : { includeJourneymen: false };
+  const homeTv = currentTeamValue(fixture.homeTeam, tvOpts("home"));
+  const awayTv = currentTeamValue(fixture.awayTeam, tvOpts("away"));
   const pettyCash = computePettyCash(homeTv, awayTv);
 
   // LM-30/S3: a fixture with a LiveMatch uses the shared close-time cart
