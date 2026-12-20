@@ -11,7 +11,8 @@ import {
   parsePersistedJourneymen,
   type ServedPlayer,
 } from "@/lib/journeymen";
-import { inducementBudgetOf, parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
+import { parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
+import { fieldedJourneymenOf, matchBudgetOf } from "@/lib/teamValue";
 
 /** A persisted live event, serialized for the timeline (LM-10). */
 interface LiveEventDto {
@@ -472,7 +473,13 @@ export async function GET(
   const awayBudgetTeam =
     fixture.awayTeam && "raceId" in fixture.awayTeam ? (fixture.awayTeam as never) : null;
   if (live && homeBudgetTeam && awayBudgetTeam) {
-    live.inducementBudget = inducementBudgetOf(homeBudgetTeam, awayBudgetTeam);
+    // Current team value: roster + coaching + bonuses + journeymen (p. 94), with
+    // Disposable Linemen at 0 (p. 155); fixed from the persisted journeymen once begun.
+    const journeymenJson = (fixture.liveMatch as { journeymen?: unknown } | null)?.journeymen;
+    live.inducementBudget = matchBudgetOf(homeBudgetTeam, awayBudgetTeam, {
+      home: { fielded: fieldedJourneymenOf(journeymenJson, "home") },
+      away: { fielded: fieldedJourneymenOf(journeymenJson, "away") },
+    });
   }
 
   // RAU-13: journeymen are served for every match the teams play (or will play)

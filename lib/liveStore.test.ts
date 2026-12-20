@@ -1815,6 +1815,8 @@ function readyRow(
     id: "lm-1",
     fixtureId: "f-1",
     status: "ready",
+    // Fielded at begin: the TV fixtures below carry no journeymen.
+    journeymen: { home: [], away: [] },
     half: 1,
     turnNumber: 1,
     activeSide: "home",
@@ -1926,6 +1928,21 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
     const payload = publish.mock.calls[0];
     expect(payload[0]).toBe("f-1");
     expect(payload[1]).toMatchObject({ seq: 6, inducements: { home: [], away: [{ id: "bribes", count: 3 }] }, events: [] });
+  });
+
+  it("counts the journeymen a short team will field in its value (p. 94): a 9-player side levels with a full one", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, updateMany } = makeDeps(1);
+    // Not begun yet: no persisted journeymen, so the value derives them.
+    liveMatchFindFirst.mockResolvedValue({ ...readyRow(5), journeymen: null });
+    const linemen = (prefix: string, n: number) =>
+      Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, name: `${prefix}${i}`, positionalKey: "lineman" }));
+    teamFindMany.mockResolvedValue([
+      { ...orcTeam, id: "home-t", raceId: "human", roster: linemen("h", 11) },
+      // 9 linemen + 2 journeymen (same Lineman cost) = the full team's value.
+      { ...orcTeam, id: "away-t", raceId: "human", roster: linemen("a", 9) },
+    ]);
+    await expect(purchaseInducements(baseInput, deps)).rejects.toMatchObject({ status: 409 });
+    expect(updateMany).not.toHaveBeenCalled();
   });
 
   it("gives the |ΔTV| budget to the lower side (away 150k here — bribes @ 50k fit)", async () => {

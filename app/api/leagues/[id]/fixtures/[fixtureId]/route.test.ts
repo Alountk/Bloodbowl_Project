@@ -568,6 +568,7 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
           paused: false,
           clockStartedAt: null,
           finishedAt: null,
+          journeymen: { home: [], away: [] }, // fielded at begin: the TV math under test has no journeymen
           inducements: { home: [{ id: "wizard", count: 1 }], away: [] },
           // LM-34: the fixture GET also carries the per-side prayer rolls.
           prayerRolls: { home: [7, 12], away: [] },
@@ -661,6 +662,7 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
           paused: false,
           clockStartedAt: null,
           finishedAt: null,
+          journeymen: { home: [], away: [] }, // fielded at begin: the TV math under test has no journeymen
           events: [],
         },
         homeTeam: {
