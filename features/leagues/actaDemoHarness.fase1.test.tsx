@@ -3,6 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ActaDemoHarness } from "./actaDemoHarness";
 
+/** Passes «Los Jugadores» and «Errores costosos» (the home coach rolls; the away
+ * coach has under 100.000 M.O. and only confirms) up to «Los Hinchas». */
+function passLineupAndMistakes() {
+  fireEvent.click(screen.getByRole("button", { name: "Avanzar a Errores costosos" }));
+  const die = screen.queryByRole("button", { name: "Tirar 1D6" });
+  if (die) fireEvent.click(die);
+  fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+}
+
+
 // Deterministic dice for die-button rolls (S7.2: the die button is the only
 // roll entry — the quiet manual override is gone).
 vi.mock("@/lib/random", async (importOriginal) => {
@@ -37,9 +47,34 @@ const freshSequence = () => {
   openWizard();
 };
 
+describe("ActaDemoHarness — «Errores costosos» at the match start (D1)", () => {
+  it("the home coach (1.000.000 M.O.) rolls it and the acta shows the card with the treasury before → after; the away coach (10.000) does not roll", () => {
+    render(<ActaDemoHarness />);
+    freshSequence();
+    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Errores costosos" }));
+    // 1D6 mocked → 5: a minor incident on the 600k+ bracket costs 1D3×10k (5 → 3).
+    fireEvent.click(screen.getByRole("button", { name: "Tirar 1D6" }));
+    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+    expect(document.body.textContent).toMatch(/Error costoso — Águilas de Khemri: 🎲5 · Incidente menor/);
+    expect(document.body.textContent).toContain("Tesorería 1.000.000 → 970.000 M.O.");
+    openWizard();
+
+    // The away coach has under 100.000 M.O.: no die, only a confirmation.
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+    fireEvent.click(perspective("Colmillos del Caos"));
+    openWizard();
+    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Errores costosos" }));
+    expect(screen.queryByRole("button", { name: "Tirar 1D6" })).toBeNull();
+    expect(
+      within(wizard()).getByRole("group", { name: "Paso 2 · Errores costosos" }).textContent,
+    ).toMatch(/no tiras/);
+  });
+});
+
 /** The four wizard steps as ONE coach (dice mocked: 1D3→2, 1D6→5). */
 const walkSequence = () => {
-  fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+  passLineupAndMistakes();
   fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
   fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
   fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D6" }));
@@ -64,6 +99,7 @@ describe("ActaDemoHarness — Antes del partido (S6 · modal wizard)", () => {
     const items = within(rail).getAllByRole("listitem");
     expect(items.map((item) => item.textContent)).toEqual([
       expect.stringMatching(/Los Jugadores/),
+      expect.stringMatching(/Errores costosos/),
       expect.stringMatching(/Los Hinchas/),
       expect.stringMatching(/El Clima/),
       expect.stringMatching(/Incentivos/),
@@ -76,7 +112,7 @@ describe("ActaDemoHarness — Antes del partido (S6 · modal wizard)", () => {
     // S7 (forward-only, roll-locked): reach Paso 1 through a fresh sequence
     // instead of walking backwards — the rival never gets a line of its own.
     freshSequence();
-    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+    passLineupAndMistakes();
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
     expect(document.body.textContent).toMatch(/Afición: 4 \+ 🎲2 = 6/);
@@ -146,7 +182,7 @@ describe("ActaDemoHarness — Antes del partido (S6 · modal wizard)", () => {
     const first = render(<ActaDemoHarness />);
     // S7: forward-only — reach Paso 1 via a fresh sequence, then roll.
     freshSequence();
-    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+    passLineupAndMistakes();
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
     first.unmount();

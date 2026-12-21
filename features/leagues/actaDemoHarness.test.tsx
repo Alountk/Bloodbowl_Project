@@ -13,6 +13,16 @@ import { ActaDemoHarness, ActaFlow } from "./actaDemoHarness";
 import { demoState } from "./actaDemoReducer";
 import { BASE, MIN, liveState, matchDetail, narrativeEvents } from "./actaFlow.fixtures";
 
+/** Passes «Los Jugadores» and «Errores costosos» (the home coach rolls; the away
+ * coach has under 100.000 M.O. and only confirms) up to «Los Hinchas». */
+function passLineupAndMistakes() {
+  fireEvent.click(screen.getByRole("button", { name: "Avanzar a Errores costosos" }));
+  const die = screen.queryByRole("button", { name: "Tirar 1D6" });
+  if (die) fireEvent.click(die);
+  fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+}
+
+
 // Deterministic dice for die-button rolls (S3 · T4 kickoff walk): a per-test
 // queue, defaulting to the wizard's classic 2/5 demo rolls.
 const dice = vi.hoisted(() => ({ queue: [] as number[] }));
@@ -230,10 +240,9 @@ describe("ActaDemoHarness — dual-view demo (perspective, real capture, persist
     fireEvent.click(demoButton("Restablecer"));
     // The wizard opens at the very first step: the line-up check (R0)…
     expect(screen.getByRole("group", { name: "Paso 1 · Los Jugadores" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Avanzar a Los Hinchas" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
-    expect(screen.getByRole("button", { name: "Tirar 1D3" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Avanzar al Clima" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Avanzar a Errores costosos" })).toBeTruthy();
+    // …followed by «Errores costosos» and then the rolls, nothing captured yet.
+    expect(screen.queryByRole("button", { name: "Tirar 1D3" })).toBeNull();
     // …and the acta holds no pre-match facts until they are captured again.
     expect(document.body.textContent).not.toMatch(/Afición: 4 \+ 🎲3 = 7/);
     expect(document.body.textContent).not.toMatch(/Sobornos ×1/);
@@ -444,7 +453,7 @@ const openWizard = () =>
 
 /** The four wizard steps as ONE coach (dice come from the queue). */
 const walkSequence = () => {
-  fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+  passLineupAndMistakes();
   fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
   fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
   fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D6" }));
@@ -466,7 +475,7 @@ describe("ActaDemoHarness — T9: the kickoff stays OUT of the flow (L39)", () =
   it("after the receiver is confirmed the match starts DIRECTLY in turn 1 with the receiver active (no gate, no kickoff events)", () => {
     // Home (fan 2D3, weather 4, toss 6) then away (fan 1, weather 5, toss 3):
     // the home coach wins the toss 6 vs 3.
-    dice.queue = [2, 4, 6, 1, 5, 3];
+    dice.queue = [6, 2, 4, 6, 1, 5, 3]; // 6 = home's Errores costosos die (minor incident, −30.000 M.O.)
     render(<ActaDemoHarness />);
     fireEvent.click(demoButton("Restablecer"));
     fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
@@ -565,7 +574,7 @@ const finTurno = (reason: "Voluntario" | "Tirada fallida" | "Baja") => {
 /** Full pre-match walk; the toss winner (home, 6 vs 3) lets Águilas RECEIVE. */
 const startWithHomeReceiver = () => {
   // Home (fan 2, weather 4, toss 6) then away (fan 1, weather 5, toss 3).
-  dice.queue = [2, 4, 6, 1, 5, 3];
+  dice.queue = [6, 2, 4, 6, 1, 5, 3]; // 6 = home's Errores costosos die (minor incident, −30.000 M.O.)
   render(<ActaDemoHarness />);
   fireEvent.click(demoButton("Restablecer"));
   fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
@@ -733,11 +742,13 @@ const captureBaja = (cause = "Bloqueo", roll = 8) => {
   );
 };
 
-/** The `data-kind` of every event row inside one card, in capture order. */
+/** The `data-kind` of every event row inside one card, in capture order. The
+ * match-start «Error costoso» row (pre-match, not a dock capture) is skipped. */
 const rowKinds = (card: HTMLElement): Array<string | null> =>
   within(card)
     .getAllByTestId("acta-event-row")
-    .map((row) => row.getAttribute("data-kind"));
+    .map((row) => row.getAttribute("data-kind"))
+    .filter((kind) => kind !== "expensive_mistake");
 
 describe("ActaDemoHarness — T11: dock captures land on the right cards (L44)", () => {
   it("«+ TD», «+ Pase» and «+ Baja» in one half-turn land on the acting team's EN JUEGO card; the rival's card stays clean", () => {
@@ -853,8 +864,9 @@ describe("ActaDemoHarness — T11: dock captures land on the right cards (L44)",
     finTurno("Voluntario"); // T1 · Colmillos plays EMPTY → no card
     capture("+ Pase"); // T2 · Águilas (the EN JUEGO card)
 
-    // EXACTLY two cards: T2 · Águilas (EN JUEGO) and T1 · Águilas (the pair's
-    // only recorded half-turn). NO T1 · Colmillos card and NO neutral
+    // EXACTLY three cards: T2 · Águilas (EN JUEGO), T1 · Águilas (the pair's
+    // only recorded half-turn) and T1 · SISTEMA (the match-start «Error
+    // costoso» of the home team). NO T1 · Colmillos card and NO neutral
     // «AMBOS EQUIPOS» card: the side-null pre-match captures are substituted
     // by the «Antes del partido» block (S1).
     const cards = screen.getAllByTestId("acta-turn-card");
@@ -864,6 +876,7 @@ describe("ActaDemoHarness — T11: dock captures land on the right cards (L44)",
     expect(titles).toEqual([
       "T2 · Águilas de Khemri",
       "T1 · Águilas de Khemri",
+      "T1 · SISTEMA",
     ]);
     expect(screen.queryByText(/AMBOS EQUIPOS/)).toBeNull();
     // Tight rows: each team card holds exactly its own capture.
@@ -881,7 +894,7 @@ describe("ActaDemoHarness — T11: dock captures land on the right cards (L44)",
  *   - the reload keeps BOTH coaches' captures: the finalized coach's sequence
  *     stays closed («Esperando al contrincante», no edit trigger) with their
  *     data on the acta, and the mid-way coach reopens the wizard on their
- *     SAME step (Paso 4 · Incentivos) with steps 1-3 marked ✓ from the
+ *     SAME step (Paso 5 · Incentivos) with steps 1-4 marked ✓ from the
  *     PERSISTED marks (the live roll marks die with the unmount);
  *   - the in-progress coach keeps the «Completar/Editar» trigger state (the
  *     fase1 flow: captures on file → «Editar»);
@@ -895,11 +908,11 @@ describe("ActaDemoHarness — T11: dock captures land on the right cards (L44)",
 /**
  * Coach A (Águilas, home) finishes the WHOLE sequence and Finaliza; coach B
  * (Colmillos, away) then walks steps 1-2 (fan 1, weather 5) and sits on
- * Paso 4 · Incentivos — the page reloads THERE (unmount + render). Dice
+ * Paso 5 · Incentivos — the page reloads THERE (unmount + render). Dice
  * queue: A fan 2 · weather 4 · toss 6, then B fan 1 · weather 5.
  */
 const reloadMidWizard = () => {
-  dice.queue = [2, 4, 6, 1, 5];
+  dice.queue = [6, 2, 4, 6, 1, 5];
   const first = render(<ActaDemoHarness />);
   fireEvent.click(demoButton("Restablecer"));
   fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
@@ -907,14 +920,14 @@ const reloadMidWizard = () => {
   walkSequence(); // coach A done → the waiting screen is up.
   fireEvent.click(perspective("Colmillos del Caos"));
   openWizard(); // «Completar secuencia pre-partido» — B is fresh.
-  fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+  passLineupAndMistakes();
   fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
   fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
   fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D6" }));
   fireEvent.click(screen.getByRole("button", { name: "Avanzar a Incentivos" }));
   // B is mid-wizard on Paso 3 when the reload happens.
   expect(
-    within(wizard()).getByRole("group", { name: "Paso 4 · Incentivos" }),
+    within(wizard()).getByRole("group", { name: "Paso 5 · Incentivos" }),
   ).toBeTruthy();
   first.unmount();
   render(<ActaDemoHarness />);
@@ -1348,23 +1361,24 @@ describe("ActaDemoHarness — T13: reload mid-wizard with the second coach (L48)
       }),
     ).toBeTruthy();
 
-    // Reopening the wizard lands on B's SAME step: Paso 4 · Incentivos, with
+    // Reopening the wizard lands on B's SAME step: Paso 5 · Incentivos, with
     // steps 1-2 marked ✓ from the PERSISTED captures (fanRecorded/
     // weatherRecorded died with the unmount — the marks come from storage).
     openWizard();
     expect(
-      within(wizard()).getByRole("group", { name: "Paso 4 · Incentivos" }),
+      within(wizard()).getByRole("group", { name: "Paso 5 · Incentivos" }),
     ).toBeTruthy();
     const rail = screen.getByRole("list", { name: "Secuencia pre-partido" });
     const items = within(rail).getAllByRole("listitem");
     expect(items.map((item) => item.textContent)).toEqual([
       "✓ 1 · Los Jugadores",
-      "✓ 2 · Los Hinchas",
-      "✓ 3 · El Clima",
-      "4 · Incentivos",
-      "5 · Equipo pateador",
+      "✓ 2 · Errores costosos",
+      "✓ 3 · Los Hinchas",
+      "✓ 4 · El Clima",
+      "5 · Incentivos",
+      "6 · Equipo pateador",
     ]);
-    expect(items[3].getAttribute("aria-current")).toBe("step");
+    expect(items[4].getAttribute("aria-current")).toBe("step");
 
     // A's data is kept on the acta report even while B is mid-way.
     expect(report().textContent).toContain(
@@ -1397,7 +1411,7 @@ describe("ActaDemoHarness — T13: reload mid-wizard with the second coach (L48)
     // …and the wizard continues at Paso 3: steps 1-2 are never re-asked.
     openWizard();
     expect(
-      within(wizard()).getByRole("group", { name: "Paso 4 · Incentivos" }),
+      within(wizard()).getByRole("group", { name: "Paso 5 · Incentivos" }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
 
@@ -1645,12 +1659,12 @@ describe("ActaDemoHarness — T28: «Plegarias a Nuffle» rolls feed the acta's 
     // rival's fan 1D3 = 1 and clima 1D6 = 5 (the shared 2D6 needs BOTH
     // coaches' dice before «El Clima» reads done). The prayer result 10
     // («Pase perfecto") is entered BY HAND.
-    dice.queue = [2, 4, 1, 5];
+    dice.queue = [6, 2, 4, 1, 5];
     render(<ActaDemoHarness />);
     fireEvent.click(demoButton("Restablecer"));
     fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
     openWizard();
-    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+    passLineupAndMistakes();
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D6" }));
@@ -1663,7 +1677,7 @@ describe("ActaDemoHarness — T28: «Plegarias a Nuffle» rolls feed the acta's 
       screen.getByRole("button", { name: "Avanzar a Plegarias a Nuffle" }),
     );
     const reveal = within(wizard()).getByRole("group", {
-      name: "Paso 5 · Plegarias a Nuffle",
+      name: "Paso 6 · Plegarias a Nuffle",
     });
     // T29 (user L95): manual entry + «Aceptar» lock — no die button here.
     const prayer = within(reveal).getByRole("group", {
@@ -1682,7 +1696,7 @@ describe("ActaDemoHarness — T28: «Plegarias a Nuffle» rolls feed the acta's 
     // The rival rolls their own weather die (per-side capture, S2c).
     fireEvent.click(perspective("Colmillos del Caos"));
     openWizard();
-    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+    passLineupAndMistakes();
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D6" }));
@@ -1693,14 +1707,14 @@ describe("ActaDemoHarness — T28: «Plegarias a Nuffle» rolls feed the acta's 
     fireEvent.click(perspective("Águilas de Khemri"));
     openWizard();
     expect(
-      within(wizard()).getByRole("group", { name: "Paso 6 · Equipo pateador" }),
+      within(wizard()).getByRole("group", { name: "Paso 7 · Equipo pateador" }),
     ).toBeTruthy();
     const rail = screen.getByRole("list", { name: "Secuencia pre-partido" });
     expect(
       within(rail)
         .getAllByRole("listitem")
-        .map((item) => item.textContent)[4],
-    ).toBe("✓ 5 · Plegarias a Nuffle");
+        .map((item) => item.textContent)[5],
+    ).toBe("✓ 6 · Plegarias a Nuffle");
   });
 
   it("«Pase perfecto» (roll 10) pays the completion +2 SPP instead of +1 — the rolls reach the turn cards as activePrayers", () => {
@@ -1797,7 +1811,7 @@ describe("ActaDemoHarness — T29: the MANUAL prayer roll pays the blessing SPP 
    *  the auto-roll die button is retired from this step). */
   const acceptManualRoll = (roll: string) => {
     openWizard();
-    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+    passLineupAndMistakes();
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D6" }));

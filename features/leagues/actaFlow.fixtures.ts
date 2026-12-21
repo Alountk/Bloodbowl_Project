@@ -9,7 +9,7 @@ import type {
 import type { ActaClosureViewer } from "./actaClosure";
 import type { LeagueAccess } from "./useLeagueName";
 import type { PersistedInducements } from "@/lib/rules/inducements";
-import type { PreMatchFinance, PreMatchLineup } from "./actaPreMatchWizard";
+import type { PreMatchFinance, PreMatchLineup, PreMatchMistakes } from "./actaPreMatchWizard";
 
 /**
  * Mock builders shared by the "Acta en vivo" flow stories (Storybook only).
@@ -87,6 +87,14 @@ export const PRE_MATCH_FINANCE: PreMatchFinance = {
 export const PRE_MATCH_LINEUP: PreMatchLineup = {
   home: { available: 9 },
   away: { available: 11 },
+};
+
+/** Expensive Mistakes at the match start (D1): both demo teams are mid-league
+ * (they have played). The home treasury (1.000.000) rolls; the away one
+ * (10.000) is below the 100.000 minimum and does not. */
+export const PRE_MATCH_MISTAKES: PreMatchMistakes = {
+  home: { treasury: PRE_MATCH_FINANCE.home.treasury, skip: null },
+  away: { treasury: PRE_MATCH_FINANCE.away.treasury, skip: "treasury" },
 };
 
 /** Kickoff anchor: 2026-09-04 20:00 UTC (the fixture's wall clock). */

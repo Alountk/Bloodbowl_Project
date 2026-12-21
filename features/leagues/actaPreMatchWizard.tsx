@@ -59,10 +59,26 @@ export interface ActaPreMatchSnapshot {
   /** Per-side confirmation of the «Los Jugadores» line-up check (R0). Optional:
    *  a snapshot without it renders the sequence exactly as before. */
   playersChecked?: { home: boolean; away: boolean };
+  /** Each side's resolved Expensive Mistake (derived from the acta events). */
+  mistakeRolls?: { home: PreMatchMistakeRoll | null; away: PreMatchMistakeRoll | null };
+  /** Per-side confirmation of the «Errores costosos» step (a side that does not
+   *  roll confirms with no die). Optional like `playersChecked`. */
+  mistakesDone?: { home: boolean; away: boolean };
+}
+
+/** One side's resolved Expensive Mistake: what the 1D6 gave and what it cost. */
+export interface PreMatchMistakeRoll {
+  roll: number;
+  /** `crisis-evaded` | `minor-incident` | `serious-incident` | `catastrophe`. */
+  outcome: string;
+  amountLost: number;
+  treasuryBefore: number;
+  treasuryAfter: number;
 }
 
 export type PreMatchCommit =
   | { step: "players"; side: "home" | "away" }
+  | { step: "expensiveMistake"; side: "home" | "away"; die: number | null }
   | { step: "fanRoll"; side: "home" | "away"; line: FanFactorLine }
   | { step: "weatherRoll"; side: "home" | "away"; die: number }
   | { step: "inducements"; side: "home" | "away"; items: InducementCartItem[] }
@@ -92,6 +108,19 @@ export interface PreMatchLineupSide {
   available: number;
 }
 
+/** One side's Expensive Mistake facts (Tourplay-style: rolled at the match
+ * start, only after the team has played and with at least 100.000 M.O.). */
+export interface PreMatchMistakeSide {
+  treasury: number;
+  /** Why this side does not roll, or null when it rolls. */
+  skip: "treasury" | "first-match" | null;
+}
+
+export interface PreMatchMistakes {
+  home: PreMatchMistakeSide;
+  away: PreMatchMistakeSide;
+}
+
 /** Per-side line-up. Optional on the wizard: absent = no line-up step. */
 export interface PreMatchLineup {
   home: PreMatchLineupSide;
@@ -99,6 +128,9 @@ export interface PreMatchLineup {
 }
 
 export interface ActaPreMatchCaptureProps {
+  /** Expensive Mistake facts per side; when given, «Errores costosos» runs at
+   *  the match start (user decision D1: after a played match, never before). */
+  mistakes?: PreMatchMistakes;
   /** The line-up per side; when given, «Los Jugadores» opens the sequence and
    *  completes the team with journeymen up to 11 (R0, rulebook p. 94). */
   lineup?: PreMatchLineup;
@@ -169,6 +201,12 @@ const PLAYERS_STEP = {
   next: "Avanzar a Los Hinchas",
 } as const;
 
+/** Expensive Mistakes: rolled when the match starts (D1), before anything is bought. */
+const MISTAKES_STEP = {
+  name: "Errores costosos",
+  next: "Avanzar a Los Hinchas",
+} as const;
+
 const PRAYERS_STEP = {
   name: "Plegarias a Nuffle",
   next: "Avanzar al Equipo pateador",
@@ -179,6 +217,8 @@ const PRAYERS_STEP = {
 const STEP_DESCRIPTIONS: Record<string, string> = {
   "Los Jugadores":
     "Comprueba tus 11 jugadores disponibles; si faltan, se completan con novatos.",
+  "Errores costosos":
+    "Con 100.000 M.O. o más y tras haber jugado, 1D6 puede costarte parte de la tesorería.",
   "Los Hinchas": "La afición ocasional: aficionados dedicados + 1D3.",
   "El Clima": "Cada entrenador lanza 1D6; la suma (2D6) resuelve el clima.",
   Incentivos: "Compra lo que necesites con el dinero disponible",
@@ -694,6 +734,13 @@ function StarPlayerCard({
   );
 }
 
+const MISTAKE_OUTCOMES: Record<string, string> = {
+  "crisis-evaded": "Crisis evitada",
+  "minor-incident": "Incidente menor",
+  "serious-incident": "Incidente grave",
+  catastrophe: "Catástrofe",
+};
+
 /** R0 · «Los Jugadores»: the coach's own line-up check. Short of 11 available
  * players, the missing ones are fielded as journeymen (rulebook p. 94): a
  * Lineman with Loner (4+), free for the match, counted in the team value. */
@@ -740,6 +787,7 @@ export function ActaPreMatchWizard({
   viewerSide,
   finance,
   lineup,
+  mistakes,
   snapshot,
   onCommit,
   dice = { d3: rollD3, d6: rollD6 },
@@ -773,7 +821,13 @@ export function ActaPreMatchWizard({
           STEPS[3],
         ]
       : [...STEPS];
-  const steps = lineup ? [PLAYERS_STEP, ...coreSteps] : coreSteps;
+  const steps = [
+    ...(lineup
+      ? [mistakes ? { ...PLAYERS_STEP, next: `Avanzar a ${MISTAKES_STEP.name}` } : PLAYERS_STEP]
+      : []),
+    ...(mistakes ? [MISTAKES_STEP] : []),
+    ...coreSteps,
+  ];
   // T29 (L95): the MANUAL 1D16 results — ONE slot per prayer bought, kept per
   // side. A non-null slot is ACCEPTED (locked — persisted through the
   // «prayersRoll» commit); an empty slot still holds its editable input. The
@@ -791,6 +845,7 @@ export function ActaPreMatchWizard({
   const prayersDone = acceptedRolls.length >= prayerSlots;
   const stepDone = [
     ...(lineup ? [snapshot.playersChecked?.[viewerSide] === true] : []),
+    ...(mistakes ? [snapshot.mistakesDone?.[viewerSide] === true] : []),
     snapshot.fans[viewerSide] != null,
     snapshot.weather != null,
     snapshot.inducementsDone[viewerSide],
@@ -803,6 +858,7 @@ export function ActaPreMatchWizard({
   const [lastOpen, setLastOpen] = useState(open);
   const [stepIndex, setStepIndex] = useState(firstPending);
   const [fanRecorded, setFanRecorded] = useState<number | null>(null);
+  const [mistakeRecorded, setMistakeRecorded] = useState<number | null>(null);
   const [weatherRecorded, setWeatherRecorded] = useState<number | null>(null);
   const [kickRecorded, setKickRecorded] = useState<number | null>(null);
 
@@ -934,9 +990,13 @@ export function ActaPreMatchWizard({
     mayorSide != null &&
     mayorSide !== viewerSide &&
     !snapshot.inducementsDone[mayorSide];
+  const myMistake = mistakes?.[viewerSide];
+  const mistakeRoll = snapshot.mistakeRolls?.[viewerSide] ?? null;
   const canAdvance =
     step.name === PLAYERS_STEP.name
       ? true
+      : step.name === MISTAKES_STEP.name
+        ? myMistake?.skip != null || mistakeRoll != null || mistakeRecorded != null
       : step.name === "Los Hinchas"
       ? recordedFan
       : step.name === "El Clima"
@@ -951,6 +1011,9 @@ export function ActaPreMatchWizard({
     if (!canAdvance) return;
     if (step.name === PLAYERS_STEP.name) {
       onCommit({ step: "players", side: viewerSide });
+    }
+    if (step.name === MISTAKES_STEP.name && myMistake?.skip != null) {
+      onCommit({ step: "expensiveMistake", side: viewerSide, die: null });
     }
     if (step.name === "Incentivos") {
       onCommit({
@@ -1033,6 +1096,38 @@ export function ActaPreMatchWizard({
               available={lineup[viewerSide].available}
               raceId={finance[viewerSide].raceId}
             />
+          ) : null}
+
+          {step.name === MISTAKES_STEP.name && myMistake ? (
+            myMistake.skip != null ? (
+              <p role="status" className="mt-3 border border-navy/20 px-4 py-3 text-sm text-navy">
+                {myMistake.skip === "first-match"
+                  ? "Es tu primer partido: todavía no hay error costoso."
+                  : `Tu tesorería (${formatMo(myMistake.treasury)} M.O.) está por debajo de 100.000 M.O.: no tiras.`}
+              </p>
+            ) : (
+              <DieCard
+                teamLabel={`Tu tirada · ${nameOf(viewerSide)}`}
+                value={mistakeRecorded ?? mistakeRoll?.roll ?? null}
+                dieLabel="Tirar 1D6"
+                recorded={mistakeRecorded != null || mistakeRoll != null}
+                onRoll={() => {
+                  const value = dice.d6();
+                  setMistakeRecorded(value);
+                  onCommit({ step: "expensiveMistake", side: viewerSide, die: value });
+                }}
+                totalLine={
+                  mistakeRoll
+                    ? `${MISTAKE_OUTCOMES[mistakeRoll.outcome] ?? mistakeRoll.outcome} · ${
+                        mistakeRoll.amountLost > 0
+                          ? `−${formatMo(mistakeRoll.amountLost)} M.O.`
+                          : "sin pérdida"
+                      } · Tesorería ${formatMo(mistakeRoll.treasuryBefore)} → ${formatMo(mistakeRoll.treasuryAfter)} M.O.`
+                    : `Tesorería ${formatMo(myMistake.treasury)} M.O.`
+                }
+                rivalLine={null}
+              />
+            )
           ) : null}
 
           {step.name === "Los Hinchas" ? (
@@ -1505,6 +1600,20 @@ export function ActaPreMatchReport({
         {weatherFromRoll(snapshot.weather.roll).label}
       </p>,
     );
+  }
+  for (const side of ["home", "away"] as const) {
+    const mistake = snapshot.mistakeRolls?.[side];
+    if (mistake != null) {
+      lines.push(
+        <p key={`mistake-${side}`} className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
+          Error costoso — {nameOf(side)}: 🎲{mistake.roll} ·{" "}
+          {MISTAKE_OUTCOMES[mistake.outcome] ?? mistake.outcome}
+          {mistake.amountLost > 0
+            ? ` · Tesorería ${formatMo(mistake.treasuryBefore)} → ${formatMo(mistake.treasuryAfter)} M.O.`
+            : ""}
+        </p>,
+      );
+    }
   }
   for (const side of ["home", "away"] as const) {
     const fan = snapshot.fans[side];
