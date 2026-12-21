@@ -555,7 +555,7 @@ Live recording MUST be a contextual action dock (Design A, LM-46). A fixed botto
 
 ### Requirement: LM-21 · Kickoff Event Generation
 
-The begin transition MUST generate, BEFORE `start`/`turnStart` and at minute 0' (`at = now`), one `expensive_mistake` per team (side home/away) followed by one centered `fan_factor` (side null), in the seq order: `expensive_mistake(home)`, `expensive_mistake(away)`, `fan_factor`, `start`, `turnStart`. Every kickoff die MUST be rolled server-side (`lib/random.ts`); the begin command MUST NOT accept or trust client-supplied rolls. A retried begin MUST NOT re-roll or re-persist kickoff events: the optimistic `seq` guard MUST return 409, and the treasury MUST NOT be deducted twice.
+The begin transition MUST generate, BEFORE `start`/`turnStart` and at minute 0' (`at = now`), one `expensive_mistake` per team (side home/away) followed by one centered `fan_factor` (side null), in the seq order: `expensive_mistake(home)`, `expensive_mistake(away)`, `fan_factor`, `start`, `turnStart`. Every kickoff die MUST be rolled server-side (`lib/random.ts`); the begin command MUST NOT accept or trust client-supplied rolls. A retried begin MUST NOT re-roll or re-persist kickoff events: the optimistic `seq` guard MUST return 409, and the treasury MUST NOT be deducted twice. A team that has no earlier played match (no other fixture of that team with a persisted result) MUST NOT roll an `expensive_mistake` at its begin: the online league rolls it at the team's next kickoff after a played match, never before its first match (the fan factor still runs for both teams).
 
 #### Scenario: Kickoff rows precede start
 
