@@ -83,8 +83,8 @@ export interface LiveDto {
    * [{ id, name }] }`) — exposed even for a FINISHED/resolved match so the
    * post-resolve HIRE flow can reference them; null when the row has none. */
   journeymen: {
-    home: { id: string; name: string; positionalKey?: string }[];
-    away: { id: string; name: string; positionalKey?: string }[];
+    home: { id: string; name: string; positionalKey?: string; extra?: boolean }[];
+    away: { id: string; name: string; positionalKey?: string; extra?: boolean }[];
   } | null;
   /** The revealed MVP grantees (`{ home, away }` rosterPlayerIds), persisted by
    * the resolution reveal in `pendingResolution.mvp`; null per side until the
@@ -284,8 +284,9 @@ function mergeRosterPlayers(
   team: { id: string; raceId: string; roster: unknown; players: MatchPlayerRow[] },
   includeJourneymen: boolean,
   positionalKey?: string,
+  extra?: number,
 ): ServedPlayer[] {
-  return mergeRosterWithJourneymen(team, { includeJourneymen, positionalKey });
+  return mergeRosterWithJourneymen(team, { includeJourneymen, positionalKey, extra });
 }
 
 /** A Prisma `Player` row as served for a match roster (the merge overlay). */
@@ -494,11 +495,21 @@ export async function GET(
     result: fixture.result ?? null,
     homeTeam: {
       ...homeTeam,
-      players: mergeRosterPlayers(homeTeam as never, includeJourneymen, live?.journeymen?.home[0]?.positionalKey),
+      players: mergeRosterPlayers(
+        homeTeam as never,
+        includeJourneymen,
+        live?.journeymen?.home[0]?.positionalKey,
+        live?.journeymen?.home.filter((j) => j.extra).length,
+      ),
     },
     awayTeam: {
       ...awayTeam,
-      players: mergeRosterPlayers(awayTeam as never, includeJourneymen, live?.journeymen?.away[0]?.positionalKey),
+      players: mergeRosterPlayers(
+        awayTeam as never,
+        includeJourneymen,
+        live?.journeymen?.away[0]?.positionalKey,
+        live?.journeymen?.away.filter((j) => j.extra).length,
+      ),
     },
     live,
     // RAU-44: the winnings persisted at live finish are surfaced ONLY once the

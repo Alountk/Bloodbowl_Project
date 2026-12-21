@@ -65,7 +65,14 @@ import {
   type CasualtyCause,
 } from "@/lib/livePhase";
 import { ensurePlayersForTeam } from "@/lib/players";
-import { isJourneymanOption, mergeRosterWithJourneymen, type ServedPlayer } from "@/lib/journeymen";
+import {
+  FIERCE_INNOCENTS_ID,
+  fierceInnocentsExtra,
+  isJourneymanOption,
+  mergeRosterWithJourneymen,
+  parsePersistedJourneymen,
+  type ServedPlayer,
+} from "@/lib/journeymen";
 import { brawlinBrutesRace } from "@/features/teams/data/skills";
 import type { PlayerEntry } from "@/features/teams/types";
 
@@ -254,6 +261,14 @@ async function materializeTeamRosters(
   return teams.map(({ id, treasury, coaching }) => ({ id, treasury, coaching }));
 }
 
+/** The «Novatos embravecidos» extras persisted at begin, per side (0 before it). */
+async function persistedExtraJourneymen(fixtureId: string): Promise<{ home: number; away: number }> {
+  const row = await prisma.liveMatch.findFirst({ where: { fixtureId }, select: { journeymen: true } });
+  const persisted = parsePersistedJourneymen(row?.journeymen ?? null);
+  const extraOf = (side: "home" | "away") => persisted?.[side].filter((j) => j.extra).length ?? 0;
+  return { home: extraOf("home"), away: extraOf("away") };
+}
+
 /**
  * Loads BOTH teams' served match rosters (roster-order merge + the race-bank
  * journeymen, `mergeRosterWithJourneymen`) — the same derivation the fixture
@@ -265,6 +280,8 @@ async function materializeTeamRosters(
 async function loadServedRosters(
   ctx: FixtureContext,
   journeymanKeys: { home?: string; away?: string } = {},
+  /** The «Novatos embravecidos» extras per side; omitted = the ones persisted at begin. */
+  extras?: { home: number; away: number },
 ): Promise<{
   home: ServedPlayer[];
   away: ServedPlayer[];
@@ -272,6 +289,7 @@ async function loadServedRosters(
    *  team rows already selected it; it used to be dropped. */
   raceIds: { home: string; away: string };
 }> {
+  const persistedExtras = extras ?? (await persistedExtraJourneymen(ctx.id));
   const [teamRows, players] = await Promise.all([
     prisma.team.findMany({
       where: { id: { in: [ctx.homeTeamId, ctx.awayTeamId] } },
@@ -293,7 +311,7 @@ async function loadServedRosters(
       },
     }),
   ]);
-  const servedFor = (teamId: string, positionalKey?: string): ServedPlayer[] => {
+  const servedFor = (teamId: string, positionalKey?: string, extra?: number): ServedPlayer[] => {
     const team = teamRows.find((t) => t.id === teamId);
     return mergeRosterWithJourneymen(
       {
@@ -302,14 +320,14 @@ async function loadServedRosters(
         roster: team?.roster,
         players: players.filter((p) => p.teamId === teamId),
       },
-      { positionalKey },
+      { positionalKey, extra },
     );
   };
   const raceIdFor = (teamId: string): string =>
     teamRows.find((t) => t.id === teamId)?.raceId ?? "human";
   return {
-    home: servedFor(ctx.homeTeamId, journeymanKeys.home),
-    away: servedFor(ctx.awayTeamId, journeymanKeys.away),
+    home: servedFor(ctx.homeTeamId, journeymanKeys.home, persistedExtras.home),
+    away: servedFor(ctx.awayTeamId, journeymanKeys.away, persistedExtras.away),
     raceIds: { home: raceIdFor(ctx.homeTeamId), away: raceIdFor(ctx.awayTeamId) },
   };
 }
@@ -974,7 +992,16 @@ export async function POST(
           return Response.json({ error: "Invalid journeyman position" }, { status: 400 });
         }
       }
-      const served = await loadServedRosters(ctx, requestedKeys);
+      // «Novatos embravecidos» (p. 150): a side that bought it fields 2D3+1 extra
+      // journeymen on top of the ones completing the 11 — rolled here, server-side.
+      const cart = parsePersistedInducements(row.inducements);
+      const boughtFierce = (side: "home" | "away") =>
+        (cart?.[side] ?? []).some((item) => item.id === FIERCE_INNOCENTS_ID && item.count > 0);
+      const extras = {
+        home: boughtFierce("home") ? fierceInnocentsExtra(rollD3(), rollD3()) : 0,
+        away: boughtFierce("away") ? fierceInnocentsExtra(rollD3(), rollD3()) : 0,
+      };
+      const served = await loadServedRosters(ctx, requestedKeys, extras);
       const journeymenSide = (side: "home" | "away") => {
         const jrny = served[side].filter((p) => p.journeyman);
         return jrny.length > 0 ? { count: jrny.length, names: jrny.map((p) => p.name) } : undefined;
@@ -985,7 +1012,12 @@ export async function POST(
       const persistedJourneymen = (side: "home" | "away") =>
         served[side]
           .filter((p) => p.journeyman)
-          .map((p) => ({ id: p.rosterPlayerId, name: p.name, positionalKey: p.positionalKey }));
+          .map((p) => ({
+            id: p.rosterPlayerId,
+            name: p.name,
+            positionalKey: p.positionalKey,
+            ...(p.extraJourneyman ? { extra: true as const } : {}),
+          }));
       // LM-21/LM-16: every kickoff die is rolled server-side here; any rolls in
       // the POST body are ignored. D3 for a minor deduction, the D6 keep pair
       // for a catastrophe, and the per-team 1D6 em + 1D6 fan rolls.

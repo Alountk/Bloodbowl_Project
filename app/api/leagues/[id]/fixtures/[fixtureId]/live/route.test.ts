@@ -765,6 +765,55 @@ describe("POST .../live — consent/retract/begin command handling", () => {
     expect(persisted.home.every((j: { positionalKey: string }) => j.positionalKey === "zombie-lineman")).toBe(true);
   });
 
+  it("«Novatos embravecidos» (p. 150): the buyer fields 2D3+1 extra journeymen on top of a full team, persisted flagged", async () => {
+    beginLiveMatchMock.mockResolvedValue({ seq: 3, view: liveView({ status: "live", viewerSide: "home" }) });
+    prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
+    prismaMock.liveMatch.findFirst.mockResolvedValue({
+      ...readyRow(2),
+      inducements: { home: [{ id: "fierce-innocents", count: 1 }], away: [] },
+    });
+    rollD6Mock.mockReturnValue(1);
+    rollD3Mock.mockReturnValue(2); // 2D3+1 = 5
+    prismaMock.team.findMany.mockResolvedValue([
+      { id: "home-t", treasury: 0, coaching: {}, raceId: "ogre", roster: roster11 },
+      { id: "away-t", treasury: 0, coaching: {}, raceId: "human", roster: roster11 },
+    ]);
+    prismaMock.player.findMany.mockResolvedValue([]);
+
+    const res = await POST(req({ type: "begin" }), {
+      params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }),
+    } as never);
+    expect(res.status).toBe(200);
+
+    const persisted = beginLiveMatchMock.mock.calls[0][0].journeymen;
+    expect(persisted.home).toHaveLength(5);
+    expect(persisted.home.every((j: { extra?: boolean }) => j.extra === true)).toBe(true);
+    expect(persisted.away).toEqual([]);
+    expect(beginLiveMatchMock.mock.calls[0][0].kickoff.journeymen.home.count).toBe(5);
+  });
+
+  it("a side that did not buy «Novatos embravecidos» fields no extras", async () => {
+    beginLiveMatchMock.mockResolvedValue({ seq: 3, view: liveView({ status: "live", viewerSide: "home" }) });
+    prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
+    prismaMock.liveMatch.findFirst.mockResolvedValue({
+      ...readyRow(2),
+      inducements: { home: [], away: [{ id: "wizard", count: 1 }] },
+    });
+    rollD6Mock.mockReturnValue(1);
+    rollD3Mock.mockReturnValue(2);
+    prismaMock.team.findMany.mockResolvedValue([
+      { id: "home-t", treasury: 0, coaching: {}, raceId: "ogre", roster: roster11 },
+      { id: "away-t", treasury: 0, coaching: {}, raceId: "human", roster: roster11 },
+    ]);
+    prismaMock.player.findMany.mockResolvedValue([]);
+
+    await POST(req({ type: "begin" }), {
+      params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }),
+    } as never);
+
+    expect(beginLiveMatchMock.mock.calls[0][0].journeymen).toEqual({ home: [], away: [] });
+  });
+
   it("rejects a begin whose journeyman position is not a 0-16 Lineman of the race", async () => {
     prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
     prismaMock.liveMatch.findFirst.mockResolvedValue(readyRow(2));

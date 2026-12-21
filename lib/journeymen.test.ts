@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  fierceInnocentsExtra,
   isJourneymanId,
   isJourneymanOption,
   JOURNEYMAN_LONER_SKILL,
@@ -400,5 +401,46 @@ describe("persisted journeyman position", () => {
   it("validates a position against the race's 0-16 Lineman options", () => {
     expect(isJourneymanOption("shambling-undead", "zombie-lineman")).toBe(true);
     expect(isJourneymanOption("human", "zombie-lineman")).toBe(false);
+  });
+});
+
+describe("Novatos embravecidos extra journeymen (p. 150)", () => {
+  const roster = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `r${i}`, name: `R${i}`, positionalKey: "lineman" }));
+  const team = (n: number) => ({ id: "t", raceId: "human", roster: roster(n), players: [] });
+
+  it("rolls 2D3+1: from 3 to 7", () => {
+    expect(fierceInnocentsExtra(1, 1)).toBe(3);
+    expect(fierceInnocentsExtra(3, 3)).toBe(7);
+  });
+
+  it("adds the extras AFTER the ones completing the 11, flagged apart", () => {
+    const served = mergeRosterWithJourneymen(team(9), { extra: 3 });
+    const journeymen = served.filter((p) => p.journeyman);
+    expect(journeymen).toHaveLength(5); // 2 to reach 11 + 3 extra
+    expect(journeymen.filter((p) => p.extraJourneyman).map((p) => p.rosterPlayerId)).toEqual([
+      "journeyman-t-3",
+      "journeyman-t-4",
+      "journeyman-t-5",
+    ]);
+  });
+
+  it("adds extras to a full team too, going above 16 on the sheet", () => {
+    const served = mergeRosterWithJourneymen(team(16), { extra: 4 });
+    expect(served).toHaveLength(20);
+    expect(served.filter((p) => p.extraJourneyman)).toHaveLength(4);
+  });
+
+  it("never serves extras without journeymen being included", () => {
+    expect(mergeRosterWithJourneymen(team(11), { includeJourneymen: false, extra: 3 })).toHaveLength(11);
+  });
+
+  it("keeps the extra flag when parsing persisted journeymen", () => {
+    const parsed = parsePersistedJourneymen({
+      home: [{ id: "journeyman-t-1", name: "A", extra: true }, { id: "journeyman-t-2", name: "B" }],
+      away: [],
+    });
+    expect(parsed?.home[0].extra).toBe(true);
+    expect(parsed?.home[1]).toEqual({ id: "journeyman-t-2", name: "B" });
   });
 });

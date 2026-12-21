@@ -552,6 +552,9 @@ export interface MatchPlayer {
   /** RAU-13: a match-only Journeyman (Novato) completing the lineup — no `Player`
    * row, never awarded PE. Absent/false on real roster players. */
   journeyman?: boolean;
+  /** «Novatos embravecidos» (p. 150): one of the EXTRA journeymen fielded on
+   * top of the ones that complete the 11. */
+  extraJourneyman?: boolean;
 }
 
 /** One team side of a match detail: identity, race, coach, and roster. */

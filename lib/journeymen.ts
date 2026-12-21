@@ -148,6 +148,8 @@ export interface PersistedJourneyman {
    * real choice for Shambling Undead). Absent for rows persisted before the
    * choice existed: they were fielded as the race's core Lineman. */
   positionalKey?: string;
+  /** True for the extra journeymen of «Novatos embravecidos» (p. 150). */
+  extra?: boolean;
 }
 
 /** The persisted per-side journeymen shape (`LiveMatch.journeymen`). */
@@ -181,6 +183,7 @@ export function parsePersistedJourneymen(value: unknown): PersistedJourneymen | 
         id: entry.id,
         name: entry.name,
         ...(typeof entry.positionalKey === "string" ? { positionalKey: entry.positionalKey } : {}),
+        ...(entry.extra === true ? { extra: true } : {}),
       });
     }
     return entries;
@@ -206,6 +209,18 @@ export interface ServedPlayer {
   missNextMatch: boolean;
   valueBonus: number;
   journeyman: boolean;
+  /** True ONLY for the extra journeymen of «Novatos embravecidos» (p. 150),
+   * fielded on top of the ones that complete the 11. */
+  extraJourneyman?: boolean;
+}
+
+/** The «Novatos embravecidos» inducement id (rulebook p. 150). */
+export const FIERCE_INNOCENTS_ID = "fierce-innocents";
+
+/** The extra journeymen «Novatos embravecidos» grants: 2D3+1 (p. 150), from the
+ * two 1D3 results. */
+export function fierceInnocentsExtra(d3a: number, d3b: number): number {
+  return d3a + d3b + 1;
 }
 
 /** The raw `Player`-row surface the merge overlays (no `journeyman` flag). Only
@@ -242,7 +257,7 @@ export interface TeamRosterInput {
  */
 export function mergeRosterWithJourneymen(
   team: TeamRosterInput,
-  opts: { includeJourneymen?: boolean; positionalKey?: string } = {},
+  opts: { includeJourneymen?: boolean; positionalKey?: string; extra?: number } = {},
 ): ServedPlayer[] {
   const entries = Array.isArray(team.roster) ? (team.roster as PlayerEntry[]) : [];
   let merged: ServedPlayer[];
@@ -281,15 +296,18 @@ export function mergeRosterWithJourneymen(
   if ((opts.includeJourneymen ?? true) === false) return merged;
 
   const available = merged.filter((p) => p.alive && !p.missNextMatch).length;
-  const missing = MIN_PLAYERS - available;
-  if (missing <= 0) return merged;
+  const missing = Math.max(0, MIN_PLAYERS - available);
+  // «Novatos embravecidos» (p. 150): extra journeymen AFTER the ones that
+  // complete the 11; they may take the sheet above 16.
+  const extra = Math.max(0, opts.extra ?? 0);
+  if (missing + extra === 0) return merged;
 
   const race = getRaceById(team.raceId);
   const positionalKey = journeymanPositional(race, opts.positionalKey)?.key ?? "lineman";
   // The roster's existing names (plus each journeyman's as it is generated) so
   // a journeyman never shares a name with a roster player or a fellow novato.
   const usedNames = new Set<string>(merged.map((p) => p.name).filter(Boolean));
-  for (let n = 1; n <= missing; n++) {
+  for (let n = 1; n <= missing + extra; n++) {
     const name = journeymanName(team.id, team.raceId, n, usedNames);
     usedNames.add(name);
     merged.push({
@@ -303,6 +321,7 @@ export function mergeRosterWithJourneymen(
       missNextMatch: false,
       valueBonus: 0,
       journeyman: true,
+      ...(n > missing ? { extraJourneyman: true } : {}),
     });
   }
   return merged;
