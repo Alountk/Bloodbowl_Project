@@ -228,7 +228,10 @@ describe("ActaDemoHarness — dual-view demo (perspective, real capture, persist
     expect(document.body.textContent).toMatch(/Sobornos ×1/);
 
     fireEvent.click(demoButton("Restablecer"));
-    // The wizard opens at the very first step (empty capture)…
+    // The wizard opens at the very first step: the line-up check (R0)…
+    expect(screen.getByRole("group", { name: "Paso 1 · Los Jugadores" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Avanzar a Los Hinchas" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
     expect(screen.getByRole("button", { name: "Tirar 1D3" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Avanzar al Clima" })).toBeTruthy();
     // …and the acta holds no pre-match facts until they are captured again.
@@ -441,6 +444,7 @@ const openWizard = () =>
 
 /** The four wizard steps as ONE coach (dice come from the queue). */
 const walkSequence = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
   fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
   fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
   fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D6" }));
@@ -877,7 +881,7 @@ describe("ActaDemoHarness — T11: dock captures land on the right cards (L44)",
  *   - the reload keeps BOTH coaches' captures: the finalized coach's sequence
  *     stays closed («Esperando al contrincante», no edit trigger) with their
  *     data on the acta, and the mid-way coach reopens the wizard on their
- *     SAME step (Paso 3 · Incentivos) with steps 1-2 marked ✓ from the
+ *     SAME step (Paso 4 · Incentivos) with steps 1-3 marked ✓ from the
  *     PERSISTED marks (the live roll marks die with the unmount);
  *   - the in-progress coach keeps the «Completar/Editar» trigger state (the
  *     fase1 flow: captures on file → «Editar»);
@@ -891,7 +895,7 @@ describe("ActaDemoHarness — T11: dock captures land on the right cards (L44)",
 /**
  * Coach A (Águilas, home) finishes the WHOLE sequence and Finaliza; coach B
  * (Colmillos, away) then walks steps 1-2 (fan 1, weather 5) and sits on
- * Paso 3 · Incentivos — the page reloads THERE (unmount + render). Dice
+ * Paso 4 · Incentivos — the page reloads THERE (unmount + render). Dice
  * queue: A fan 2 · weather 4 · toss 6, then B fan 1 · weather 5.
  */
 const reloadMidWizard = () => {
@@ -903,13 +907,14 @@ const reloadMidWizard = () => {
   walkSequence(); // coach A done → the waiting screen is up.
   fireEvent.click(perspective("Colmillos del Caos"));
   openWizard(); // «Completar secuencia pre-partido» — B is fresh.
+  fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
   fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
   fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
   fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D6" }));
   fireEvent.click(screen.getByRole("button", { name: "Avanzar a Incentivos" }));
   // B is mid-wizard on Paso 3 when the reload happens.
   expect(
-    within(wizard()).getByRole("group", { name: "Paso 3 · Incentivos" }),
+    within(wizard()).getByRole("group", { name: "Paso 4 · Incentivos" }),
   ).toBeTruthy();
   first.unmount();
   render(<ActaDemoHarness />);
@@ -1343,22 +1348,23 @@ describe("ActaDemoHarness — T13: reload mid-wizard with the second coach (L48)
       }),
     ).toBeTruthy();
 
-    // Reopening the wizard lands on B's SAME step: Paso 3 · Incentivos, with
+    // Reopening the wizard lands on B's SAME step: Paso 4 · Incentivos, with
     // steps 1-2 marked ✓ from the PERSISTED captures (fanRecorded/
     // weatherRecorded died with the unmount — the marks come from storage).
     openWizard();
     expect(
-      within(wizard()).getByRole("group", { name: "Paso 3 · Incentivos" }),
+      within(wizard()).getByRole("group", { name: "Paso 4 · Incentivos" }),
     ).toBeTruthy();
     const rail = screen.getByRole("list", { name: "Secuencia pre-partido" });
     const items = within(rail).getAllByRole("listitem");
     expect(items.map((item) => item.textContent)).toEqual([
-      "✓ 1 · Los Hinchas",
-      "✓ 2 · El Clima",
-      "3 · Incentivos",
-      "4 · Equipo pateador",
+      "✓ 1 · Los Jugadores",
+      "✓ 2 · Los Hinchas",
+      "✓ 3 · El Clima",
+      "4 · Incentivos",
+      "5 · Equipo pateador",
     ]);
-    expect(items[2].getAttribute("aria-current")).toBe("step");
+    expect(items[3].getAttribute("aria-current")).toBe("step");
 
     // A's data is kept on the acta report even while B is mid-way.
     expect(report().textContent).toContain(
@@ -1391,7 +1397,7 @@ describe("ActaDemoHarness — T13: reload mid-wizard with the second coach (L48)
     // …and the wizard continues at Paso 3: steps 1-2 are never re-asked.
     openWizard();
     expect(
-      within(wizard()).getByRole("group", { name: "Paso 3 · Incentivos" }),
+      within(wizard()).getByRole("group", { name: "Paso 4 · Incentivos" }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
 
@@ -1644,6 +1650,7 @@ describe("ActaDemoHarness — T28: «Plegarias a Nuffle» rolls feed the acta's 
     fireEvent.click(demoButton("Restablecer"));
     fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
     openWizard();
+    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D6" }));
@@ -1656,7 +1663,7 @@ describe("ActaDemoHarness — T28: «Plegarias a Nuffle» rolls feed the acta's 
       screen.getByRole("button", { name: "Avanzar a Plegarias a Nuffle" }),
     );
     const reveal = within(wizard()).getByRole("group", {
-      name: "Paso 4 · Plegarias a Nuffle",
+      name: "Paso 5 · Plegarias a Nuffle",
     });
     // T29 (user L95): manual entry + «Aceptar» lock — no die button here.
     const prayer = within(reveal).getByRole("group", {
@@ -1675,6 +1682,7 @@ describe("ActaDemoHarness — T28: «Plegarias a Nuffle» rolls feed the acta's 
     // The rival rolls their own weather die (per-side capture, S2c).
     fireEvent.click(perspective("Colmillos del Caos"));
     openWizard();
+    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D6" }));
@@ -1685,14 +1693,14 @@ describe("ActaDemoHarness — T28: «Plegarias a Nuffle» rolls feed the acta's 
     fireEvent.click(perspective("Águilas de Khemri"));
     openWizard();
     expect(
-      within(wizard()).getByRole("group", { name: "Paso 5 · Equipo pateador" }),
+      within(wizard()).getByRole("group", { name: "Paso 6 · Equipo pateador" }),
     ).toBeTruthy();
     const rail = screen.getByRole("list", { name: "Secuencia pre-partido" });
     expect(
       within(rail)
         .getAllByRole("listitem")
-        .map((item) => item.textContent)[3],
-    ).toBe("✓ 4 · Plegarias a Nuffle");
+        .map((item) => item.textContent)[4],
+    ).toBe("✓ 5 · Plegarias a Nuffle");
   });
 
   it("«Pase perfecto» (roll 10) pays the completion +2 SPP instead of +1 — the rolls reach the turn cards as activePrayers", () => {
@@ -1789,6 +1797,7 @@ describe("ActaDemoHarness — T29: the MANUAL prayer roll pays the blessing SPP 
    *  the auto-roll die button is retired from this step). */
   const acceptManualRoll = (roll: string) => {
     openWizard();
+    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D6" }));

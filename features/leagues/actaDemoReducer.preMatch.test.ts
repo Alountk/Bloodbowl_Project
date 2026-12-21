@@ -243,3 +243,43 @@ describe("kicking → match start (T9 · L39: the kickoff is resolved externally
     expect(next.kickoff.registered).toBe(false);
   });
 });
+
+describe("«Los Jugadores» line-up check (R0, rulebook p. 94)", () => {
+  const full: ActaDemoPreMatch = {
+    fans: {
+      home: { base: 4, dice: 2, total: 6 },
+      away: { base: 3, dice: 1, total: 4 },
+    },
+    weatherDice: { home: 3, away: 5 },
+    kickDice: { home: 6, away: 2 },
+    inducementsDone: { home: true, away: true },
+    kicking: "home",
+  };
+
+  it("commits ONLY the committing side's check and keeps the rival's", () => {
+    const fresh = actaDemoReducer(demoState("inicio"), { type: "reset", scenario: "inicio" });
+    expect(fresh.preMatch?.playersChecked).toEqual({ home: false, away: false });
+    const home = run({ step: "players", side: "home" }, fresh);
+    expect(home.preMatch?.playersChecked).toEqual({ home: true, away: false });
+    const both = run({ step: "players", side: "away" }, home);
+    expect(both.preMatch?.playersChecked).toEqual({ home: true, away: true });
+  });
+
+  it("a scenario (no live capture) counts as already checked", () => {
+    const state = run({ step: "players", side: "home" });
+    expect(state.preMatch?.playersChecked).toEqual({ home: true, away: true });
+  });
+
+  it("blocks the match start and a side's completion until that side checked", () => {
+    const pending = { ...full, playersChecked: { home: true, away: false } };
+    expect(preMatchComplete(pending)).toBe(false);
+    expect(sideCompleteOf(pending, "home")).toBe(true);
+    expect(sideCompleteOf(pending, "away")).toBe(false);
+    expect(preMatchComplete({ ...full, playersChecked: { home: true, away: true } })).toBe(true);
+  });
+
+  it("an older save without the field does not require the step", () => {
+    expect(preMatchComplete(full)).toBe(true);
+    expect(sideCompleteOf(full, "home")).toBe(true);
+  });
+});

@@ -69,6 +69,10 @@ export interface ActaDemoPreMatch {
   prayerRolls?: { home: number[]; away: number[] };
   /** Winner's decision: who kicks. */
   kicking: "home" | "away" | null;
+  /** R0 · «Los Jugadores»: per-side confirmation of the line-up check (journeymen
+   *  complete a short team to 11, rulebook p. 94). ADDITIVE optional field: a
+   *  save without it loads unchanged and does not require the step. */
+  playersChecked?: { home: boolean; away: boolean };
 }
 
 /**
@@ -295,6 +299,7 @@ function emptyPreMatch(): ActaDemoPreMatch {
     kickDice: { home: null, away: null },
     inducementsDone: { home: false, away: false },
     kicking: null,
+    playersChecked: { home: false, away: false },
   };
 }
 
@@ -315,7 +320,9 @@ export function preMatchComplete(preMatch: ActaDemoPreMatch | null): boolean {
     preMatch.inducementsDone.away &&
     preMatch.kickDice.home != null &&
     preMatch.kickDice.away != null &&
-    preMatch.kicking != null
+    preMatch.kicking != null &&
+    (preMatch.playersChecked == null ||
+      (preMatch.playersChecked.home && preMatch.playersChecked.away))
   );
 }
 
@@ -341,7 +348,8 @@ export function sideCompleteOf(
     preMatch.fans[side] != null &&
     preMatch.weatherDice[side] != null &&
     preMatch.inducementsDone[side] &&
-    preMatch.kickDice[side] != null
+    preMatch.kickDice[side] != null &&
+    (preMatch.playersChecked == null || preMatch.playersChecked[side])
   );
 }
 
@@ -618,7 +626,26 @@ export function actaDemoReducer(
       // the shared acta events (`fan_factor` merged, `weather` on the 2D6 sum)
       // derive from the merged per-side marks.
       const commit = action.commit;
-      const preMatch = state.preMatch ?? emptyPreMatch();
+      // A scenario (no live capture yet) is a match whose line-up check was
+      // already done; only a fresh sequence («Restablecer») starts it unchecked.
+      const preMatch =
+        state.preMatch ?? {
+          ...emptyPreMatch(),
+          playersChecked: { home: true, away: true },
+        };
+
+      if (commit.step === "players") {
+        return {
+          ...state,
+          preMatch: {
+            ...preMatch,
+            playersChecked: {
+              home: preMatch.playersChecked?.home === true || commit.side === "home",
+              away: preMatch.playersChecked?.away === true || commit.side === "away",
+            },
+          },
+        };
+      }
 
       if (commit.step === "fanRoll") {
         const rival: "home" | "away" = commit.side === "home" ? "away" : "home";

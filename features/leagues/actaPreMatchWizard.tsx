@@ -22,6 +22,9 @@ import {
 } from "@/lib/rules/inducements";
 import { STAR_PLAYERS, type StarPlayer } from "@/lib/rules/starPlayers";
 import { weatherFromRoll } from "@/lib/rules/weather";
+import { getRaceById } from "@/features/teams/data/races";
+import { MIN_PLAYERS } from "@/features/teams/roster";
+import { journeymenValue, linemanPositionalOf } from "@/lib/journeymen";
 
 import type { FanFactorLine } from "./actaPreMatch";
 import { sideCompleteOf } from "./actaDemoReducer";
@@ -53,9 +56,13 @@ export interface ActaPreMatchSnapshot {
   prayerRolls?: { home: number[]; away: number[] };
   /** Winner's decision: who kicks. */
   kicking: "home" | "away" | null;
+  /** Per-side confirmation of the «Los Jugadores» line-up check (R0). Optional:
+   *  a snapshot without it renders the sequence exactly as before. */
+  playersChecked?: { home: boolean; away: boolean };
 }
 
 export type PreMatchCommit =
+  | { step: "players"; side: "home" | "away" }
   | { step: "fanRoll"; side: "home" | "away"; line: FanFactorLine }
   | { step: "weatherRoll"; side: "home" | "away"; die: number }
   | { step: "inducements"; side: "home" | "away"; items: InducementCartItem[] }
@@ -79,7 +86,22 @@ export interface PreMatchFinance {
   away: PreMatchFinanceSide;
 }
 
+/** The line-up facts of one side for the «Los Jugadores» check (rulebook p. 94). */
+export interface PreMatchLineupSide {
+  /** Players able to play: alive and not out for this match. */
+  available: number;
+}
+
+/** Per-side line-up. Optional on the wizard: absent = no line-up step. */
+export interface PreMatchLineup {
+  home: PreMatchLineupSide;
+  away: PreMatchLineupSide;
+}
+
 export interface ActaPreMatchCaptureProps {
+  /** The line-up per side; when given, «Los Jugadores» opens the sequence and
+   *  completes the team with journeymen up to 11 (R0, rulebook p. 94). */
+  lineup?: PreMatchLineup;
   homeName: string;
   awayName: string;
   /** Dedicated-fans attribute per side (the +N in the attendance roll). */
@@ -141,6 +163,12 @@ const STEPS = [
   { name: "Equipo pateador", next: "Finalizar" },
 ] as const;
 
+/** R0 — the first step of every match: check the 11 available players. */
+const PLAYERS_STEP = {
+  name: "Los Jugadores",
+  next: "Avanzar a Los Hinchas",
+} as const;
+
 const PRAYERS_STEP = {
   name: "Plegarias a Nuffle",
   next: "Avanzar al Equipo pateador",
@@ -149,6 +177,8 @@ const PRAYERS_STEP = {
 /** Step descriptions (byte-identical pinned copy; the reveal step is the
  *  only new line). */
 const STEP_DESCRIPTIONS: Record<string, string> = {
+  "Los Jugadores":
+    "Comprueba tus 11 jugadores disponibles; si faltan, se completan con novatos.",
   "Los Hinchas": "La afición ocasional: aficionados dedicados + 1D3.",
   "El Clima": "Cada entrenador lanza 1D6; la suma (2D6) resuelve el clima.",
   Incentivos: "Compra lo que necesites con el dinero disponible",
@@ -664,6 +694,44 @@ function StarPlayerCard({
   );
 }
 
+/** R0 · «Los Jugadores»: the coach's own line-up check. Short of 11 available
+ * players, the missing ones are fielded as journeymen (rulebook p. 94): a
+ * Lineman with Loner (4+), free for the match, counted in the team value. */
+function LineupCheck({
+  teamLabel,
+  available,
+  raceId,
+}: {
+  teamLabel: string;
+  available: number;
+  raceId: string;
+}) {
+  const missing = Math.max(0, MIN_PLAYERS - available);
+  const lineman = linemanPositionalOf(getRaceById(raceId));
+  const added = journeymenValue(raceId, missing);
+  return (
+    <div className="mt-3 border border-navy/20 px-4 py-3" aria-label="Plantilla disponible">
+      <p className="font-display text-sm font-bold uppercase tracking-wide text-navy">
+        Tu plantilla · {teamLabel}
+      </p>
+      <p className="mt-1 text-sm text-ink">
+        Jugadores disponibles: {Math.min(available, MIN_PLAYERS)} de {MIN_PLAYERS}
+      </p>
+      {missing > 0 ? (
+        <p role="status" className="mt-2 text-sm font-semibold text-red">
+          Faltan {missing} {missing === 1 ? "jugador" : "jugadores"}: se{" "}
+          {missing === 1 ? "añade 1 novato" : `añaden ${missing} novatos`}
+          {lineman ? ` (${lineman.name}, Solitario 4+)` : ""}. Cuentan en el
+          valor del equipo
+          {added > 0 ? ` (+${formatMo(added)} M.O.)` : " (0 M.O.)"}.
+        </p>
+      ) : (
+        <p className="mt-2 text-sm text-navy">Plantilla completa: sin novatos.</p>
+      )}
+    </div>
+  );
+}
+
 export function ActaPreMatchWizard({
   homeName,
   awayName,
@@ -671,6 +739,7 @@ export function ActaPreMatchWizard({
   awayBase,
   viewerSide,
   finance,
+  lineup,
   snapshot,
   onCommit,
   dice = { d3: rollD3, d6: rollD6 },
@@ -694,7 +763,7 @@ export function ActaPreMatchWizard({
   const prayerCount =
     cart[viewerSide].find((item) => item.id === "prayers-to-nuffle")?.count ??
     0;
-  const steps =
+  const coreSteps =
     prayerCount > 0
       ? [
           STEPS[0],
@@ -704,6 +773,7 @@ export function ActaPreMatchWizard({
           STEPS[3],
         ]
       : [...STEPS];
+  const steps = lineup ? [PLAYERS_STEP, ...coreSteps] : coreSteps;
   // T29 (L95): the MANUAL 1D16 results — ONE slot per prayer bought, kept per
   // side. A non-null slot is ACCEPTED (locked — persisted through the
   // «prayersRoll» commit); an empty slot still holds its editable input. The
@@ -720,6 +790,7 @@ export function ActaPreMatchWizard({
   const prayerSlots = Math.max(prayerCount, acceptedRolls.length);
   const prayersDone = acceptedRolls.length >= prayerSlots;
   const stepDone = [
+    ...(lineup ? [snapshot.playersChecked?.[viewerSide] === true] : []),
     snapshot.fans[viewerSide] != null,
     snapshot.weather != null,
     snapshot.inducementsDone[viewerSide],
@@ -864,7 +935,9 @@ export function ActaPreMatchWizard({
     mayorSide !== viewerSide &&
     !snapshot.inducementsDone[mayorSide];
   const canAdvance =
-    step.name === "Los Hinchas"
+    step.name === PLAYERS_STEP.name
+      ? true
+      : step.name === "Los Hinchas"
       ? recordedFan
       : step.name === "El Clima"
         ? recordedWeather
@@ -876,6 +949,9 @@ export function ActaPreMatchWizard({
 
   const advance = () => {
     if (!canAdvance) return;
+    if (step.name === PLAYERS_STEP.name) {
+      onCommit({ step: "players", side: viewerSide });
+    }
     if (step.name === "Incentivos") {
       onCommit({
         step: "inducements",
@@ -950,6 +1026,14 @@ export function ActaPreMatchWizard({
             </h3>
             <p className="text-sm text-ink">{STEP_DESCRIPTIONS[step.name]}</p>
           </div>
+
+          {step.name === PLAYERS_STEP.name && lineup ? (
+            <LineupCheck
+              teamLabel={nameOf(viewerSide)}
+              available={lineup[viewerSide].available}
+              raceId={finance[viewerSide].raceId}
+            />
+          ) : null}
 
           {step.name === "Los Hinchas" ? (
             <DieCard
@@ -1371,9 +1455,11 @@ export function ActaPreMatchWizard({
           ) : null}
         </section>
 
-        <p className="border-t border-navy/10 px-5 py-2 text-xs text-ink">
-          Sustitutos: solo en liga — no aplica en esta demo
-        </p>
+        {lineup ? null : (
+          <p className="border-t border-navy/10 px-5 py-2 text-xs text-ink">
+            Sustitutos: solo en liga — no aplica en esta demo
+          </p>
+        )}
 
         {/* S7: forward-only — once a step is behind you, there is no way back. */}
         <footer className="flex items-center justify-between gap-3 border-t border-navy/15 px-5 py-4">

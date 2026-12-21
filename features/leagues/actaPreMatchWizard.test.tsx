@@ -1391,3 +1391,41 @@ describe("ActaPreMatchWizard — the weather table matches the rules engine", ()
     expect(active[0].querySelectorAll("td")[1].textContent).toBe(weatherFromRoll(sum).label);
   });
 });
+
+describe("ActaPreMatchWizard — «Los Jugadores» line-up check (R0, rulebook p. 94)", () => {
+  it("is absent without a line-up: the sequence starts at «Los Hinchas»", () => {
+    renderWizard();
+    expect(screen.queryByRole("group", { name: "Paso 1 · Los Jugadores" })).toBeNull();
+    expect(screen.getByRole("group", { name: "Paso 1 · Los Hinchas" })).toBeTruthy();
+  });
+
+  it("opens the sequence and adds journeymen when the team is short", () => {
+    const { onCommit } = renderWizard({
+      lineup: { home: { available: 9 }, away: { available: 11 } },
+    });
+    const first = screen.getByRole("group", { name: "Paso 1 · Los Jugadores" });
+    expect(first.textContent).toContain("Jugadores disponibles: 9 de 11");
+    expect(first.textContent).toMatch(/Faltan 2 jugadores: se añaden 2 novatos/);
+    expect(first.textContent).toContain("Solitario 4+");
+    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+    expect(onCommit).toHaveBeenCalledWith({ step: "players", side: "home" });
+    expect(screen.getByRole("group", { name: "Paso 2 · Los Hinchas" })).toBeTruthy();
+  });
+
+  it("reports a complete team without journeymen", () => {
+    renderWizard({
+      lineup: { home: { available: 11 }, away: { available: 11 } },
+    });
+    const first = screen.getByRole("group", { name: "Paso 1 · Los Jugadores" });
+    expect(first.textContent).toContain("Plantilla completa: sin novatos.");
+  });
+
+  it("shows journeymen of a Disposable Linemen team as 0 M.O. (p. 155)", () => {
+    renderWizard({
+      lineup: { home: { available: 10 }, away: { available: 11 } },
+      finance: { ...FINANCE, home: { ...FINANCE.home, raceId: "ogre" } },
+    });
+    const first = screen.getByRole("group", { name: "Paso 1 · Los Jugadores" });
+    expect(first.textContent).toContain("(0 M.O.)");
+  });
+});

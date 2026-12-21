@@ -33,7 +33,7 @@ import { ActaClosingSection } from "./actaClosure";
 import { demoClosingReport } from "./actaDemoClosing";
 import { LiveActionDock } from "./liveActionDock";
 import { withoutLiveDead } from "./liveActionEntry";
-import { MIN, PRE_MATCH_FINANCE, league, liveState, matchDetail, viewer } from "./actaFlow.fixtures";
+import { MIN, PRE_MATCH_FINANCE, PRE_MATCH_LINEUP, league, liveState, matchDetail, viewer } from "./actaFlow.fixtures";
 
 /**
  * Visual twin of the V2 live-acta flow, shared by the Storybook "Flujo
@@ -269,6 +269,7 @@ export function ActaFlow({
           awayBase={DEMO_FAN_BASES.away}
           viewerSide={state.viewerSide ?? "home"}
           finance={PRE_MATCH_FINANCE}
+          lineup={PRE_MATCH_LINEUP}
           open={preMatchOpen}
           onOpenChange={onPreMatchOpenChange}
           snapshot={{
@@ -292,6 +293,9 @@ export function ActaFlow({
               away: false,
             },
             kickDice: preMatch?.kickDice ?? { home: null, away: null },
+            // A scenario (no live capture) is a match whose earlier steps — the
+            // line-up check included — were already done.
+            playersChecked: preMatch == null ? { home: true, away: true } : preMatch.playersChecked,
             prayerRolls: preMatch?.prayerRolls,
             kicking: preMatch?.kicking ?? null,
           }}

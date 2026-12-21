@@ -39,6 +39,7 @@ const freshSequence = () => {
 
 /** The four wizard steps as ONE coach (dice mocked: 1D3→2, 1D6→5). */
 const walkSequence = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
   fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
   fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
   fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D6" }));
@@ -62,6 +63,7 @@ describe("ActaDemoHarness — Antes del partido (S6 · modal wizard)", () => {
     const rail = screen.getByRole("list", { name: "Secuencia pre-partido" });
     const items = within(rail).getAllByRole("listitem");
     expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/Los Jugadores/),
       expect.stringMatching(/Los Hinchas/),
       expect.stringMatching(/El Clima/),
       expect.stringMatching(/Incentivos/),
@@ -74,6 +76,7 @@ describe("ActaDemoHarness — Antes del partido (S6 · modal wizard)", () => {
     // S7 (forward-only, roll-locked): reach Paso 1 through a fresh sequence
     // instead of walking backwards — the rival never gets a line of its own.
     freshSequence();
+    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
     expect(document.body.textContent).toMatch(/Afición: 4 \+ 🎲2 = 6/);
@@ -143,6 +146,7 @@ describe("ActaDemoHarness — Antes del partido (S6 · modal wizard)", () => {
     const first = render(<ActaDemoHarness />);
     // S7: forward-only — reach Paso 1 via a fresh sequence, then roll.
     freshSequence();
+    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
     fireEvent.click(within(wizard()).getByRole("button", { name: "Tirar 1D3" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanzar al Clima" }));
     first.unmount();
