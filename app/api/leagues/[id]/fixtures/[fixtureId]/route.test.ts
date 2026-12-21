@@ -838,6 +838,58 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
     expect(body.liveWinnings).toBeNull();
   });
 
+  it("«Novatos embravecidos»: once begun, the served roster includes the persisted extra journeymen", async () => {
+    authMock.mockResolvedValue({ user: { id: "user-admin" } });
+    const roster = Array.from({ length: 11 }, (_, i) => ({
+      id: `p${i + 1}`,
+      name: `Lineman ${i + 1}`,
+      positionalKey: "lineman",
+    }));
+    const extra = (n: number) => ({ id: `journeyman-t1-${n}`, name: `X${n}`, positionalKey: "lineman", extra: true });
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      buildFixture({
+        homeScore: null,
+        awayScore: null,
+        liveMatch: {
+          id: "lm-1",
+          fixtureId: "f1",
+          status: "live",
+          half: 1,
+          turnNumber: 1,
+          activeSide: "home",
+          homeConsented: true,
+          awayConsented: true,
+          startedAt: null,
+          homeTurnMs: 0,
+          awayTurnMs: 0,
+          homeScore: 0,
+          awayScore: 0,
+          seq: 4,
+          paused: false,
+          clockStartedAt: null,
+          finishedAt: null,
+          journeymen: { home: [extra(1), extra(2), extra(3)], away: [] },
+          events: [],
+        },
+        homeTeam: {
+          id: "t1",
+          name: "Reavers",
+          raceId: "ogre",
+          userId: "user-1",
+          user: { id: "user-1", name: "Coach A", email: "a@x", avatar: null },
+          roster,
+          players: [],
+        },
+      }),
+    );
+
+    const res = await callGet();
+    const body = await res.json();
+    const players = body.homeTeam.players as { journeyman: boolean; extraJourneyman?: boolean }[];
+    expect(players).toHaveLength(14);
+    expect(players.filter((p) => p.journeyman && p.extraJourneyman)).toHaveLength(3);
+  });
+
   it("RAU-13: appends 11 - available Journeymen for an unplayed fixture (synthetic ids + flag + race lineman)", async () => {
     authMock.mockResolvedValue({ user: { id: "user-admin" } });
     // 10 alive roster players, no Player rows → 1 journeyman completes the lineup.

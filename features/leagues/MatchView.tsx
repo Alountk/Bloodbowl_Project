@@ -1233,16 +1233,23 @@ function JourneymenNotice({
   awayTeam: MatchTeamDetail;
 }) {
   const { t } = useI18n();
-  const homeCount = homeTeam.players.filter((p) => p.journeyman).length;
-  const awayCount = awayTeam.players.filter((p) => p.journeyman).length;
-  if (homeCount === 0 && awayCount === 0) return null;
+  const countOf = (team: MatchTeamDetail) => {
+    const journeymen = team.players.filter((p) => p.journeyman);
+    const extra = journeymen.filter((p) => p.extraJourneyman).length;
+    return { missing: journeymen.length - extra, extra };
+  };
+  const home = countOf(homeTeam);
+  const away = countOf(awayTeam);
+  if (home.missing + home.extra + away.missing + away.extra === 0) return null;
   return (
     <div
       data-testid="journeymen-notice"
       className="border-b border-red bg-background px-4 py-2 text-center text-sm font-bold text-red"
     >
-      {homeCount > 0 ? <p>{t("match.journeymenNotice", { count: homeCount })}</p> : null}
-      {awayCount > 0 ? <p>{t("match.journeymenNotice", { count: awayCount })}</p> : null}
+      {home.missing > 0 ? <p>{t("match.journeymenNotice", { count: home.missing })}</p> : null}
+      {home.extra > 0 ? <p>{t("match.journeymenExtraNotice", { count: home.extra })}</p> : null}
+      {away.missing > 0 ? <p>{t("match.journeymenNotice", { count: away.missing })}</p> : null}
+      {away.extra > 0 ? <p>{t("match.journeymenExtraNotice", { count: away.extra })}</p> : null}
     </div>
   );
 }
