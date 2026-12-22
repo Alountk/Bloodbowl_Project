@@ -16,7 +16,15 @@ import {
   parsePersistedJourneymen,
   type PlayerRowLike,
 } from "@/lib/journeymen";
-import { budgetForSide, raceRules, type InducementBudget } from "@/lib/rules/inducements";
+import {
+  budgetForSide,
+  cartCost,
+  fundsForSide,
+  raceRules,
+  type InducementBudget,
+  type InducementCartItem,
+  type SideFunds,
+} from "@/lib/rules/inducements";
 import { computeTeamTv } from "@/lib/result";
 
 /** The persisted team-row surface the derivation reads. */
@@ -87,4 +95,47 @@ export function fieldedJourneymenOf(persisted: unknown, side: "home" | "away"): 
   const parsed = parsePersistedJourneymen(persisted);
   if (!parsed) return undefined;
   return { count: parsed[side].length, positionalKey: parsed[side][0]?.positionalKey };
+}
+
+type Side = "home" | "away";
+
+/**
+ * The book's inducement order (p. 94): the higher-value side spends its own
+ * treasury FIRST; once it confirms, the lower-value side gets Δ value + what
+ * the rival spent + up to 50.000 of its own treasury (`fundsForSide`). Equal
+ * values: nobody spends treasury. `lowerMustWait` is true while the lower side
+ * would have to wait for the higher side's confirmation.
+ */
+export function inducementPlanOf(
+  home: TeamValueRow & { treasury: number },
+  away: TeamValueRow & { treasury: number },
+  opts: {
+    carts: { home: readonly InducementCartItem[]; away: readonly InducementCartItem[] };
+    done: { home: boolean; away: boolean };
+    fielded?: { home?: FieldedJourneymen; away?: FieldedJourneymen };
+  },
+): { higher: Side | null; lowerMustWait: boolean; funds: { home: SideFunds; away: SideFunds } } {
+  const rows = { home, away };
+  const value = {
+    home: currentTeamValue(home, { fielded: opts.fielded?.home }),
+    away: currentTeamValue(away, { fielded: opts.fielded?.away }),
+  };
+  const higher: Side | null = value.home === value.away ? null : value.home > value.away ? "home" : "away";
+  const spend = (side: Side) => cartCost(opts.carts[side], rows[side].raceId);
+  const fundsOf = (side: Side): SideFunds => {
+    const rival: Side = side === "home" ? "away" : "home";
+    return fundsForSide({
+      own: { value: value[side], treasury: rows[side].treasury },
+      rival: { value: value[rival], treasury: rows[rival].treasury },
+      // Only a CONFIRMED higher-side cart counts as the rival's spend.
+      rivalSpend: higher === rival && opts.done[rival] ? spend(rival) : 0,
+      ownSpend: spend(side),
+    });
+  };
+  const lower: Side | null = higher === null ? null : higher === "home" ? "away" : "home";
+  return {
+    higher,
+    lowerMustWait: higher !== null && lower !== null && !opts.done[higher],
+    funds: { home: fundsOf("home"), away: fundsOf("away") },
+  };
 }

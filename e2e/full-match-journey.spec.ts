@@ -433,12 +433,14 @@ test("full match journey: signup → teams → league → fixture → live match
         await expect(b.getByText(/Listo para empezar/).first()).toBeVisible();
         await expect(b.getByRole("button", { name: "Empezar partido" })).toBeVisible();
 
-        // Coach A owns the lower-TV team → the ready-phase purchase step (the
-        // richer rival never sees it). Budget = the |ΔTV| gap (620k − 550k).
+        // Book order (p. 94): the richer coach B chooses first; coach A (lower-TV
+        // team) waits, then gets the purchase step with the |ΔTV| gap (620k − 550k).
         await expect(a.getByRole("button", { name: "Empezar partido" })).toBeVisible();
+        await expect(b.getByTestId("inducement-purchase")).toBeVisible();
+        await expect(a.getByTestId("inducement-waiting")).toBeVisible();
+        await b.getByRole("button", { name: "Terminar mis incentivos" }).click();
         await expect(a.getByTestId("inducement-purchase")).toBeVisible();
         await expect(a.getByText(/Presupuesto disponible:/)).toBeVisible();
-        await expect(b.getByTestId("inducement-purchase")).toHaveCount(0);
 
         // Buy one Bloodweiser Keg (50k fits the 70k budget) and confirm.
         await a.getByRole("button", { name: "Añadir Barriles de Bloodweiser" }).click();

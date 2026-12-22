@@ -741,6 +741,10 @@ const es: Dict = {
   "match.inducements.maxReached": "Máximo alcanzado ({name}).",
   "match.inducements.cart": "Carrito actual",
   "match.inducements.notEligible": "Solo el entrenador del equipo con menor valor de equipo puede comprar incentivos.",
+  "match.inducements.waitHigher": "El equipo con mayor valoración está eligiendo sus incentivos. Espera a que acabe.",
+  "match.inducements.finish": "Terminar mis incentivos",
+  "match.inducements.finished": "Incentivos confirmados. Ya no se pueden cambiar.",
+  "match.inducements.breakdown": "Diferencia {delta} + gasto del rival {rival} + tu Tesorería {treasury} (M.O.)",
 
   // MVT-12/S2 — captura de tiradas de «Plegarias a Nuffle» en fase de listos (LM-33 recordPrayerRolls)
   "match.prayers.title": "Plegarias a Nuffle",
@@ -1678,6 +1682,10 @@ const en: Dict = {
   "match.inducements.maxReached": "Maximum reached ({name}).",
   "match.inducements.cart": "Current cart",
   "match.inducements.notEligible": "Only the coach of the lower team-value team may buy inducements.",
+  "match.inducements.waitHigher": "The higher team-value team is choosing its inducements. Wait for it to finish.",
+  "match.inducements.finish": "Finish my inducements",
+  "match.inducements.finished": "Inducements confirmed. They can no longer be changed.",
+  "match.inducements.breakdown": "Difference {delta} + rival spend {rival} + your treasury {treasury} (GP)",
 
   // MVT-12/S2 — ready-phase «Plegarias a Nuffle» roll capture (LM-33 recordPrayerRolls)
   "match.prayers.title": "Prayers to Nuffle",

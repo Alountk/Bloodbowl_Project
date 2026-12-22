@@ -12,6 +12,7 @@ import {
   declineConcedeLiveMatch,
   acceptConcedeLiveMatch,
   purchaseInducements,
+  confirmInducements,
   recordPrayerRolls,
   resetLiveMatch,
   expireStaleLiveMatches,
@@ -1873,8 +1874,15 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
   /** home = away TV (both 400k) → equal TVs, zero budget, no eligible side. */
   const equalTeams = [orcTeam, { ...orcTeam, id: "away-t" }];
 
+  const HOME_DONE = { home: true, away: false };
+  /** A ready row where the higher-value side (home) already confirmed, so the
+   * lower side (away, the default purchaser) may buy. */
+  function lowerReady(seq: number, cart: Record<string, unknown> = { home: [], away: [] }, rolls: unknown = null) {
+    return readyRow(seq, { ...cart, done: HOME_DONE }, rolls);
+  }
+
   function rowOf(overrides: Record<string, unknown>): Record<string, unknown> {
-    return { ...readyRow(5), ...overrides };
+    return { ...lowerReady(5), ...overrides };
   }
 
   const baseInput = {
@@ -1905,20 +1913,20 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
 
   it("persists the lower-TV side's cart (replace semantics) and publishes the new view", async () => {
     const { deps, liveMatchFindFirst, teamFindMany, updateMany, publish } = makeDeps(1);
-    liveMatchFindFirst.mockResolvedValue(readyRow(5));
+    liveMatchFindFirst.mockResolvedValue(lowerReady(5));
     teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
 
     const result = await purchaseInducements(baseInput, deps);
 
     expect(result.seq).toBe(6);
-    expect(result.view.inducements).toEqual({ home: [], away: [{ id: "bribes", count: 3 }] });
+    expect(result.view.inducements).toEqual({ home: [], away: [{ id: "bribes", count: 3 }], done: HOME_DONE });
     // The dedicated row-scoped write touches ONLY the cart column + the prayer
     // rolls column + the seq bump (LM-33 alignment: no prayers anywhere →
     // both roll arrays empty → Prisma.JsonNull).
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: "lm-1", seq: 5 },
       data: {
-        inducements: { home: [], away: [{ id: "bribes", count: 3 }] },
+        inducements: { home: [], away: [{ id: "bribes", count: 3 }], done: HOME_DONE },
         prayerRolls: Prisma.JsonNull,
         seq: 6,
       },
@@ -1933,7 +1941,7 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
   it("counts the journeymen a short team will field in its value (p. 94): a 9-player side levels with a full one", async () => {
     const { deps, liveMatchFindFirst, teamFindMany, updateMany } = makeDeps(1);
     // Not begun yet: no persisted journeymen, so the value derives them.
-    liveMatchFindFirst.mockResolvedValue({ ...readyRow(5), journeymen: null });
+    liveMatchFindFirst.mockResolvedValue({ ...lowerReady(5), journeymen: null });
     const linemen = (prefix: string, n: number) =>
       Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, name: `${prefix}${i}`, positionalKey: "lineman" }));
     teamFindMany.mockResolvedValue([
@@ -1947,35 +1955,95 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
 
   it("gives the |ΔTV| budget to the lower side (away 150k here — bribes @ 50k fit)", async () => {
     const { deps, liveMatchFindFirst, teamFindMany, updateMany } = makeDeps(1);
-    liveMatchFindFirst.mockResolvedValue(readyRow(5));
+    liveMatchFindFirst.mockResolvedValue(lowerReady(5));
     teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
     // 3 bribes @ 50k = exactly the 150k |ΔTV| budget → accepted.
     await expect(purchaseInducements(baseInput, deps)).resolves.toMatchObject({ seq: 6 });
     expect(updateMany).toHaveBeenCalledTimes(1);
   });
 
-  it("409s the higher-TV or equal-TV side (only the lower-TV coach may buy)", async () => {
+  it("409s a side with no budget: equal values leave nobody able to spend treasury", async () => {
     const { deps, liveMatchFindFirst, teamFindMany, updateMany, publish } = makeDeps(1);
-    liveMatchFindFirst.mockResolvedValue(readyRow(5));
-    // Higher-TV side (home, 400k) tries to buy on its own team.
-    teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
-    await expect(
-      purchaseInducements({ ...baseInput, side: "home" }, deps),
-    ).rejects.toMatchObject({ status: 409 });
-    // Equal TVs (both 400k) → no eligible side, even for a would-be away buyer.
+    liveMatchFindFirst.mockResolvedValue(lowerReady(5));
     teamFindMany.mockResolvedValue(equalTeams);
     await expect(purchaseInducements(baseInput, deps)).rejects.toMatchObject({ status: 409 });
+    await expect(purchaseInducements({ ...baseInput, side: "home" }, deps)).rejects.toMatchObject({ status: 409 });
     expect(updateMany).not.toHaveBeenCalled();
     expect(publish).not.toHaveBeenCalled();
   });
 
+  it("the HIGHER-value side buys first, with its own treasury as the budget (p. 94)", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, updateMany } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(readyRow(5)); // nobody confirmed
+    teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
+    // 4 bribes @ 100k = 400k: far over the 150k Δ, but inside home's 1.000.000 treasury.
+    await purchaseInducements({ ...baseInput, side: "home", items: [{ id: "bribes", count: 2 }] }, deps);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: "lm-1", seq: 5 },
+      data: { inducements: { home: [{ id: "bribes", count: 2 }], away: [] }, prayerRolls: Prisma.JsonNull, seq: 6 },
+    });
+    // Over its own treasury is still rejected.
+    teamFindMany.mockResolvedValue([{ ...orcTeam, treasury: 50_000 }, goblinTeam]);
+    await expect(
+      purchaseInducements({ ...baseInput, side: "home", items: [{ id: "bribes", count: 1 }] }, deps),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("the LOWER-value side waits: 409 until the higher side confirmed", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, updateMany, publish } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(readyRow(5)); // home has NOT confirmed
+    teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
+    await expect(purchaseInducements(baseInput, deps)).rejects.toMatchObject({
+      status: 409,
+      message: "the higher-value team has not confirmed yet",
+    });
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it("the lower side's budget is Δ + the rival's CONFIRMED spend + up to 50.000 of its treasury", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany } = makeDeps(1);
+    // home confirmed 1 bribe @ 100k → away has 150k Δ + 100k + 50k = 300k.
+    liveMatchFindFirst.mockResolvedValue(
+      readyRow(5, { home: [{ id: "bribes", count: 1 }], away: [], done: HOME_DONE }),
+    );
+    teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
+    // 6 bribes @ 50k (goblin) = 300k fits exactly; one more would not.
+    await expect(
+      purchaseInducements({ ...baseInput, items: [{ id: "bribes", count: 6 }] }, deps),
+    ).rejects.toMatchObject({ status: 400 }); // max per match, not budget
+    await expect(
+      purchaseInducements({ ...baseInput, items: [{ id: "extra-training", count: 3 }] }, deps),
+    ).resolves.toMatchObject({ seq: 6 }); // 3 × 100k = 300k
+    await expect(
+      purchaseInducements(
+        { ...baseInput, items: [{ id: "extra-training", count: 3 }, { id: "bribes", count: 1 }] },
+        deps,
+      ),
+    ).rejects.toMatchObject({ status: 400 }); // 350k > 300k
+  });
+
+  it("a confirmed cart is locked: the same side cannot change it again", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, updateMany } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(
+      readyRow(5, { home: [], away: [], done: { home: true, away: true } }),
+    );
+    teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
+    await expect(purchaseInducements(baseInput, deps)).rejects.toMatchObject({
+      status: 409,
+      message: "inducements already confirmed",
+    });
+    await expect(purchaseInducements({ ...baseInput, side: "home" }, deps)).rejects.toMatchObject({ status: 409 });
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
   it("rejects an over-budget / invalid cart with 400 and no mutation", async () => {
     const { deps, liveMatchFindFirst, teamFindMany, updateMany, publish } = makeDeps(1);
-    liveMatchFindFirst.mockResolvedValue(readyRow(5));
+    liveMatchFindFirst.mockResolvedValue(lowerReady(5));
     teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
-    // 2× extra-training @ 100k = 200k > 150k budget.
+    // 3× extra-training @ 100k = 300k > 200k (Δ 150k + 50k of its own treasury).
     await expect(
-      purchaseInducements({ ...baseInput, items: [{ id: "extra-training", count: 2 }] }, deps),
+      purchaseInducements({ ...baseInput, items: [{ id: "extra-training", count: 3 }] }, deps),
     ).rejects.toMatchObject({ status: 400 });
     // Unknown id.
     await expect(
@@ -1992,7 +2060,7 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
   it("REPLACES the side's cart while preserving the rival side's persisted cart", async () => {
     const { deps, liveMatchFindFirst, teamFindMany, updateMany, publish } = makeDeps(1);
     liveMatchFindFirst.mockResolvedValue(
-      readyRow(5, { home: [{ id: "bribes", count: 1 }], away: [] }),
+      lowerReady(5, { home: [{ id: "bribes", count: 1 }], away: [] }),
     );
     teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
 
@@ -2005,7 +2073,7 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: "lm-1", seq: 5 },
       data: {
-        inducements: { home: [{ id: "bribes", count: 1 }], away: [{ id: "biased-referee", count: 1 }] },
+        inducements: { home: [{ id: "bribes", count: 1 }], away: [{ id: "biased-referee", count: 1 }], done: HOME_DONE },
         prayerRolls: Prisma.JsonNull,
         seq: 6,
       },
@@ -2014,14 +2082,14 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
 
     // An EMPTY list clears the side's cart (replace-cart), again keeping home.
     liveMatchFindFirst.mockResolvedValue(
-      readyRow(5, { home: [{ id: "bribes", count: 1 }], away: [{ id: "biased-referee", count: 1 }] }),
+      lowerReady(5, { home: [{ id: "bribes", count: 1 }], away: [{ id: "biased-referee", count: 1 }] }),
     );
     updateMany.mockClear();
     await purchaseInducements({ ...baseInput, items: [] }, deps);
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: "lm-1", seq: 5 },
       data: {
-        inducements: { home: [{ id: "bribes", count: 1 }], away: [] },
+        inducements: { home: [{ id: "bribes", count: 1 }], away: [], done: HOME_DONE },
         prayerRolls: Prisma.JsonNull,
         seq: 6,
       },
@@ -2040,7 +2108,7 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
     it("KEEPS the recorded rolls when the new prayer count is unchanged-or-higher", async () => {
       const { deps, liveMatchFindFirst, teamFindMany, updateMany } = makeDeps(1);
       liveMatchFindFirst.mockResolvedValue(
-        readyRow(5, prayersCart(2), { home: [], away: [7, 12] }),
+        lowerReady(5, prayersCart(2), { home: [], away: [7, 12] }),
       );
       teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
 
@@ -2052,7 +2120,7 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
       expect(updateMany).toHaveBeenCalledWith({
         where: { id: "lm-1", seq: 5 },
         data: {
-          inducements: { home: [], away: [{ id: "prayers-to-nuffle", count: 2 }] },
+          inducements: { home: [], away: [{ id: "prayers-to-nuffle", count: 2 }], done: HOME_DONE },
           prayerRolls: { home: [], away: [7, 12] },
           seq: 6,
         },
@@ -2064,7 +2132,7 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
       const { deps, liveMatchFindFirst, teamFindMany, updateMany } = makeDeps(1);
       // Recorded length 2, new count 1 → below → cleared → nothing left anywhere.
       liveMatchFindFirst.mockResolvedValue(
-        readyRow(5, prayersCart(2), { home: [], away: [7, 12] }),
+        lowerReady(5, prayersCart(2), { home: [], away: [7, 12] }),
       );
       teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
 
@@ -2076,7 +2144,7 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
       expect(updateMany).toHaveBeenCalledWith({
         where: { id: "lm-1", seq: 5 },
         data: {
-          inducements: { home: [], away: [{ id: "prayers-to-nuffle", count: 1 }] },
+          inducements: { home: [], away: [{ id: "prayers-to-nuffle", count: 1 }], done: HOME_DONE },
           prayerRolls: Prisma.JsonNull,
           seq: 6,
         },
@@ -2087,7 +2155,7 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
     it("CLEARS the rolls when the prayers leave the cart (count 0) and keeps the rival's faces", async () => {
       const { deps, liveMatchFindFirst, teamFindMany, updateMany } = makeDeps(1);
       liveMatchFindFirst.mockResolvedValue(
-        readyRow(
+        lowerReady(
           5,
           { home: [], away: [{ id: "prayers-to-nuffle", count: 2 }, { id: "bribes", count: 1 }] },
           { home: [3], away: [7, 12] },
@@ -2104,7 +2172,7 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
       expect(updateMany).toHaveBeenCalledWith({
         where: { id: "lm-1", seq: 5 },
         data: {
-          inducements: { home: [], away: [{ id: "bribes", count: 1 }] },
+          inducements: { home: [], away: [{ id: "bribes", count: 1 }], done: HOME_DONE },
           prayerRolls: { home: [3], away: [] },
           seq: 6,
         },
@@ -2115,10 +2183,93 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
 
   it("409s on a stale seq (0 rows → concurrent purchase/begin won the race)", async () => {
     const { deps, liveMatchFindFirst, teamFindMany, publish } = makeDeps(0);
-    liveMatchFindFirst.mockResolvedValue(readyRow(5));
+    liveMatchFindFirst.mockResolvedValue(lowerReady(5));
     teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
     await expect(purchaseInducements(baseInput, deps)).rejects.toMatchObject({ status: 409 });
     expect(publish).not.toHaveBeenCalled();
+  });
+});
+
+describe("confirmInducements — the side's «done choosing» (p. 94 order)", () => {
+  const zeroCoaching = { rerolls: 0, dedicatedFans: 1, assistantCoaches: 0, cheerleaders: 0, apothecary: false };
+  const linemen = (prefix: string, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, name: `${prefix}${i}`, positionalKey: "lineman" }));
+  const high = { id: "home-t", raceId: "human", roster: linemen("h", 11), coaching: zeroCoaching, treasury: 500_000, players: [] };
+  const low = { id: "away-t", raceId: "human", roster: linemen("a", 11).slice(0, 8), coaching: zeroCoaching, treasury: 500_000, players: [] };
+  const input = { fixtureId: "f-1", homeTeamId: "home-t", awayTeamId: "away-t", side: "home" as const, now: 2000 };
+  const noJourneymen = { home: [], away: [] };
+  const row = (seq: number, inducements: unknown = null) => ({ ...readyRow(seq, inducements), journeymen: noJourneymen });
+
+  it("404s without a row and 409s unless the match is ready", async () => {
+    const { deps, liveMatchFindFirst, updateMany } = makeDeps(1);
+    await expect(confirmInducements(input, deps)).rejects.toMatchObject({ status: 404 });
+    liveMatchFindFirst.mockResolvedValue({ ...row(5), status: "live" });
+    await expect(confirmInducements(input, deps)).rejects.toMatchObject({ status: 409 });
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it("the higher-value side confirms first: persists its flag, keeps the carts, publishes the view", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, updateMany, publish } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(row(5, { home: [{ id: "bribes", count: 1 }], away: [] }));
+    teamFindMany.mockResolvedValue([high, low]);
+    const result = await confirmInducements(input, deps);
+    expect(result.seq).toBe(6);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: "lm-1", seq: 5 },
+      data: {
+        inducements: { home: [{ id: "bribes", count: 1 }], away: [], done: { home: true, away: false } },
+        seq: 6,
+      },
+    });
+    expect(publish.mock.calls[0][1]).toMatchObject({
+      seq: 6,
+      inducements: { done: { home: true, away: false } },
+      events: [],
+    });
+  });
+
+  it("the lower-value side cannot confirm before the higher one (409, no write)", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, updateMany, publish } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(row(5));
+    teamFindMany.mockResolvedValue([high, low]);
+    await expect(confirmInducements({ ...input, side: "away" }, deps)).rejects.toMatchObject({
+      status: 409,
+      message: "the higher-value team has not confirmed yet",
+    });
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it("the lower-value side confirms after the higher one", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, updateMany } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(row(5, { home: [], away: [], done: { home: true, away: false } }));
+    teamFindMany.mockResolvedValue([high, low]);
+    await confirmInducements({ ...input, side: "away" }, deps);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: "lm-1", seq: 5 },
+      data: { inducements: { home: [], away: [], done: { home: true, away: true } }, seq: 6 },
+    });
+  });
+
+  it("equal values: nobody waits, either side may confirm", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, updateMany } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(row(5));
+    teamFindMany.mockResolvedValue([high, { ...high, id: "away-t" }]);
+    await confirmInducements({ ...input, side: "away" }, deps);
+    expect(updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("409s a second confirmation and a stale seq", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, publish } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(row(5, { home: [], away: [], done: { home: true, away: false } }));
+    teamFindMany.mockResolvedValue([high, low]);
+    await expect(confirmInducements(input, deps)).rejects.toMatchObject({ status: 409 });
+    const stale = makeDeps(0);
+    stale.liveMatchFindFirst.mockResolvedValue(row(5));
+    stale.teamFindMany.mockResolvedValue([high, low]);
+    await expect(confirmInducements(input, stale.deps)).rejects.toMatchObject({ status: 409 });
+    expect(publish).not.toHaveBeenCalled();
+    expect(stale.publish).not.toHaveBeenCalled();
   });
 });
 

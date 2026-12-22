@@ -149,7 +149,7 @@ async function scheduleFixture(admin: Page, rival: Page, leagueId: string, fixtu
   expect(accepted.status()).toBe(200);
 }
 
-test("ready-phase inducement purchase: lower-TV coach buys; rival never sees the step", async ({
+test("ready-phase inducement purchase: the higher-TV coach confirms first, then the lower-TV coach buys", async ({
   browser,
 }) => {
   const tag = Date.now().toString(36);
@@ -176,11 +176,15 @@ test("ready-phase inducement purchase: lower-TV coach buys; rival never sees the
     // B's second consent flips the match to ready on BOTH pages.
     await expect(rival.getByText(/Listo para empezar/).first()).toBeVisible();
 
-    // The ADMIN is the lower-TV side → the purchase step appears with a
-    // positive budget; the rival (richer team) never sees it.
+    // Book order (p. 94): the richer RIVAL chooses first; the ADMIN (lower-TV
+    // side) waits until the rival confirms, then gets the purchase step.
+    await expect(rival.getByTestId("inducement-purchase")).toBeVisible();
+    await expect(admin.getByTestId("inducement-waiting")).toBeVisible();
+    await expect(admin.getByTestId("inducement-purchase")).toHaveCount(0);
+    await rival.getByRole("button", { name: "Terminar mis incentivos" }).click();
+    await expect(rival.getByText("Incentivos confirmados. Ya no se pueden cambiar.")).toBeVisible();
     await expect(admin.getByTestId("inducement-purchase")).toBeVisible();
     await expect(admin.getByText(/Presupuesto disponible:/)).toBeVisible();
-    await expect(rival.getByTestId("inducement-purchase")).toHaveCount(0);
 
     // Buy one Bloodweiser Keg (50k) through the REAL catalog controls. The
     // admin's budget is the TV gap: 11 linemen (550k) vs the rival's 9 linemen

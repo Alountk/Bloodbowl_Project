@@ -31,6 +31,7 @@ import {
   resolutionCasualtiesDone,
   resolutionJourneymenDone,
   purchaseInducements,
+  confirmInducements,
   recordPrayerRolls,
 } from "@/lib/liveStore";
 import { parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
@@ -682,6 +683,14 @@ type ControlCommand =
       items: { id: string; count: number }[];
     }
   | {
+      /** Book order (p. 94): the caller's «done choosing» for the inducement
+       * purchase. Locks that side's cart; the lower-value side may only confirm
+       * after the higher-value one. The route enforces the caller owns the
+       * side; the store enforces the order. */
+      type: "confirmInducements";
+      side: TeamSide;
+    }
+  | {
       /** LM-33: the ready-phase per-side prayer-roll capture — the caller
        * records THEIR OWN side's 1D16 faces (one per bought
        * `prayers-to-nuffle`). The route enforces the caller owns that side; the
@@ -839,6 +848,8 @@ function isControlCommand(value: unknown): value is ControlCommand {
             typeof (line as Record<string, unknown>).count === "number",
         )
       );
+    case "confirmInducements":
+      return c.side === "home" || c.side === "away";
     case "recordPrayerRolls":
       // LM-33: the caller's side + their rolled faces (SHAPE only: a number[]).
       // Face validation (1-16 ints, distinct, ≤ count, extension-only lock) is
@@ -1119,6 +1130,34 @@ export async function POST(
       if (status === 404) return Response.json({ error: "Not found" }, { status: 404 });
       if (status === 409) {
         const message = error instanceof Error ? error.message : "Cannot purchase in current state";
+        return Response.json({ error: message }, { status: 409 });
+      }
+      throw error;
+    }
+  }
+
+  // Book order (p. 94): the side's «done choosing» — own side only; the store
+  // enforces ready-only and that the lower-value side waits for the higher one.
+  if (command.type === "confirmInducements") {
+    const row = await prisma.liveMatch.findFirst({ where: { fixtureId } });
+    if (!row) return Response.json({ error: "Not found" }, { status: 404 });
+    if (side === null) {
+      return Response.json({ error: "No side to confirm" }, { status: 409 });
+    }
+    if (command.side !== side) {
+      return Response.json({ error: "Not your team" }, { status: 409 });
+    }
+    try {
+      const result = await confirmInducements(
+        { fixtureId, homeTeamId: ctx.homeTeamId, awayTeamId: ctx.awayTeamId, side: command.side, now },
+        deps,
+      );
+      return Response.json({ view: { ...result.view, viewerSide: side } }, { status: 200 });
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      if (status === 404) return Response.json({ error: "Not found" }, { status: 404 });
+      if (status === 409) {
+        const message = error instanceof Error ? error.message : "Cannot confirm in current state";
         return Response.json({ error: message }, { status: 409 });
       }
       throw error;

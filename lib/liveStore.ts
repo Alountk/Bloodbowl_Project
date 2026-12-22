@@ -83,9 +83,10 @@ import {
   type PersistedJourneyman,
   type PersistedJourneymen,
 } from "./journeymen";
-import { currentTeamValue, fieldedJourneymenOf, matchBudgetOf } from "./teamValue";
+import { currentTeamValue, fieldedJourneymenOf, inducementPlanOf, matchBudgetOf } from "./teamValue";
 import {
   emptyPersistedInducements,
+  inducementsConfirmed,
   getInducement,
   parsePersistedInducements,
   parsePrayerRolls,
@@ -976,32 +977,46 @@ export async function purchaseInducements(
     const awayTeam = byTeamId.get(input.awayTeamId);
     if (!homeTeam || !awayTeam) throw Object.assign(new Error("not found"), { status: 404 });
 
-    // IND-2: the budget is the |ΔTV| of the two SERVER-derived team values and
-    // belongs to the lower-TV side ONLY (equal TVs → side null → nobody buys).
-    const budget = matchBudgetOf(homeTeam, awayTeam, {
-      home: { fielded: fieldedJourneymenOf(row.journeymen, "home") },
-      away: { fielded: fieldedJourneymenOf(row.journeymen, "away") },
+    // Book order (p. 94): the HIGHER-value side spends its own treasury first;
+    // the LOWER-value side then gets Δ value + the rival's confirmed spend + up
+    // to 50.000 of its treasury. Everything is derived server-side from the
+    // persisted rows and carts, never from client input (IND-2). Equal values →
+    // nobody may spend treasury; a confirmed cart is locked.
+    const plan = inducementPlanOf(homeTeam, awayTeam, {
+      carts: current,
+      done: { home: inducementsConfirmed(current, "home"), away: inducementsConfirmed(current, "away") },
+      fielded: {
+        home: fieldedJourneymenOf(row.journeymen, "home"),
+        away: fieldedJourneymenOf(row.journeymen, "away"),
+      },
     });
-    if (budget.side !== input.side) {
-      throw Object.assign(new Error("only the lower-TV side may purchase"), { status: 409 });
+    const own = plan.funds[input.side];
+    if (own.kind === "empate") {
+      throw Object.assign(new Error("no inducement budget: equal team values"), { status: 409 });
+    }
+    if (inducementsConfirmed(current, input.side)) {
+      throw Object.assign(new Error("inducements already confirmed"), { status: 409 });
+    }
+    if (own.kind === "menor" && plan.lowerMustWait) {
+      throw Object.assign(new Error("the higher-value team has not confirmed yet"), { status: 409 });
     }
 
     const purchaser = input.side === "home" ? homeTeam : awayTeam;
     const validated = validateCart({
       items: input.items,
       raceId: purchaser.raceId,
-      budget: budget.budget,
+      budget: own.potencial,
     });
     if (!validated.ok) {
       throw Object.assign(new Error(validated.error), { status: 400 });
     }
 
     // Replace-cart: only THIS side's list is replaced; the rival's persisted
-    // cart survives untouched.
-    nextCart =
-      input.side === "home"
-        ? { home: validated.cart, away: current.away }
-        : { home: current.home, away: validated.cart };
+    // cart and the confirmation flags survive untouched.
+    nextCart = {
+      ...current,
+      [input.side]: validated.cart,
+    } as PersistedInducements;
 
     // LM-33: align THIS side's recorded rolls to the REPLACED cart — a prayer
     // count of 0 or below the recorded length clears the side's rolls
@@ -1036,6 +1051,89 @@ export async function purchaseInducements(
     { ...liveMatchRowToState(row), seq: row.seq + 1 },
     input.now,
     { viewerSide: input.side, inducements: nextCart, prayerRolls: nextRolls },
+  );
+  deps.hub.publish(input.fixtureId, { ...view, events: [] });
+  return { seq: row.seq + 1, view };
+}
+
+export interface ConfirmInducementsInput {
+  fixtureId: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  /** The confirming side — the ROUTE enforces the caller owns that team. */
+  side: TeamSide;
+  now: number;
+}
+
+/**
+ * The side's «done choosing» for the ready-phase inducement purchase (p. 94
+ * order). Locks that side's cart: the lower-value side's petty cash depends on
+ * what the higher-value side confirmed, so a confirmed cart never changes. The
+ * lower-value side cannot confirm before the higher-value one (409); with equal
+ * values nobody waits. Writes only the `inducements` column (flags ride inside
+ * it) + the seq bump under the optimistic guard, then publishes the new view.
+ */
+export async function confirmInducements(
+  input: ConfirmInducementsInput,
+  deps: StoreDeps,
+): Promise<{ seq: number; view: ReturnType<typeof toLiveViewState> }> {
+  const row = await deps.prisma.liveMatch.findFirst({ where: { fixtureId: input.fixtureId } });
+  if (!row) throw Object.assign(new Error("not found"), { status: 404 });
+  if (row.status !== "ready") {
+    throw Object.assign(new Error("confirm only when ready"), { status: 409 });
+  }
+
+  const current = parsePersistedInducements(row.inducements) ?? emptyPersistedInducements();
+  if (inducementsConfirmed(current, input.side)) {
+    throw Object.assign(new Error("inducements already confirmed"), { status: 409 });
+  }
+
+  let next: PersistedInducements = current;
+  await deps.prisma.$transaction(async (tx) => {
+    const teams = await tx.team.findMany({
+      where: { id: { in: [input.homeTeamId, input.awayTeamId] } },
+      select: {
+        id: true,
+        raceId: true,
+        roster: true,
+        coaching: true,
+        treasury: true,
+        players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
+      },
+    });
+    const byTeamId = new Map(teams.map((team) => [team.id, team]));
+    const homeTeam = byTeamId.get(input.homeTeamId);
+    const awayTeam = byTeamId.get(input.awayTeamId);
+    if (!homeTeam || !awayTeam) throw Object.assign(new Error("not found"), { status: 404 });
+
+    const done = {
+      home: inducementsConfirmed(current, "home"),
+      away: inducementsConfirmed(current, "away"),
+    };
+    const plan = inducementPlanOf(homeTeam, awayTeam, {
+      carts: current,
+      done,
+      fielded: {
+        home: fieldedJourneymenOf(row.journeymen, "home"),
+        away: fieldedJourneymenOf(row.journeymen, "away"),
+      },
+    });
+    if (plan.higher !== null && plan.higher !== input.side && plan.lowerMustWait) {
+      throw Object.assign(new Error("the higher-value team has not confirmed yet"), { status: 409 });
+    }
+
+    next = { ...current, done: { ...done, [input.side]: true } };
+    const updated = await tx.liveMatch.updateMany({
+      where: { id: row.id, seq: row.seq },
+      data: { inducements: next as unknown as Prisma.InputJsonValue, seq: row.seq + 1 },
+    });
+    if (updated.count === 0) throw Object.assign(new Error("seq conflict"), { status: 409 });
+  });
+
+  const view = toLiveViewState(
+    { ...liveMatchRowToState(row), seq: row.seq + 1 },
+    input.now,
+    { viewerSide: input.side, inducements: next },
   );
   deps.hub.publish(input.fixtureId, { ...view, events: [] });
   return { seq: row.seq + 1, view };
