@@ -1107,7 +1107,12 @@ describe("MatchView — ready-phase inducement purchase step (IND-2/3, LM-30/S2)
   function readyWithBudget(
     overrides: {
       inducementBudget?: { side: "home" | "away" | null; budget: number };
-      inducements?: { home: { id: string; count: number }[]; away: { id: string; count: number }[] } | null;
+      inducementPlan?: NonNullable<LiveMatchView["inducementPlan"]>;
+      inducements?: {
+        home: { id: string; count: number }[];
+        away: { id: string; count: number }[];
+        done?: { home: boolean; away: boolean };
+      } | null;
     } = {},
   ): MatchDetail {
     const raw = scheduledDetail();
@@ -1138,8 +1143,22 @@ describe("MatchView — ready-phase inducement purchase step (IND-2/3, LM-30/S2)
           home: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
           away: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
         },
-        inducements: overrides.inducements ?? { home: [], away: [] },
+        // The book order (p. 94): by default the richer AWAY side already
+        // confirmed, so the lower HOME coach may buy.
+        inducements: {
+          ...(overrides.inducements ?? { home: [], away: [] }),
+          done: overrides.inducements?.done ?? { home: false, away: true },
+        },
         inducementBudget: overrides.inducementBudget ?? { side: "home", budget: 300_000 },
+        inducementPlan:
+          overrides.inducementPlan ??
+          (overrides.inducementBudget?.side === null
+            ? { higher: null, lowerMustWait: false, funds: { kind: "empate", potencial: 0, spent: 0, restante: 0 } }
+            : {
+                higher: "away",
+                lowerMustWait: false,
+                funds: { kind: "menor", delta: 300_000, rivalSpend: 0, treasuryUsed: 0, potencial: 300_000, spent: 0, restante: 300_000 },
+              }),
         events: [],
       } as LiveMatchView,
     };
@@ -1162,17 +1181,6 @@ describe("MatchView — ready-phase inducement purchase step (IND-2/3, LM-30/S2)
     // is nurgle-only) — listInducements filters via isEligible.
     expect(screen.queryByText(/Médico de la Peste/)).toBeNull();
     expect(screen.queryByText(/Asistente de Morgue/)).toBeNull();
-  });
-
-  it("does NOT render the purchase step for the rival coach", async () => {
-    stubLiveEventSource();
-    // u2 = away coach (the RICHER team) → session-derived viewerSide "away",
-    // but the budget belongs to home → no step.
-    vi.mocked(useSession).mockReturnValue({ data: { user: { id: "u2" } } } as never);
-    stubMatch(readyWithBudget());
-    renderPlayed();
-    expect(await screen.findByText(/Listo para empezar/)).toBeTruthy();
-    expect(screen.queryByTestId("inducement-purchase")).toBeNull();
   });
 
   it("does NOT render the purchase step for a spectator (no side)", async () => {
@@ -1201,6 +1209,103 @@ describe("MatchView — ready-phase inducement purchase step (IND-2/3, LM-30/S2)
     renderPlayed();
     expect(await screen.findByText(/Listo para empezar/)).toBeTruthy();
     expect(screen.queryByTestId("inducement-purchase")).toBeNull();
+  });
+
+  describe("book order (p. 94): the higher-value team buys first", () => {
+    const livePosts = (fetchMock: ReturnType<typeof vi.fn>) =>
+      fetchMock.mock.calls
+        .filter((c) => String(c[0]).endsWith("/live") && (c[1] as { method?: string })?.method === "POST")
+        .map((c) => JSON.parse((c[1] as { body: string }).body) as { type: string; side?: string });
+
+    it("the LOWER side waits with a message while the higher side has not confirmed (no purchase step)", async () => {
+      stubLiveEventSource();
+      stubMatch(
+        readyWithBudget({
+          inducements: { home: [], away: [], done: { home: false, away: false } },
+          inducementPlan: {
+            higher: "away",
+            lowerMustWait: true,
+            funds: { kind: "menor", delta: 300_000, rivalSpend: 0, treasuryUsed: 0, potencial: 300_000, spent: 0, restante: 300_000 },
+          },
+        }),
+      ); // u1 = home = the lower side
+      renderPlayed();
+      expect(await screen.findByText(/Listo para empezar/)).toBeTruthy();
+      expect(
+        screen.getByText("El equipo con mayor valoración está eligiendo sus incentivos. Espera a que acabe."),
+      ).toBeTruthy();
+      expect(screen.queryByTestId("inducement-purchase")).toBeNull();
+    });
+
+    it("the HIGHER side buys first with its own treasury as the budget", async () => {
+      stubLiveEventSource();
+      vi.mocked(useSession).mockReturnValue({ data: { user: { id: "u2" } } } as never); // away = higher
+      stubMatch(
+        readyWithBudget({
+          inducements: { home: [], away: [], done: { home: false, away: false } },
+          inducementPlan: {
+            higher: "away",
+            lowerMustWait: true,
+            funds: { kind: "mayor", potencial: 900_000, spent: 0, restante: 900_000 },
+          },
+        }),
+      );
+      renderPlayed();
+      expect(await screen.findByTestId("inducement-purchase")).toBeTruthy();
+      expect(screen.getByText(/Presupuesto disponible: 900\.000/)).toBeTruthy();
+      expect(screen.queryByText(/está eligiendo sus incentivos/)).toBeNull();
+    });
+
+    it("the lower side's panel breaks the budget down: difference + rival spend + own treasury", async () => {
+      stubLiveEventSource();
+      stubMatch(
+        readyWithBudget({
+          inducementPlan: {
+            higher: "away",
+            lowerMustWait: false,
+            funds: { kind: "menor", delta: 80_000, rivalSpend: 50_000, treasuryUsed: 10_000, potencial: 140_000, spent: 0, restante: 140_000 },
+          },
+        }),
+      );
+      renderPlayed();
+      const panel = await screen.findByTestId("inducement-purchase");
+      expect(within(panel).getByText(/Presupuesto disponible: 140\.000/)).toBeTruthy();
+      expect(panel.textContent).toMatch(/Diferencia 80\.000/);
+      expect(panel.textContent).toMatch(/gasto del rival 50\.000/);
+      expect(panel.textContent).toMatch(/tu Tesorería 10\.000/);
+    });
+
+    it("«Terminar mis incentivos» sends confirmInducements for the viewer's side", async () => {
+      stubLiveEventSource();
+      stubMatch(readyWithBudget());
+      const fetchMock = vi.fn((url: string) =>
+        Promise.resolve(
+          /\/live$/.test(url)
+            ? { ok: true, status: 200, json: () => Promise.resolve({ view: { seq: 3, status: "ready", viewerSide: "home", inducements: { home: [], away: [], done: { home: true, away: true } } } }) }
+            : { ok: true, status: 200, json: () => Promise.resolve(readyWithBudget()) },
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      renderPlayed();
+      await screen.findByTestId("inducement-purchase");
+      fireEvent.click(screen.getByRole("button", { name: "Terminar mis incentivos" }));
+      await waitFor(() => expect(livePosts(fetchMock)).toContainEqual({ type: "confirmInducements", side: "home" }));
+    });
+
+    it("once confirmed the cart is locked: no add/remove/save, and a status says so", async () => {
+      stubLiveEventSource();
+      stubMatch(
+        readyWithBudget({ inducements: { home: [{ id: "bribes", count: 1 }], away: [], done: { home: true, away: true } } }),
+      );
+      renderPlayed();
+      const panel = await screen.findByTestId("inducement-purchase");
+      expect(within(panel).getByText("Incentivos confirmados. Ya no se pueden cambiar.")).toBeTruthy();
+      expect((screen.getByRole("button", { name: "Añadir Mago" }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.queryByRole("button", { name: "Terminar mis incentivos" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Reemplazar incentivos/i })).toBeNull();
+      // The confirmed cart still shows.
+      expect(within(panel).getByText(/1× Sobornos/)).toBeTruthy();
+    });
   });
 
   it("adds/removes cart lines with maxPerMatch and blocks an over-budget confirm", async () => {
@@ -1390,7 +1495,7 @@ describe("MatchView — ready-phase inducement purchase step (IND-2/3, LM-30/S2)
           home: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
           away: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
         },
-        inducements: { home: [], away: [] },
+        inducements: { home: [], away: [], done: { home: false, away: true } },
         events: [],
       }),
     );
@@ -2833,8 +2938,13 @@ describe("MatchView — ready-phase prayer rolls capture (MVT-12/S2)", () => {
           home: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
           away: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
         },
-        inducements: { home: overrides.cart ?? [], away: [] },
+        inducements: { home: overrides.cart ?? [], away: [], done: { home: false, away: true } },
         inducementBudget: { side: "home", budget: 300_000 },
+        inducementPlan: {
+          higher: "away",
+          lowerMustWait: false,
+          funds: { kind: "menor", delta: 300_000, rivalSpend: 0, treasuryUsed: 0, potencial: 300_000, spent: 0, restante: 300_000 },
+        },
         prayerRolls: overrides.prayerRolls ?? null,
         events: [],
       } as LiveMatchView,
@@ -2895,7 +3005,7 @@ describe("MatchView — ready-phase prayer rolls capture (MVT-12/S2)", () => {
         home: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
         away: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false },
       },
-      inducements: { home: [{ id: "prayers-to-nuffle", count: 1 }], away: [] },
+      inducements: { home: [{ id: "prayers-to-nuffle", count: 1 }], away: [], done: { home: false, away: true } },
       prayerRolls,
     };
   }

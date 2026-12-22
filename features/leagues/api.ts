@@ -1,7 +1,7 @@
 import type { Team } from "@/features/teams/types";
 import type { CasualtyCause } from "@/lib/livePhase";
 import type { RulesetDto } from "@/lib/rulesets";
-import type { InducementBudget, PersistedInducements, PersistedPrayerRolls } from "@/lib/rules/inducements";
+import type { InducementBudget, PersistedInducements, PersistedPrayerRolls, SideFunds } from "@/lib/rules/inducements";
 import type { InducementSnapshot } from "@/lib/liveStore";
 
 /** Lifecycle state of a league: joinable/open, locked after a season starts, or
@@ -659,6 +659,14 @@ export interface LiveMatchView extends LiveMatchViewState {
    * TVs are equal). Fixture-GET only — the step gates on it without trusting
    * client-computed TV (the purchase command re-derives and enforces it). */
   inducementBudget?: InducementBudget | null;
+  /** Book order (p. 94), served per viewer by the fixture GET: who spends first,
+   * whether the lower side still waits, and the viewer's OWN funds (null for a
+   * spectator). Never carries the rival's treasury. */
+  inducementPlan?: {
+    higher: "home" | "away" | null;
+    lowerMustWait: boolean;
+    funds: SideFunds | null;
+  } | null;
 }
 
 /**
@@ -844,6 +852,13 @@ export type LiveCommand =
       type: "purchaseInducements";
       side: "home" | "away";
       items: { id: string; count: number }[];
+    }
+  | {
+      /** Book order (p. 94): the caller's «done choosing» for the inducement
+       * purchase — locks that side's cart. 409 when the lower-value side tries
+       * before the higher-value one, or when already confirmed. */
+      type: "confirmInducements";
+      side: "home" | "away";
     }
   | {
       /** LM-33: the ready-phase per-side prayer-roll capture — the caller

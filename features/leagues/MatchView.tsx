@@ -17,7 +17,13 @@ import {
   type InducementCartItem,
   type PersistedInducements,
 } from "@/lib/rules";
-import { matchActivePrayersFromRolls, resolvePrayerRoll, type MatchActivePrayers } from "@/lib/rules/inducements";
+import {
+  inducementsConfirmed,
+  matchActivePrayersFromRolls,
+  resolvePrayerRoll,
+  type MatchActivePrayers,
+  type SideFunds,
+} from "@/lib/rules/inducements";
 import { deriveTeamStats, type TeamStats } from "@/lib/liveFeed";
 import { can } from "@/lib/permissions";
 import { createShareLink, getMatchDetail, resetLiveMatch, type LiveMatchView, type LiveMatchViewState, type LiveCommand, type MatchDetail, type MatchTeamDetail } from "./api";
@@ -583,16 +589,23 @@ function PrayerRollsBlock({
  */
 function InducementPurchasePanel({
   budget,
+  funds,
+  locked,
   raceId,
   persisted,
   prayerRolls,
   submitting,
   error,
   onPurchase,
+  onFinish,
   onRecordPrayerRolls,
 }: {
   /** The server-derived eligible side + |ΔTV| budget (IND-2, fixture GET). */
   budget: Extract<InducementBudget, { side: "home" | "away" }>;
+  /** The viewer's funds (p. 94): the lower side shows how its petty cash adds up. */
+  funds: SideFunds;
+  /** The side already confirmed its inducements: the cart is read-only. */
+  locked: boolean;
   /** The eligible team's race — effective costs + eligibility resolve on it. */
   raceId: string;
   /** The persisted cart of the eligible side ([] = nothing bought yet). */
@@ -603,6 +616,8 @@ function InducementPurchasePanel({
   error: string | null;
   /** Fires the replace-cart purchase command for the eligible side. */
   onPurchase: (items: InducementCartItem[]) => void;
+  /** «Terminar mis incentivos»: confirms the side and locks its cart. */
+  onFinish: () => void;
   /** Commits the FULL new rolls array through `recordPrayerRolls` (LM-33). */
   onRecordPrayerRolls: (rolls: number[]) => Promise<{ ok: boolean; error?: string }>;
 }) {
@@ -615,7 +630,7 @@ function InducementPurchasePanel({
   const offered = listInducements().filter((e) => isEligible(e, raceId));
   const cost = cartCost(draft, raceId);
   const overBudget = cost > budget.budget;
-  const canSubmit = !submitting && draft.length > 0 && !overBudget;
+  const canSubmit = !submitting && !locked && draft.length > 0 && !overBudget;
 
   const add = (id: string) => {
     setLocalError(null);
@@ -659,6 +674,16 @@ function InducementPurchasePanel({
         </p>
       </div>
 
+      {funds.kind === "menor" ? (
+        <p className="mt-1 text-xs text-slate-600 tabular-nums">
+          {t("match.inducements.breakdown", {
+            delta: funds.delta.toLocaleString("es-ES"),
+            rival: funds.rivalSpend.toLocaleString("es-ES"),
+            treasury: funds.treasuryUsed.toLocaleString("es-ES"),
+          })}
+        </p>
+      ) : null}
+
       {offered.length === 0 ? (
         <p className="mt-2 text-sm text-slate-600">{t("match.inducements.noneForRace")}</p>
       ) : (
@@ -685,7 +710,7 @@ function InducementPurchasePanel({
                     type="button"
                     aria-label={t("match.inducements.remove", { name: entry.displayName })}
                     onClick={() => remove(entry.id)}
-                    disabled={count === 0 || submitting}
+                    disabled={count === 0 || submitting || locked}
                     className="flex h-6 w-6 items-center justify-center rounded border border-navy text-navy hover:bg-background disabled:opacity-30"
                   >
                     −
@@ -694,7 +719,7 @@ function InducementPurchasePanel({
                     type="button"
                     aria-label={t("match.inducements.add", { name: entry.displayName })}
                     onClick={() => add(entry.id)}
-                    disabled={atMax || submitting}
+                    disabled={atMax || submitting || locked}
                     className="flex h-6 w-6 items-center justify-center rounded border border-navy bg-navy text-white hover:bg-navy-hover disabled:opacity-30"
                   >
                     +
@@ -739,21 +764,38 @@ function InducementPurchasePanel({
             </p>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => onPurchase(draft)}
-          disabled={!canSubmit}
-          aria-disabled={submitting ? true : undefined}
-          className="rounded-md bg-navy px-4 py-2 text-sm font-black uppercase tracking-wide text-white hover:bg-navy-hover disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {submitting
-            ? t("match.inducements.purchasing")
-            : persisted.length > 0
-              ? t("match.inducements.replace")
-              : t("match.inducements.confirm")}
-        </button>
+        {locked ? null : (
+          <span className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onPurchase(draft)}
+              disabled={!canSubmit}
+              aria-disabled={submitting ? true : undefined}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-black uppercase tracking-wide text-white hover:bg-navy-hover disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {submitting
+                ? t("match.inducements.purchasing")
+                : persisted.length > 0
+                  ? t("match.inducements.replace")
+                  : t("match.inducements.confirm")}
+            </button>
+            <button
+              type="button"
+              onClick={onFinish}
+              disabled={submitting}
+              className="rounded-md border border-navy px-4 py-2 text-sm font-black uppercase tracking-wide text-navy hover:bg-background disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {t("match.inducements.finish")}
+            </button>
+          </span>
+        )}
       </div>
 
+      {locked ? (
+        <p role="status" className="mt-2 text-xs font-semibold text-navy">
+          {t("match.inducements.finished")}
+        </p>
+      ) : null}
       {submitting ? (
         <p role="status" className="mt-2 text-xs font-semibold text-slate-600">
           {t("match.inducements.purchasing")}
@@ -1457,39 +1499,56 @@ function LiveActiveMatch({
       />
     ) : null;
 
-  // LM-30/S2: the ready-phase purchase step. The ELIGIBLE side + budget are
-  // FIXTURE-GET data (`live.inducementBudget` — the fixture GET derives it
-  // server-side over the persisted team rows, IND-2). The fixture GET is the
-  // stable source (the SSE `state` merge carries only live-transition frames,
-  // which omit the budget); the CURRENT persisted cart is read from the
-  // SSE-fresh state when present (`state.inducements` rides the purchase POST
-  // view + snapshot), falling back to the fixture GET's cart. The step renders
-  // for the lower-TV coach ONLY while `ready`; equal TVs →
-  // `{side:null,budget:0}` → no step. The server command re-derives and
-  // enforces this budget, so the UI gate is display-only (never a forgery
-  // surface).
-  const inducementBudget =
-    live != null && "inducementBudget" in live ? live.inducementBudget ?? null : null;
-  const purchaseStepEligible =
-    state.status === "ready" &&
-    state.viewerSide != null &&
-    inducementBudget != null &&
-    inducementBudget.side === state.viewerSide &&
-    inducementBudget.budget > 0;
-  const eligibleRaceId =
-    inducementBudget?.side === "away"
-      ? awayTeam.raceId
-      : inducementBudget?.side === "home"
-        ? homeTeam.raceId
-        : null;
+  // Ready-phase purchase step, in the book's order (p. 94): the HIGHER-value
+  // side buys first with its own treasury; the LOWER-value side then buys with
+  // Δ + the rival's confirmed spend + up to 50.000 of its own treasury, and
+  // waits (message, no step) until the higher side confirms. The plan is
+  // FIXTURE-GET data (`live.inducementPlan`, served per viewer — a coach only
+  // gets their OWN funds); the carts and the per-side `done` flags are read from
+  // the SSE-fresh state when present (they ride the purchase/confirm POST view
+  // and snapshot), falling back to the fixture GET's. The server re-derives and
+  // enforces everything, so this gate is display-only (never a forgery surface).
+  const inducementPlan =
+    live != null && "inducementPlan" in live ? live.inducementPlan ?? null : null;
   const currentCart: PersistedInducements | null =
     state.inducements ??
     (live != null && "inducements" in live ? live.inducements ?? null : null) ??
     null;
+  const ownFunds: SideFunds | null = inducementPlan?.funds ?? null;
+  const purchaseStepEligible =
+    state.status === "ready" &&
+    state.viewerSide != null &&
+    ownFunds != null &&
+    ownFunds.kind !== "empate";
+  const higherSide = inducementPlan?.higher ?? null;
+  // The viewer is the lower side and the higher side has not confirmed yet.
+  const lowerWaiting =
+    purchaseStepEligible &&
+    higherSide != null &&
+    higherSide !== state.viewerSide &&
+    !inducementsConfirmed(currentCart, higherSide);
+  const eligibleRaceId =
+    state.viewerSide === "away"
+      ? awayTeam.raceId
+      : state.viewerSide === "home"
+        ? homeTeam.raceId
+        : null;
   const eligibleSidePersisted: InducementCartItem[] =
-    currentCart != null && inducementBudget != null && inducementBudget.side != null
-      ? currentCart[inducementBudget.side] ?? []
-      : [];
+    currentCart != null && state.viewerSide != null ? currentCart[state.viewerSide] ?? [] : [];
+  const ownInducementsLocked =
+    state.viewerSide != null && inducementsConfirmed(currentCart, state.viewerSide);
+  // The petty cash grows with the rival's confirmed spend, which only the
+  // fixture GET carries: refetch it once when the higher side confirms.
+  const higherConfirmed = higherSide != null && inducementsConfirmed(currentCart, higherSide);
+  const refetchedForHigher = useRef(false);
+  useEffect(() => {
+    if (!lowerWaiting && higherConfirmed && higherSide !== state.viewerSide && !refetchedForHigher.current) {
+      if (ownFunds?.kind === "menor" && ownFunds.rivalSpend === 0) {
+        refetchedForHigher.current = true;
+        onReady?.();
+      }
+    }
+  }, [lowerWaiting, higherConfirmed, higherSide, state.viewerSide, ownFunds, onReady]);
   // LM-34/S2d: the captured prayer rolls — the SAME live-view state path as
   // `currentCart` above (SSE-fresh state first, fixture GET fallback).
   const currentPrayerRolls: PrayerRollsState =
@@ -1545,9 +1604,19 @@ function LiveActiveMatch({
             }
             submitting={submitting}
           />
-          {purchaseStepEligible && inducementBudget?.side != null && eligibleRaceId != null ? (
+          {lowerWaiting ? (
+            <p
+              role="status"
+              data-testid="inducement-waiting"
+              className="border-t border-red bg-background px-4 py-3 text-sm font-semibold text-navy"
+            >
+              {t("match.inducements.waitHigher")}
+            </p>
+          ) : purchaseStepEligible && ownFunds != null && state.viewerSide != null && eligibleRaceId != null ? (
             <InducementPurchasePanel
-              budget={inducementBudget as Extract<InducementBudget, { side: "home" | "away" }>}
+              budget={{ side: state.viewerSide, budget: ownFunds.potencial }}
+              funds={ownFunds}
+              locked={ownInducementsLocked}
               raceId={eligibleRaceId}
               persisted={eligibleSidePersisted}
               prayerRolls={currentPrayerRolls}
@@ -1556,12 +1625,15 @@ function LiveActiveMatch({
               onPurchase={(items) =>
                 void act({
                   type: "purchaseInducements",
-                  side: inducementBudget.side as "home" | "away",
+                  side: state.viewerSide as "home" | "away",
                   items,
                 })
               }
+              onFinish={() =>
+                void act({ type: "confirmInducements", side: state.viewerSide as "home" | "away" })
+              }
               onRecordPrayerRolls={(rolls) =>
-                recordPrayerRolls(inducementBudget.side as "home" | "away", rolls)
+                recordPrayerRolls(state.viewerSide as "home" | "away", rolls)
               }
             />
           ) : null}
