@@ -836,6 +836,8 @@ The route MUST also accept `{ type: "confirmInducements"; side }` from the coach
 
 `begin` MUST return 409 ("Inducements are not finished yet") while the values differ and either side has not confirmed; with equal values it MUST proceed without any confirmation.
 
+Confirming a cart MUST pay it from the treasury in the SAME transaction as the `done` flag (a failure rolls both back). The higher-value side pays its whole cart; the lower-value side pays only the part above Δ value + the rival's confirmed spend, at most 50.000, and nothing when the free cash covers it. The amount paid MUST be persisted in `inducements.paid` per side (written only when positive), the decrement MUST be guarded so it never takes the treasury below zero (409 "not enough treasury for these inducements"), and the fixture GET MUST add `paid` back when computing the served funds.
+
 #### Scenario: Higher-value coach buys first
 
 - GIVEN a `ready` match and the higher-value coach

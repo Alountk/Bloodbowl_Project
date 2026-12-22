@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getRaceById } from "@/features/teams/data/races";
-import { currentTeamValue, inducementPlanOf, inducementsPending, matchBudgetOf, type TeamValueRow } from "./teamValue";
+import { currentTeamValue, inducementPlanOf, inducementsPending, inducementTreasuryCost, matchBudgetOf, type TeamValueRow } from "./teamValue";
 
 function roster(raceId: string, positionalKey: string, count: number) {
   return Array.from({ length: count }, (_, i) => ({ id: `${raceId}-${i}`, name: `P${i}`, positionalKey }));
@@ -123,5 +123,25 @@ describe("inducementsPending — the match may only begin once the inducement st
   it("equal values: nothing to wait for", () => {
     const equal = inducementPlanOf(rich, { ...rich }, { carts: { home: [], away: [] }, done: { home: false, away: false }, fielded });
     expect(inducementsPending(equal, { home: false, away: false })).toBe(false);
+  });
+});
+
+describe("inducementTreasuryCost — what a confirmed cart takes from the treasury (p. 94)", () => {
+  it("the higher-value side pays its whole cart from its treasury", () => {
+    expect(inducementTreasuryCost({ kind: "mayor", potencial: 300_000, spent: 120_000, restante: 180_000 })).toBe(120_000);
+  });
+
+  it("the lower-value side only pays what the free cash (Δ value + rival spend) does not cover", () => {
+    const funds = { kind: "menor" as const, delta: 80_000, rivalSpend: 50_000, treasuryUsed: 50_000 };
+    // The book's example: 80k + 50k rival spend + 10k own treasury = 140k.
+    expect(inducementTreasuryCost({ ...funds, potencial: 180_000, spent: 140_000, restante: 40_000 })).toBe(10_000);
+    // Fully covered by the free cash: the treasury is untouched.
+    expect(inducementTreasuryCost({ ...funds, potencial: 180_000, spent: 100_000, restante: 80_000 })).toBe(0);
+    // Never more than the 50.000 top-up.
+    expect(inducementTreasuryCost({ ...funds, potencial: 180_000, spent: 180_000, restante: 0 })).toBe(50_000);
+  });
+
+  it("equal values: nothing is paid", () => {
+    expect(inducementTreasuryCost({ kind: "empate", potencial: 0, spent: 0, restante: 0 })).toBe(0);
   });
 });

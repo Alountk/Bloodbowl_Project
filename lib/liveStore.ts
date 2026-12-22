@@ -83,7 +83,7 @@ import {
   type PersistedJourneyman,
   type PersistedJourneymen,
 } from "./journeymen";
-import { currentTeamValue, fieldedJourneymenOf, inducementPlanOf, matchBudgetOf } from "./teamValue";
+import { currentTeamValue, fieldedJourneymenOf, inducementPlanOf, inducementTreasuryCost, matchBudgetOf } from "./teamValue";
 import {
   emptyPersistedInducements,
   inducementsConfirmed,
@@ -1122,7 +1122,25 @@ export async function confirmInducements(
       throw Object.assign(new Error("the higher-value team has not confirmed yet"), { status: 409 });
     }
 
+    // p. 94: the confirmed cart is paid from the treasury in the SAME
+    // transaction as the flag, so a failure rolls both back. The guard keeps a
+    // treasury that changed since the read from going negative.
+    const treasuryCost = inducementTreasuryCost(plan.funds[input.side]);
+    if (treasuryCost > 0) {
+      const teamId = input.side === "home" ? input.homeTeamId : input.awayTeamId;
+      const paid = await tx.team.updateMany({
+        where: { id: teamId, treasury: { gte: treasuryCost } },
+        data: { treasury: { decrement: treasuryCost } },
+      });
+      if (paid.count === 0) {
+        throw Object.assign(new Error("not enough treasury for these inducements"), { status: 409 });
+      }
+    }
+
     next = { ...current, done: { ...done, [input.side]: true } };
+    if (treasuryCost > 0) {
+      next.paid = { home: current.paid?.home ?? 0, away: current.paid?.away ?? 0, [input.side]: treasuryCost };
+    }
     const updated = await tx.liveMatch.updateMany({
       where: { id: row.id, seq: row.seq },
       data: { inducements: next as unknown as Prisma.InputJsonValue, seq: row.seq + 1 },
