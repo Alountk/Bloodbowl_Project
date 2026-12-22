@@ -750,7 +750,10 @@ describe("POST .../live — consent/retract/begin command handling", () => {
   it("fields the undead coach's chosen Lineman as journeymen and persists the choice", async () => {
     beginLiveMatchMock.mockResolvedValue({ seq: 3, view: liveView({ status: "live", viewerSide: "home" }) });
     prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
-    prismaMock.liveMatch.findFirst.mockResolvedValue(readyRow(2));
+    prismaMock.liveMatch.findFirst.mockResolvedValue({
+      ...readyRow(2),
+      inducements: { home: [], away: [], done: { home: true, away: true } },
+    });
     rollD6Mock.mockReturnValue(1);
     rollD3Mock.mockReturnValue(1);
     prismaMock.team.findMany.mockResolvedValue([
@@ -774,7 +777,7 @@ describe("POST .../live — consent/retract/begin command handling", () => {
     prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
     prismaMock.liveMatch.findFirst.mockResolvedValue({
       ...readyRow(2),
-      inducements: { home: [{ id: "fierce-innocents", count: 1 }], away: [] },
+      inducements: { home: [{ id: "fierce-innocents", count: 1 }], away: [], done: { home: true, away: true } },
     });
     rollD6Mock.mockReturnValue(1);
     rollD3Mock.mockReturnValue(2); // 2D3+1 = 5
@@ -801,7 +804,7 @@ describe("POST .../live — consent/retract/begin command handling", () => {
     prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
     prismaMock.liveMatch.findFirst.mockResolvedValue({
       ...readyRow(2),
-      inducements: { home: [], away: [{ id: "wizard", count: 1 }] },
+      inducements: { home: [], away: [{ id: "wizard", count: 1 }], done: { home: true, away: true } },
     });
     rollD6Mock.mockReturnValue(1);
     rollD3Mock.mockReturnValue(2);
@@ -923,6 +926,59 @@ describe("POST .../live — consent/retract/begin command handling", () => {
     );
     const body = await res.json();
     expect(body.view.status).toBe("pending");
+  });
+
+  describe("begin waits for the inducement step (p. 94 order)", () => {
+    const rich = { id: "home-t", treasury: 500000, coaching: { dedicatedFans: 1 }, raceId: "human", roster: roster11, players: [] };
+    const poor = { id: "away-t", treasury: 500000, coaching: { dedicatedFans: 1 }, raceId: "human", roster: roster11.slice(0, 8), players: [] };
+    // 8 linemen + 3 journeymen would level them: fix the journeymen at 0 so the
+    // away team is the clearly LOWER side.
+    const readyWith = (inducements: unknown) => ({
+      ...readyRow(2),
+      journeymen: { home: [], away: [] },
+      inducements,
+    });
+    const begin = () =>
+      POST(req({ type: "begin" }), { params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }) } as never);
+
+    beforeEach(() => {
+      beginLiveMatchMock.mockResolvedValue({ seq: 3, view: liveView({ status: "live", viewerSide: "home" }) });
+      prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
+      prismaMock.team.findMany.mockResolvedValue([rich, poor]);
+      prismaMock.player.findMany.mockResolvedValue([]);
+      rollD6Mock.mockReturnValue(1);
+      rollD3Mock.mockReturnValue(1);
+    });
+
+    it("409s while the lower-value side has not confirmed its inducements, with no store call", async () => {
+      prismaMock.liveMatch.findFirst.mockResolvedValue(
+        readyWith({ home: [], away: [], done: { home: true, away: false } }),
+      );
+      const res = await begin();
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: "Inducements are not finished yet" });
+      expect(beginLiveMatchMock).not.toHaveBeenCalled();
+    });
+
+    it("409s when nobody confirmed either (a legacy ready row without the flags)", async () => {
+      prismaMock.liveMatch.findFirst.mockResolvedValue(readyWith(null));
+      expect((await begin()).status).toBe(409);
+      expect(beginLiveMatchMock).not.toHaveBeenCalled();
+    });
+
+    it("begins once both sides confirmed", async () => {
+      prismaMock.liveMatch.findFirst.mockResolvedValue(
+        readyWith({ home: [], away: [], done: { home: true, away: true } }),
+      );
+      expect((await begin()).status).toBe(200);
+      expect(beginLiveMatchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("equal values: begins with no confirmation at all (nobody can spend treasury)", async () => {
+      prismaMock.team.findMany.mockResolvedValue([rich, { ...rich, id: "away-t" }]);
+      prismaMock.liveMatch.findFirst.mockResolvedValue(readyWith(null));
+      expect((await begin()).status).toBe(200);
+    });
   });
 
   it("begin wires through beginLiveMatch → live with the viewer's side", async () => {

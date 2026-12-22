@@ -453,6 +453,10 @@ test("full match journey: signup → teams → league → fixture → live match
         await expect(a.getByText(/1× Barriles de Bloodweiser/)).toBeVisible();
         await expect(a.getByRole("button", { name: /Reemplazar incentivos/i })).toBeVisible();
 
+        // The match only begins once both teams finished their inducements.
+        await a.getByRole("button", { name: "Terminar mis incentivos" }).click();
+        await expect(a.getByRole("button", { name: "Empezar partido" })).toBeEnabled();
+
         // Kick off: the owner begins; both pages converge on the first turn.
         await a.getByRole("button", { name: "Empezar partido" }).click();
         await expect(a.getByText(/Mitad 1 · Turno 1/).first()).toBeVisible();

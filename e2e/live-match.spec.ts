@@ -450,6 +450,20 @@ test("two-context SSE sync + new-device recovery + result prefill", async ({ bro
     await expect(rival.getByText(/Listo para empezar/).first()).toBeVisible();
     await expect(rival.getByRole("button", { name: "Empezar partido" })).toBeVisible();
 
+    // Book order (p. 94): both coaches finish the inducement step before the
+    // match begins. The higher-value side must go first, so each coach is tried
+    // twice; the lower side's first attempt just answers 409.
+    for (let round = 0; round < 2; round += 1) {
+      for (const [page, side] of [
+        [homeCoach, "home"],
+        [awayCoach, "away"],
+      ] as const) {
+        await page.request.post(`/api/leagues/${leagueId}/fixtures/${fixtureId}/live`, {
+          data: { type: "confirmInducements", side },
+        });
+      }
+    }
+
     // Coach A converges to the ready state via SSE (no reload — the shared hub
     // fans the rival's second consent out live) and begins the match via the
     // REAL "Empezar partido" control.

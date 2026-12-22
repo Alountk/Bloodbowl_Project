@@ -226,6 +226,25 @@ async function liveCommand(
   return ((await res.json()) as { view: { status: string; half: number; turnNumber: number; activeSide: string } }).view;
 }
 
+/** Both coaches finish the inducement step (p. 94): the higher-value side must
+ * confirm first, so every (page, side) pair is tried twice; the server answers
+ * 409 to a wrong side/order and the loop simply moves on. Equal values need no
+ * confirmation, and a confirm is harmless there. */
+async function finishInducements(
+  homePage: Page,
+  awayPage: Page,
+  leagueId: string,
+  fixtureId: string,
+) {
+  for (let round = 0; round < 2; round += 1) {
+    for (const [page, side] of [[homePage, "home"], [awayPage, "away"]] as const) {
+      await page.request.post(`/api/leagues/${leagueId}/fixtures/${fixtureId}/live`, {
+        data: { type: "confirmInducements", side },
+      });
+    }
+  }
+}
+
 /** Consents BOTH coaches (each from their OWN page) + begins the fixture. */
 async function consentAndBegin(
   homePage: Page,
@@ -235,6 +254,7 @@ async function consentAndBegin(
 ) {
   await liveCommand(homePage, leagueId, fixtureId, { type: "consent", side: "home" });
   await liveCommand(awayPage, leagueId, fixtureId, { type: "consent", side: "away" });
+  await finishInducements(homePage, awayPage, leagueId, fixtureId);
   await liveCommand(homePage, leagueId, fixtureId, { type: "begin" });
 }
 
@@ -531,6 +551,7 @@ test("RAU-12: a lasting casualty suspends the victim for the next match until it
     // lasting casualty (1D16 9 → apaleado) AND a bruise (1D16 2) on pivot players.
     await liveCommand(r1.homePage, leagueId, r1.fixtureId, { type: "consent", side: "home" });
     await liveCommand(r1.awayPage, leagueId, r1.fixtureId, { type: "consent", side: "away" });
+    await finishInducements(r1.homePage, r1.awayPage, leagueId, r1.fixtureId);
     let view = await liveCommand(r1.homePage, leagueId, r1.fixtureId, { type: "begin" });
     while (view.activeSide !== proposerSide) {
       const activePage = view.activeSide === "home" ? r1.homePage : r1.awayPage;
@@ -577,6 +598,7 @@ test("RAU-12: a lasting casualty suspends the victim for the next match until it
 
     await liveCommand(home2Page, leagueId, r2Fixture.id, { type: "consent", side: "home" });
     await liveCommand(away2Page, leagueId, r2Fixture.id, { type: "consent", side: "away" });
+    await finishInducements(home2Page, away2Page, leagueId, r2Fixture.id);
     view = await liveCommand(home2Page, leagueId, r2Fixture.id, { type: "begin" });
     while (view.activeSide !== pivotSide2) {
       const activePage = view.activeSide === "home" ? home2Page : away2Page;
@@ -658,6 +680,7 @@ test("RAU-13: a <11 lineup gets Journeymen (notice + selectable FAB + earned PE 
     // then field only 9 available players → 2 Journeymen (RAU-13/RAU-14).
     await liveCommand(r1.homePage, leagueId, r1.fixtureId, { type: "consent", side: "home" });
     await liveCommand(r1.awayPage, leagueId, r1.fixtureId, { type: "consent", side: "away" });
+    await finishInducements(r1.homePage, r1.awayPage, leagueId, r1.fixtureId);
     let view = await liveCommand(r1.homePage, leagueId, r1.fixtureId, { type: "begin" });
     while (view.activeSide !== proposerSide) {
       const activePage = view.activeSide === "home" ? r1.homePage : r1.awayPage;
@@ -729,6 +752,7 @@ test("RAU-13: a <11 lineup gets Journeymen (notice + selectable FAB + earned PE 
 
     await liveCommand(home2Page, leagueId, r2Fixture.id, { type: "consent", side: "home" });
     await liveCommand(away2Page, leagueId, r2Fixture.id, { type: "consent", side: "away" });
+    await finishInducements(home2Page, away2Page, leagueId, r2Fixture.id);
     view = await liveCommand(home2Page, leagueId, r2Fixture.id, { type: "begin" });
     while (view.activeSide !== pivotSide2) {
       const activePage = view.activeSide === "home" ? home2Page : away2Page;

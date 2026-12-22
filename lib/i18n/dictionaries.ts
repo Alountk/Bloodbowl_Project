@@ -743,6 +743,7 @@ const es: Dict = {
   "match.inducements.notEligible": "Solo el entrenador del equipo con menor valor de equipo puede comprar incentivos.",
   "match.inducements.waitHigher": "El equipo con mayor valoración está eligiendo sus incentivos. Espera a que acabe.",
   "match.inducements.finish": "Terminar mis incentivos",
+  "match.inducements.beginBlocked": "El partido empieza cuando los dos equipos terminen sus incentivos.",
   "match.inducements.finished": "Incentivos confirmados. Ya no se pueden cambiar.",
   "match.inducements.breakdown": "Diferencia {delta} + gasto del rival {rival} + tu Tesorería {treasury} (M.O.)",
 
@@ -1684,6 +1685,7 @@ const en: Dict = {
   "match.inducements.notEligible": "Only the coach of the lower team-value team may buy inducements.",
   "match.inducements.waitHigher": "The higher team-value team is choosing its inducements. Wait for it to finish.",
   "match.inducements.finish": "Finish my inducements",
+  "match.inducements.beginBlocked": "The match starts once both teams finish their inducements.",
   "match.inducements.finished": "Inducements confirmed. They can no longer be changed.",
   "match.inducements.breakdown": "Difference {delta} + rival spend {rival} + your treasury {treasury} (GP)",
 

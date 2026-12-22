@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getRaceById } from "@/features/teams/data/races";
-import { currentTeamValue, inducementPlanOf, matchBudgetOf, type TeamValueRow } from "./teamValue";
+import { currentTeamValue, inducementPlanOf, inducementsPending, matchBudgetOf, type TeamValueRow } from "./teamValue";
 
 function roster(raceId: string, positionalKey: string, count: number) {
   return Array.from({ length: count }, (_, i) => ({ id: `${raceId}-${i}`, name: `P${i}`, positionalKey }));
@@ -104,5 +104,24 @@ describe("inducementPlanOf — the book's purchase order (p. 94)", () => {
     expect(plan.funds.home.kind).toBe("empate");
     expect(plan.funds.away.kind).toBe("empate");
     expect(plan.lowerMustWait).toBe(false);
+  });
+});
+
+describe("inducementsPending — the match may only begin once the inducement step is over", () => {
+  const rich = { ...team("human", roster("human", "lineman", 11)), treasury: 300_000 };
+  const poor = { ...team("human", roster("human", "lineman", 10)), treasury: 80_000 };
+  const fielded = { home: { count: 0 }, away: { count: 0 } };
+  const plan = (done: { home: boolean; away: boolean }) =>
+    inducementPlanOf(rich, poor, { carts: { home: [], away: [] }, done, fielded });
+
+  it("is pending until the LOWER side confirmed (which itself needs the higher one first)", () => {
+    expect(inducementsPending(plan({ home: false, away: false }), { home: false, away: false })).toBe(true);
+    expect(inducementsPending(plan({ home: true, away: false }), { home: true, away: false })).toBe(true);
+    expect(inducementsPending(plan({ home: true, away: true }), { home: true, away: true })).toBe(false);
+  });
+
+  it("equal values: nothing to wait for", () => {
+    const equal = inducementPlanOf(rich, { ...rich }, { carts: { home: [], away: [] }, done: { home: false, away: false }, fielded });
+    expect(inducementsPending(equal, { home: false, away: false })).toBe(false);
   });
 });

@@ -1292,6 +1292,25 @@ describe("MatchView — ready-phase inducement purchase step (IND-2/3, LM-30/S2)
       await waitFor(() => expect(livePosts(fetchMock)).toContainEqual({ type: "confirmInducements", side: "home" }));
     });
 
+    it("«Empezar partido» stays disabled while the inducement step is open, and enables once both finished", async () => {
+      stubLiveEventSource();
+      stubMatch(readyWithBudget()); // away (higher) done, home (lower) not yet
+      renderPlayed();
+      await screen.findByTestId("inducement-purchase");
+      expect((screen.getByRole("button", { name: "Empezar partido" }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByText("El partido empieza cuando los dos equipos terminen sus incentivos.")).toBeTruthy();
+      vi.unstubAllGlobals();
+
+      stubLiveEventSource();
+      stubMatch(readyWithBudget({ inducements: { home: [], away: [], done: { home: true, away: true } } }));
+      renderPlayed();
+      await waitFor(() =>
+        expect(
+          screen.getAllByRole("button", { name: "Empezar partido" }).some((b) => !(b as HTMLButtonElement).disabled),
+        ).toBe(true),
+      );
+    });
+
     it("once confirmed the cart is locked: no add/remove/save, and a status says so", async () => {
       stubLiveEventSource();
       stubMatch(

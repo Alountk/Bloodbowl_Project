@@ -830,13 +830,29 @@ The `endTurn` command (pass-turn, LM-12 active-coach action) MUST accept an opti
 
 ### Requirement: LM-30 · Inducement Purchase Command
 
-The live route MUST accept `{ type: "purchaseInducements"; side: "home" | "away"; cards: { id: string; count: number }[] }` from a fixture coach while the match is `ready` (LM-11), and MUST return 409 when the match is any other status. ONLY the coach of the lower-TV side MAY purchase; the higher-TV/equal-TV coach, a spectator member, or a side-less admin MUST be rejected per the control gate (LM-2: spectator 403, foreign 404). The command MUST apply replace-cart semantics (IND-3), be seq-guarded (bump-or-409, LM-6), and validate that ids exist, that no count exceeds its `maxPerMatch`, that rule-gated ids are race-eligible, and that Σ effective cost ≤ budget (IND-1/IND-2/IND-3/IND-5). The cart MUST persist to the additive `LiveMatch.inducements Json?` column (row-scoped like `winnings`/`journeymen`), shaped `{ home: [{id,count}], away: [{id,count}] }`. The live-state DTO and the SSE snapshot (LM-8) MUST expose the per-side cart. `begin` MUST remain unchanged — it MUST still work when the cart is empty or the budget is 0.
+The live route MUST accept `{ type: "purchaseInducements"; side: "home" | "away"; items: { id: string; count: number }[] }` from a fixture coach while the match is `ready` (LM-11), and MUST return 409 when the match is any other status. The purchase follows the rulebook order (printed p. 94): the HIGHER-value side buys first and its budget is its own treasury; the LOWER-value side then buys with the value difference + the treasury the higher side CONFIRMED spending + up to 50.000 M.O. of its own treasury, and MUST be rejected with 409 until the higher side confirmed. With equal values nobody MAY spend treasury (409). A spectator member or a side-less admin MUST be rejected per the control gate (LM-2: spectator 403, foreign 404). The command MUST apply replace-cart semantics (IND-3), be seq-guarded (bump-or-409, LM-6), and validate that ids exist, that no count exceeds its `maxPerMatch`, that rule-gated ids are race-eligible, and that Σ effective cost ≤ the side's budget (IND-1/IND-2/IND-3/IND-5). A side whose inducements are confirmed MUST NOT change its cart (409). The cart MUST persist to the additive `LiveMatch.inducements Json?` column (row-scoped like `winnings`/`journeymen`), shaped `{ home: [{id,count}], away: [{id,count}], done?: { home: boolean, away: boolean } }`. The live-state DTO and the SSE snapshot (LM-8) MUST expose the per-side cart and the `done` flags.
 
-#### Scenario: Lower-TV coach buys in ready
+The route MUST also accept `{ type: "confirmInducements"; side }` from the coach of that side while `ready`: it sets the side's `done` flag (locking its cart), is seq-guarded, MUST return 409 when the lower-value side confirms before the higher-value one or when the side already confirmed, and MUST NOT require a cart. The fixture GET MUST serve `live.inducementPlan` per viewer — who spends first, whether the lower side must wait, and the viewer's OWN funds only; a team's treasury MUST NOT be exposed.
 
-- GIVEN a `ready` match and the lower-TV coach
-- WHEN they POST purchaseInducements within budget
+`begin` MUST return 409 ("Inducements are not finished yet") while the values differ and either side has not confirmed; with equal values it MUST proceed without any confirmation.
+
+#### Scenario: Higher-value coach buys first
+
+- GIVEN a `ready` match and the higher-value coach
+- WHEN they POST purchaseInducements within their treasury
 - THEN it returns 200, the cart persists, and every subscriber's stream receives the new state
+
+#### Scenario: Lower-value coach waits for the higher side
+
+- GIVEN a `ready` match where the higher-value side has not confirmed
+- WHEN the lower-value coach POSTs purchaseInducements or confirmInducements
+- THEN it returns 409 and nothing changes
+
+#### Scenario: Lower-value budget includes the rival's confirmed spend
+
+- GIVEN the higher-value side confirmed a cart that cost 100.000
+- WHEN the lower-value coach purchases
+- THEN the budget is the value difference + 100.000 + min(50.000, own treasury)
 
 #### Scenario: Non-ready status rejected
 
@@ -844,23 +860,18 @@ The live route MUST accept `{ type: "purchaseInducements"; side: "home" | "away"
 - WHEN purchaseInducements arrives
 - THEN it returns 409 and no cart changes
 
-#### Scenario: Non-eligible side rejected
+#### Scenario: Replace-cart, lock and seq guard
 
-- GIVEN the higher-TV or equal-TV coach, a spectator member, or a side-less admin
-- WHEN they POST purchaseInducements
-- THEN the spectator is 403'd, the foreign user 404'd, and no mutation occurs
-
-#### Scenario: Replace-cart and seq guard
-
-- GIVEN a lower-TV coach with an existing cart
+- GIVEN a coach with an existing unconfirmed cart
 - WHEN they POST a new `{id,count}[]` list (or a concurrent command races the seq)
 - THEN the persisted cart is REPLACED, and a stale-seq command returns 409 with no mutation
+- AND once their side confirmed, any further purchase returns 409
 
-#### Scenario: Begin with empty cart or zero budget
+#### Scenario: Begin waits for the inducement step
 
-- GIVEN a `ready` match where no purchase occurred or the budget is 0
+- GIVEN a `ready` match with different team values where a side has not confirmed
 - WHEN begin runs
-- THEN it proceeds unchanged with no inducement data
+- THEN it returns 409; with equal values, or once both confirmed, it proceeds
 
 ### Requirement: LM-31 · Recovery SSE Frames
 
