@@ -106,6 +106,10 @@ export interface PersistedInducements {
    *  purchase order existed (read as not confirmed). A confirmed cart is
    *  locked: the lower-value side's petty cash depends on it (p. 94). */
   done?: { home: boolean; away: boolean };
+  /** What each side's confirmed cart took from its treasury (p. 94). Written
+   *  only when positive; absent = nothing was paid. Lets a read re-derive the
+   *  pre-purchase treasury the funds were computed from. */
+  paid?: { home: number; away: number };
 }
 
 /** The persisted/DTO per-side prayer-roll shape (`LiveMatch.prayerRolls`,
@@ -539,11 +543,17 @@ export function parsePersistedInducements(value: unknown): PersistedInducements 
   const home = side(raw.home);
   const away = side(raw.away);
   if (home === null || away === null) return null;
+  const parsed: PersistedInducements = { home, away };
   const done = raw.done as Record<string, unknown> | null | undefined;
   if (done && typeof done === "object" && !Array.isArray(done)) {
-    return { home, away, done: { home: done.home === true, away: done.away === true } };
+    parsed.done = { home: done.home === true, away: done.away === true };
   }
-  return { home, away };
+  const paid = raw.paid as Record<string, unknown> | null | undefined;
+  if (paid && typeof paid === "object" && !Array.isArray(paid)) {
+    const amount = (value: unknown) => (typeof value === "number" && value > 0 ? value : 0);
+    parsed.paid = { home: amount(paid.home), away: amount(paid.away) };
+  }
+  return parsed;
 }
 
 /** Whether a side confirmed its inducement purchase (absent = not yet). */

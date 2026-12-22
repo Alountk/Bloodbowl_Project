@@ -22,6 +22,7 @@ import {
   validateCart,
   type ActivePrayers,
   type InducementCartItem,
+  parsePersistedInducements,
 } from "./inducements";
 
 /**
@@ -593,6 +594,23 @@ describe("matchActivePrayersFromRolls (LM-34 — THE single active-prayer deriva
     expect(matchActivePrayersFromRolls({ home: [13, 10, 12, 11], away: [10] })).toEqual({
       home: ["perfect-pass", "dazzling-catches", "crowd-support", "foul-and-frenzy"],
       away: ["perfect-pass"],
+    });
+  });
+});
+
+describe("parsePersistedInducements — `done` and `paid` (p. 94)", () => {
+  it("reads the confirmation flags and the treasury each side paid", () => {
+    expect(
+      parsePersistedInducements({ home: [], away: [], done: { home: true }, paid: { away: 50_000 } }),
+    ).toEqual({ home: [], away: [], done: { home: true, away: false }, paid: { home: 0, away: 50_000 } });
+  });
+
+  it("ignores a malformed or negative `paid`, and rows without it stay untouched", () => {
+    expect(parsePersistedInducements({ home: [], away: [] })).toEqual({ home: [], away: [] });
+    expect(parsePersistedInducements({ home: [], away: [], paid: { home: -5, away: "x" } })).toEqual({
+      home: [],
+      away: [],
+      paid: { home: 0, away: 0 },
     });
   });
 });

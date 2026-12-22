@@ -508,8 +508,10 @@ export async function GET(
     // never shown to the rival); a spectator/admin receives none.
     const carts = live.inducements ?? { home: [], away: [] };
     const plan = inducementPlanOf(
-      { ...(homeBudgetTeam as TeamValueRow), treasury: homeTreasury ?? 0 },
-      { ...(awayBudgetTeam as TeamValueRow), treasury: awayTreasury ?? 0 },
+      // A confirmed cart already left the treasury: add it back so the funds
+      // shown are the ones the cart was bought with.
+      { ...(homeBudgetTeam as TeamValueRow), treasury: (homeTreasury ?? 0) + (carts.paid?.home ?? 0) },
+      { ...(awayBudgetTeam as TeamValueRow), treasury: (awayTreasury ?? 0) + (carts.paid?.away ?? 0) },
       {
         carts,
         done: { home: inducementsConfirmed(carts, "home"), away: inducementsConfirmed(carts, "away") },

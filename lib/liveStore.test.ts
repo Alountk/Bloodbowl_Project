@@ -23,6 +23,7 @@ import {
 } from "./liveStore";
 import type { LiveMatchState, TeamSide } from "./liveMatch";
 import { EMPTY_RESOLUTION_STATE } from "./liveMatch";
+import { getRaceById } from "@/features/teams/data/races";
 
 /**
  * Store tests — consent/begin persistence (D16), optimistic `seq` guard (409 on
@@ -2217,7 +2218,12 @@ describe("confirmInducements — the side's «done choosing» (p. 94 order)", ()
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: "lm-1", seq: 5 },
       data: {
-        inducements: { home: [{ id: "bribes", count: 1 }], away: [], done: { home: true, away: false } },
+        inducements: {
+          home: [{ id: "bribes", count: 1 }],
+          away: [],
+          done: { home: true, away: false },
+          paid: { home: 100_000, away: 0 },
+        },
         seq: 6,
       },
     });
@@ -2226,6 +2232,55 @@ describe("confirmInducements — the side's «done choosing» (p. 94 order)", ()
       inducements: { done: { home: true, away: false } },
       events: [],
     });
+  });
+
+  it("debits the higher side's cart from its own treasury, atomically with the flag", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, teamUpdateMany } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(row(5, { home: [{ id: "bribes", count: 2 }], away: [] }));
+    teamFindMany.mockResolvedValue([high, low]);
+    await confirmInducements(input, deps);
+    // Guarded: the decrement only applies while the treasury still covers it.
+    expect(teamUpdateMany).toHaveBeenCalledWith({
+      where: { id: "home-t", treasury: { gte: 200_000 } },
+      data: { treasury: { decrement: 200_000 } },
+    });
+  });
+
+  it("409s (no flag, no publish) when the treasury no longer covers the cart", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, teamUpdateMany, publish } = makeDeps(1);
+    teamUpdateMany.mockResolvedValue({ count: 0 });
+    liveMatchFindFirst.mockResolvedValue(row(5, { home: [{ id: "bribes", count: 2 }], away: [] }));
+    teamFindMany.mockResolvedValue([high, low]);
+    await expect(confirmInducements(input, deps)).rejects.toMatchObject({ status: 409 });
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it("the lower side pays only the part of its cart above Δ value + the rival's confirmed spend", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, teamUpdateMany, updateMany } = makeDeps(1);
+    // Δ = 3 linemen; the rival confirmed 100k, so a 300k cart dips into treasury.
+    const delta = 3 * getRaceById("human")!.positionals.find((p) => p.key === "lineman")!.cost;
+    liveMatchFindFirst.mockResolvedValue(
+      row(5, { home: [{ id: "bribes", count: 1 }], away: [{ id: "bribes", count: 3 }], done: { home: true, away: false } }),
+    );
+    teamFindMany.mockResolvedValue([high, low]);
+    await confirmInducements({ ...input, side: "away" }, deps);
+    const cost = 300_000 - delta - 100_000;
+    expect(cost).toBeGreaterThan(0);
+    expect(cost).toBeLessThanOrEqual(50_000);
+    expect(teamUpdateMany).toHaveBeenCalledWith({
+      where: { id: "away-t", treasury: { gte: cost } },
+      data: { treasury: { decrement: cost } },
+    });
+    // The amount is persisted so the fixture GET can add it back for display.
+    expect(updateMany.mock.calls[0][0].data.inducements.paid).toEqual({ home: 0, away: cost });
+  });
+
+  it("an empty cart (or equal values) never touches the treasury", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, teamUpdateMany } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(row(5));
+    teamFindMany.mockResolvedValue([high, low]);
+    await confirmInducements(input, deps);
+    expect(teamUpdateMany).not.toHaveBeenCalled();
   });
 
   it("the lower-value side cannot confirm before the higher one (409, no write)", async () => {

@@ -153,3 +153,17 @@ export function inducementsPending(
   const lower: Side = plan.higher === "home" ? "away" : "home";
   return !done[lower] || !done[plan.higher];
 }
+
+/**
+ * What a confirmed cart takes from the side's treasury (p. 94). The higher-value
+ * side pays its whole cart from its treasury. The lower-value side spends the
+ * free cash first (Δ value + the rival's confirmed spend) and only the rest —
+ * at most the 50.000 top-up — comes out of its treasury. Equal values: nothing.
+ */
+export function inducementTreasuryCost(funds: SideFunds): number {
+  if (funds.kind === "mayor") return funds.spent;
+  if (funds.kind === "menor") {
+    return Math.max(0, Math.min(funds.treasuryUsed, funds.spent - funds.delta - funds.rivalSpend));
+  }
+  return 0;
+}

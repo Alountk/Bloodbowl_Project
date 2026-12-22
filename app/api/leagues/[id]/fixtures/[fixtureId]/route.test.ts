@@ -756,6 +756,37 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
     expect(body.live.inducementPlan.funds).toMatchObject({ kind: "mayor", potencial: 900_000 });
   });
 
+  it("a confirmed cart already left the treasury: the served funds add the persisted `paid` back", async () => {
+    const live = {
+      id: "lm-1", fixtureId: "f1", status: "ready", half: 1, turnNumber: 1, activeSide: "home",
+      homeConsented: true, awayConsented: true, startedAt: null, homeTurnMs: 0, awayTurnMs: 0,
+      homeScore: 0, awayScore: 0, seq: 2, paused: false, clockStartedAt: null, finishedAt: null,
+      journeymen: { home: [], away: [] },
+      // away (higher) confirmed 100k from a 900k treasury → 800k left.
+      inducements: { home: [], away: [{ id: "bribes", count: 1 }], done: { home: false, away: true }, paid: { home: 0, away: 100_000 } },
+      events: [],
+    };
+    const side = (id: string, userId: string, raceId: string, key: string, treasury: number) => ({
+      id, name: id, raceId, userId, treasury,
+      user: { id: userId, name: id, email: `${id}@x`, avatar: null },
+      roster: [{ id: `${id}-p`, name: "P", positionalKey: key }],
+      coaching: { rerolls: 0, dedicatedFans: 1, assistantCoaches: 0, cheerleaders: 0, apothecary: false },
+      players: [{ rosterPlayerId: `${id}-p`, name: "P", positionalKey: key, pe: 0, skills: [], injuries: [], alive: true, valueBonus: 0 }],
+    });
+    authMock.mockResolvedValue({ user: { id: "user-2" } });
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      buildFixture({
+        homeScore: null, awayScore: null, liveMatch: live,
+        league: { ownerId: "user-admin", teams: [{ userId: "user-1" }, { userId: "user-2" }] },
+        homeTeam: side("t1", "user-1", "human", "lineman", 200_000),
+        awayTeam: side("t2", "user-2", "dwarf", "blitzer", 800_000),
+      } as never),
+    );
+    const body = await (await callGet()).json();
+    // The confirmed higher side still sees the pot it bought with (800k + 100k).
+    expect(body.live.inducementPlan.funds).toMatchObject({ kind: "mayor", potencial: 900_000, spent: 100_000 });
+  });
+
   it("returns 200 for an OPEN league to any authenticated user (defensive)", async () => {
     authMock.mockResolvedValue({ user: { id: "user-x" } }); // no membership anywhere
     prismaMock.fixture.findFirst.mockResolvedValue(
