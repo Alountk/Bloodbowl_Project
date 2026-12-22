@@ -18,6 +18,7 @@ import {
   type PersistedInducements,
   type SideFunds,
 } from "@/lib/rules/inducements";
+import { parsePreMatch, type PersistedPreMatch } from "@/lib/rules/preMatch";
 import { fieldedJourneymenOf, inducementPlanOf, matchBudgetOf, type TeamValueRow } from "@/lib/teamValue";
 
 /** A persisted live event, serialized for the timeline (LM-10). */
@@ -113,6 +114,8 @@ export interface LiveDto {
    * on load (the SSE snapshot also carries it; hub frames of unrelated
    * transitions omit it). Null = nothing was ever recorded. */
   prayerRolls?: { home: number[]; away: number[] } | null;
+  /** The pre-match dice (weather + kick toss + who kicks); null = none yet. */
+  preMatch?: PersistedPreMatch | null;
   /** IND-2/S2: the server-derived eligible side + |ΔTV| budget for the READY
    * phase purchase step (lower-TV side only; null/0 when nobody may buy). */
   inducementBudget?: { side: "home" | "away" | null; budget: number } | null;
@@ -167,6 +170,7 @@ interface LiveMatchRow {
   /** LM-33: the persisted per-side prayer-roll faces JSON (null = never
    * recorded). Column added in S1; absent on rows predating the migration. */
   prayerRolls?: unknown;
+  preMatch?: unknown;
   events: {
     seq: number;
     kind: string;
@@ -245,6 +249,7 @@ export function serializeLive(
     // LM-34/S2d: expose the persisted per-side prayer rolls (null when nothing
     // was recorded) — parity with the cart above.
     prayerRolls: parsePrayerRolls(row.prayerRolls),
+    preMatch: parsePreMatch(row.preMatch),
     // LM-16: only display-worthy kinds reach the fixture GET; `turn`/`turnStart`/
     // `requestTurn` stay in the DB (audit/replay) and are never shown here.
     events: row.events

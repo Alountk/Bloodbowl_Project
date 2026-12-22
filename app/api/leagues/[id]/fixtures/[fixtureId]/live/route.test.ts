@@ -30,6 +30,8 @@ const drawLiveMvpMock = vi.hoisted(() => vi.fn());
 const hireJourneymanLiveMatchMock = vi.hoisted(() => vi.fn());
 const purchaseInducementsLiveMatchMock = vi.hoisted(() => vi.fn());
 const confirmInducementsLiveMatchMock = vi.hoisted(() => vi.fn());
+const recordPreMatchDieLiveMatchMock = vi.hoisted(() => vi.fn());
+const chooseKickerLiveMatchMock = vi.hoisted(() => vi.fn());
 const recordPrayerRollsLiveMatchMock = vi.hoisted(() => vi.fn());
 const acknowledgeEventLiveMatchMock = vi.hoisted(() => vi.fn());
 const liveEventRowToDtoMock = vi.hoisted(() => vi.fn((row: Record<string, unknown>) => ({
@@ -85,6 +87,8 @@ vi.mock("@/lib/liveStore", () => ({
   hireJourneymanLiveMatch: hireJourneymanLiveMatchMock,
   purchaseInducements: purchaseInducementsLiveMatchMock,
   confirmInducements: confirmInducementsLiveMatchMock,
+  recordPreMatchDie: recordPreMatchDieLiveMatchMock,
+  chooseKicker: chooseKickerLiveMatchMock,
   recordPrayerRolls: recordPrayerRollsLiveMatchMock,
 }));
 
@@ -2814,6 +2818,90 @@ describe("POST .../live — inducement confirmation (confirmInducements, p. 94 o
     res = await POST(req({ type: "confirmInducements", side: "home" }), ctx);
     expect(res.status).toBe(404);
     expect(confirmInducementsLiveMatchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST .../live — pre-match dice and kicker choice (preMatchDie, chooseKicker)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    isAuthEnabledMock.mockReturnValue(true);
+    prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
+    prismaMock.liveMatch.findFirst.mockResolvedValue(readyRow(5));
+  });
+
+  const req = (body: unknown) =>
+    new Request("http://localhost:3000/api/leagues/lg-1/fixtures/f-1/live", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "content-type": "application/json" },
+    });
+  const ctx = { params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }) } as never;
+  const storeResult = (tie = false) => ({
+    seq: 6,
+    tie,
+    view: { ...liveView({ seq: 6, status: "ready", startedAt: null, clockStartedAt: null }) },
+  });
+
+  it("records the caller's own die through the store and reports a tie", async () => {
+    authMock.mockResolvedValue(authSession("coach-home"));
+    recordPreMatchDieLiveMatchMock.mockResolvedValue(storeResult(true));
+    const res = await POST(req({ type: "preMatchDie", side: "home", kind: "kick", die: 4 }), ctx);
+    expect(res.status).toBe(200);
+    expect(recordPreMatchDieLiveMatchMock).toHaveBeenCalledWith(
+      { fixtureId: "f-1", side: "home", kind: "kick", die: 4, now: expect.any(Number) },
+      expect.anything(),
+    );
+    const body = await res.json();
+    expect(body.tie).toBe(true);
+    expect(body.view.viewerSide).toBe("home");
+  });
+
+  it("wires the toss winner's choice through the store", async () => {
+    authMock.mockResolvedValue(authSession("coach-away"));
+    chooseKickerLiveMatchMock.mockResolvedValue(storeResult());
+    const res = await POST(req({ type: "chooseKicker", side: "away", kicking: "home" }), ctx);
+    expect(res.status).toBe(200);
+    expect(chooseKickerLiveMatchMock).toHaveBeenCalledWith(
+      { fixtureId: "f-1", side: "away", kicking: "home", now: expect.any(Number) },
+      expect.anything(),
+    );
+  });
+
+  it("409s the rival side and a side-less admin with no store call", async () => {
+    authMock.mockResolvedValue(authSession("coach-home"));
+    let res = await POST(req({ type: "preMatchDie", side: "away", kind: "weather", die: 3 }), ctx);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Not your team" });
+    res = await POST(req({ type: "chooseKicker", side: "away", kicking: "home" }), ctx);
+    expect(res.status).toBe(409);
+    authMock.mockResolvedValue(authSession("owner-1"));
+    res = await POST(req({ type: "preMatchDie", side: "home", kind: "weather", die: 3 }), ctx);
+    expect(res.status).toBe(409);
+    expect(recordPreMatchDieLiveMatchMock).not.toHaveBeenCalled();
+    expect(chooseKickerLiveMatchMock).not.toHaveBeenCalled();
+  });
+
+  it("passes the rule's 409 message through verbatim; an out-of-range die reaches the store", async () => {
+    authMock.mockResolvedValue(authSession("coach-home"));
+    recordPreMatchDieLiveMatchMock.mockRejectedValue(
+      Object.assign(new Error("Invalid pre-match die"), { status: 409 }),
+    );
+    const res = await POST(req({ type: "preMatchDie", side: "home", kind: "weather", die: 9 }), ctx);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Invalid pre-match die" });
+  });
+
+  it("400s a malformed shape (unknown kind, missing die, bad kicking) before any store call", async () => {
+    authMock.mockResolvedValue(authSession("coach-home"));
+    for (const body of [
+      { type: "preMatchDie", side: "home", kind: "luck", die: 3 },
+      { type: "preMatchDie", side: "home", kind: "kick" },
+      { type: "chooseKicker", side: "home", kicking: "midfield" },
+    ]) {
+      expect((await POST(req(body), ctx)).status).toBe(400);
+    }
+    expect(recordPreMatchDieLiveMatchMock).not.toHaveBeenCalled();
+    expect(chooseKickerLiveMatchMock).not.toHaveBeenCalled();
   });
 });
 

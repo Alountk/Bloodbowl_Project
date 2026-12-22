@@ -787,6 +787,25 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
     expect(body.live.inducementPlan.funds).toMatchObject({ kind: "mayor", potencial: 900_000, spent: 100_000 });
   });
 
+  it("serves the persisted pre-match dice (null when none were recorded)", async () => {
+    const preMatch = { weatherDice: { home: 3, away: 4 }, kickDice: { home: 2, away: 5 }, kicking: null };
+    const live = {
+      id: "lm-1", fixtureId: "f1", status: "ready", half: 1, turnNumber: 1, activeSide: "home",
+      homeConsented: true, awayConsented: true, startedAt: null, homeTurnMs: 0, awayTurnMs: 0,
+      homeScore: 0, awayScore: 0, seq: 2, paused: false, clockStartedAt: null, finishedAt: null,
+      journeymen: { home: [], away: [] }, inducements: null, events: [],
+    };
+    authMock.mockResolvedValue({ user: { id: "user-1" } });
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      buildFixture({ homeScore: null, awayScore: null, liveMatch: { ...live, preMatch } } as never),
+    );
+    expect((await (await callGet()).json()).live.preMatch).toEqual({ ...preMatch, kicking: null });
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      buildFixture({ homeScore: null, awayScore: null, liveMatch: { ...live, preMatch: null } } as never),
+    );
+    expect((await (await callGet()).json()).live.preMatch).toBeNull();
+  });
+
   it("returns 200 for an OPEN league to any authenticated user (defensive)", async () => {
     authMock.mockResolvedValue({ user: { id: "user-x" } }); // no membership anywhere
     prismaMock.fixture.findFirst.mockResolvedValue(
