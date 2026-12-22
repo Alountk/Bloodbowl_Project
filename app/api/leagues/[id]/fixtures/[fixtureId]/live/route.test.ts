@@ -5,7 +5,7 @@ const isAuthEnabledMock = vi.hoisted(() => vi.fn());
 const rollD6Mock = vi.hoisted(() => vi.fn());
 const rollD3Mock = vi.hoisted(() => vi.fn());
 const prismaMock = vi.hoisted(() => ({
-  fixture: { findFirst: vi.fn() },
+  fixture: { findFirst: vi.fn(), count: vi.fn() },
   league: { findFirst: vi.fn() },
   team: { findMany: vi.fn() },
   player: { findMany: vi.fn(), createMany: vi.fn() },
@@ -228,6 +228,8 @@ describe("GET .../live — read gate (unchanged shape)", () => {
     authMock.mockResolvedValue(authSession("owner-1"));
     prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
     prismaMock.liveMatch.findFirst.mockResolvedValue(null);
+    // Both teams have a played match by default (the Expensive Mistake rolls).
+    prismaMock.fixture.count.mockResolvedValue(1);
     hubMock.subscribe.mockReturnValue(hubMock.unsubscribe);
   });
 
@@ -812,6 +814,35 @@ describe("POST .../live — consent/retract/begin command handling", () => {
     } as never);
 
     expect(beginLiveMatchMock.mock.calls[0][0].journeymen).toEqual({ home: [], away: [] });
+  });
+
+  it("D1: a team playing its first match does not roll an Expensive Mistake (playedBefore false, away still true)", async () => {
+    beginLiveMatchMock.mockResolvedValue({ seq: 3, view: liveView({ status: "live", viewerSide: "home" }) });
+    prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
+    prismaMock.liveMatch.findFirst.mockResolvedValue(readyRow(2));
+    // home: no earlier played fixture; away: one.
+    prismaMock.fixture.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+    rollD6Mock.mockReturnValue(1);
+    rollD3Mock.mockReturnValue(1);
+    prismaMock.team.findMany.mockResolvedValue([
+      { id: "home-t", treasury: 234000, coaching: {}, raceId: "human", roster: roster11 },
+      { id: "away-t", treasury: 500000, coaching: {}, raceId: "human", roster: roster11 },
+    ]);
+    prismaMock.player.findMany.mockResolvedValue([]);
+
+    const res = await POST(req({ type: "begin" }), {
+      params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }),
+    } as never);
+    expect(res.status).toBe(200);
+
+    const kickoff = beginLiveMatchMock.mock.calls[0][0].kickoff;
+    expect(kickoff.home.playedBefore).toBe(false);
+    expect(kickoff.away.playedBefore).toBe(true);
+    // The lookup only counts OTHER fixtures with a persisted result.
+    expect(prismaMock.fixture.count.mock.calls[0][0].where).toMatchObject({
+      id: { not: "f-1" },
+      result: { isNot: null },
+    });
   });
 
   it("rejects a begin whose journeyman position is not a 0-16 Lineman of the race", async () => {

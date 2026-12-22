@@ -144,6 +144,10 @@ export interface KickoffTeamInput {
   teamId: string;
   treasury: number;
   dedicatedFans: number;
+  /** False when this is the team's FIRST played match: an online league rolls
+   * the Expensive Mistake at the NEXT kickoff of a team that has played, never
+   * before its first match (user decision D1). Absent = true (legacy callers). */
+  playedBefore?: boolean;
 }
 
 export interface KickoffDiceInput {
@@ -205,6 +209,8 @@ export function buildKickoffEvents(
     // RAU-33: below the rulebook minimum the Expensive Mistake roll does NOT
     // happen — no event, no row, no treasury deduction (fan factor still runs).
     if (team.treasury < 100_000) return null;
+    // D1: nothing to roll before the team's first played match.
+    if (team.playedBefore === false) return null;
     const resolved = resolveExpensiveMistake({ roll: dice.em, rollD3: dice.d3, keep: dice.keep, treasury: team.treasury });
     const event: KickoffResolvedEvent = {
       kind: "expensive_mistake",

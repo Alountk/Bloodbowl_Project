@@ -363,3 +363,41 @@ describe("buildKickoffEvents — em(home), em(away), fan_factor events + treasur
     }
   });
 });
+
+describe("buildKickoffEvents — no Expensive Mistake before a team's first played match (D1)", () => {
+  const input = (homePlayed: boolean | undefined, awayPlayed: boolean | undefined) => ({
+    now: 1000,
+    half: 1,
+    turnNumber: 1,
+    home: { teamId: "home-t", treasury: 234000, dedicatedFans: 2, playedBefore: homePlayed },
+    away: { teamId: "away-t", treasury: 500000, dedicatedFans: 1, playedBefore: awayPlayed },
+    dice: {
+      home: { em: 1, d3: 2, keep: [0, 0] as [number, number], fan: 3 },
+      away: { em: 1, d3: 3, keep: [4, 6] as [number, number], fan: 6 },
+    },
+  });
+
+  it("skips the roll, the event and the deduction for a team playing its first match; the fan factor still runs", () => {
+    const { events, treasuryUpdates } = buildKickoffEvents(input(false, true));
+    expect(events.map((e) => `${e.kind}:${e.side}`)).toEqual([
+      "expensive_mistake:away",
+      "fan_factor:null",
+    ]);
+    expect(treasuryUpdates.map((u) => u.teamId)).toEqual(["away-t"]);
+    const fan = events.find((e) => e.kind === "fan_factor")!;
+    expect((fan.payload.home as { total: number }).total).toBeGreaterThan(0);
+  });
+
+  it("rolls for both teams when both have played, and when the flag is absent (legacy callers)", () => {
+    const both = buildKickoffEvents(input(true, true)).events.filter((e) => e.kind === "expensive_mistake");
+    const legacy = buildKickoffEvents(input(undefined, undefined)).events.filter((e) => e.kind === "expensive_mistake");
+    expect(both).toHaveLength(2);
+    expect(legacy).toHaveLength(2);
+  });
+
+  it("rolls nothing at all when neither team has played", () => {
+    const { events, treasuryUpdates } = buildKickoffEvents(input(false, false));
+    expect(events.map((e) => e.kind)).toEqual(["fan_factor"]);
+    expect(treasuryUpdates).toEqual([]);
+  });
+});

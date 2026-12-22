@@ -1027,6 +1027,20 @@ export async function POST(
         keep: [rollD6(), rollD6()] as [number, number],
         fan: rollD6(),
       });
+      // D1: an online league rolls the Expensive Mistake at a team's NEXT kickoff
+      // after a played match — never before the team's first played match.
+      const playedBefore = async (teamId: string): Promise<boolean> =>
+        (await prisma.fixture.count({
+          where: {
+            id: { not: fixtureId },
+            result: { isNot: null },
+            OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }],
+          },
+        })) > 0;
+      const [homePlayed, awayPlayed] = await Promise.all([
+        playedBefore(ctx.homeTeamId),
+        playedBefore(ctx.awayTeamId),
+      ]);
       const kickoff = {
         now,
         half: 1,
@@ -1035,11 +1049,13 @@ export async function POST(
           teamId: ctx.homeTeamId,
           treasury: home?.treasury ?? 0,
           dedicatedFans: dedicatedFansOf(home?.coaching),
+          playedBefore: homePlayed,
         },
         away: {
           teamId: ctx.awayTeamId,
           treasury: away?.treasury ?? 0,
           dedicatedFans: dedicatedFansOf(away?.coaching),
+          playedBefore: awayPlayed,
         },
         dice: { home: diceFor(), away: diceFor() },
         journeymen: {
