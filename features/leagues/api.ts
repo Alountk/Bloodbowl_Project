@@ -1,6 +1,7 @@
 import type { Team } from "@/features/teams/types";
 import type { CasualtyCause } from "@/lib/livePhase";
 import type { RulesetDto } from "@/lib/rulesets";
+import type { PersistedPreMatch } from "@/lib/rules/preMatch";
 import type { InducementBudget, PersistedInducements, PersistedPrayerRolls, SideFunds } from "@/lib/rules/inducements";
 import type { InducementSnapshot } from "@/lib/liveStore";
 
@@ -733,6 +734,9 @@ inducements?: PersistedInducements | null;
  * Optional: hub frames that do not touch the rolls omit it; null = nothing was
  * ever recorded. */
 prayerRolls?: PersistedPrayerRolls | null;
+/** The pre-match dice (weather + kick toss + who kicks), exposed on the dice POST
+ * views + SSE snapshot. Optional: omitted by frames that do not touch them. */
+preMatch?: PersistedPreMatch | null;
 }
 
 /** The per-side resolution wizard step cursor (see the store's `ResolutionState`
@@ -859,6 +863,22 @@ export type LiveCommand =
        * before the higher-value one, or when already confirmed. */
       type: "confirmInducements";
       side: "home" | "away";
+    }
+  | {
+      /** Pre-match dice (rulebook): the caller records THEIR OWN 1D6 for the
+       * weather or the kick toss while `ready`. 409 on an out-of-range or
+       * already-recorded die; a kick-toss tie clears both kick dice. */
+      type: "preMatchDie";
+      side: "home" | "away";
+      kind: "weather" | "kick";
+      die: number;
+    }
+  | {
+      /** The kick-toss winner chooses which side kicks. 409 for the loser or
+       * before the toss is decided. */
+      type: "chooseKicker";
+      side: "home" | "away";
+      kicking: "home" | "away";
     }
   | {
       /** LM-33: the ready-phase per-side prayer-roll capture — the caller

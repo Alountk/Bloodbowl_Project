@@ -121,6 +121,7 @@ function finishedRow(overrides: Partial<LiveMatch> & { events?: LiveEvent[] } = 
     inducements: null,
     // T26b (LM-33): no recorded prayer rolls on the default finished row.
     prayerRolls: null,
+    preMatch: null,
     // The legacy pending-casualty column is unused since design B (RAU-82)
     // made casualties single-phase; it stays nullable on the row.
     pendingCasualty: null,

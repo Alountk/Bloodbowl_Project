@@ -83,6 +83,15 @@ import {
   type PersistedJourneyman,
   type PersistedJourneymen,
 } from "./journeymen";
+import {
+  chooseKicking,
+  emptyPreMatch,
+  parsePreMatch,
+  recordPreMatchDie as recordDie,
+  type PersistedPreMatch,
+  type PreMatchDieKind,
+  type PreMatchResult,
+} from "./rules/preMatch";
 import { currentTeamValue, fieldedJourneymenOf, inducementPlanOf, inducementTreasuryCost, matchBudgetOf } from "./teamValue";
 import {
   emptyPersistedInducements,
@@ -1246,6 +1255,89 @@ export async function recordPrayerRolls(
   );
   deps.hub.publish(input.fixtureId, { ...view, events: [] });
   return { seq: row.seq + 1, view };
+}
+
+export interface RecordPreMatchDieInput {
+  fixtureId: string;
+  /** The recording side — the ROUTE enforces the caller owns that team. */
+  side: TeamSide;
+  kind: PreMatchDieKind;
+  die: number;
+  now: number;
+}
+
+export interface ChooseKickerInput {
+  fixtureId: string;
+  /** The choosing side — must be the kick-toss winner. */
+  side: TeamSide;
+  /** The side that kicks (the other receives and plays turn 1). */
+  kicking: TeamSide;
+  now: number;
+}
+
+type PreMatchWriteResult = PreMatchResult;
+
+/**
+ * Applies one pure pre-match rule to the persisted `preMatch` column: ready-only
+ * (409), the rule's own rejection as a 409 with its message, and a dedicated
+ * seq-guarded `updateMany` that touches ONLY `preMatch` + the seq bump (like
+ * `recordPrayerRolls`). The new view (dice included) is fanned out to the hub.
+ */
+async function writePreMatch(
+  fixtureId: string,
+  side: TeamSide,
+  now: number,
+  apply: (current: PersistedPreMatch) => PreMatchWriteResult,
+  deps: StoreDeps,
+): Promise<{ seq: number; tie: boolean; view: ReturnType<typeof toLiveViewState> }> {
+  const row = await deps.prisma.liveMatch.findFirst({ where: { fixtureId } });
+  if (!row) throw Object.assign(new Error("not found"), { status: 404 });
+  if (row.status !== "ready") {
+    throw Object.assign(new Error("record only when ready"), { status: 409 });
+  }
+  const result = apply(parsePreMatch(row.preMatch) ?? emptyPreMatch());
+  if (!result.ok) throw Object.assign(new Error(result.error), { status: 409 });
+
+  await deps.prisma.$transaction(async (tx) => {
+    const updated = await tx.liveMatch.updateMany({
+      where: { id: row.id, seq: row.seq },
+      data: { preMatch: result.next as unknown as Prisma.InputJsonValue, seq: row.seq + 1 },
+    });
+    if (updated.count === 0) throw Object.assign(new Error("seq conflict"), { status: 409 });
+  });
+
+  const view = toLiveViewState({ ...liveMatchRowToState(row), seq: row.seq + 1 }, now, {
+    viewerSide: side,
+    preMatch: result.next,
+  });
+  deps.hub.publish(fixtureId, { ...view, events: [] });
+  return { seq: row.seq + 1, tie: result.tie, view };
+}
+
+/**
+ * The ready-phase pre-match die: the caller records THEIR OWN weather or
+ * kick-toss 1D6 (the book's manual mode). A recorded die never changes; a
+ * kick-toss tie clears both kick dice so the toss is rolled again.
+ */
+export function recordPreMatchDie(input: RecordPreMatchDieInput, deps: StoreDeps) {
+  return writePreMatch(
+    input.fixtureId,
+    input.side,
+    input.now,
+    (current) => recordDie(current, input.side, input.kind, input.die),
+    deps,
+  );
+}
+
+/** The kick-toss winner chooses which side kicks; the other receives. */
+export function chooseKicker(input: ChooseKickerInput, deps: StoreDeps) {
+  return writePreMatch(
+    input.fixtureId,
+    input.side,
+    input.now,
+    (current) => chooseKicking(current, input.side, input.kicking),
+    deps,
+  );
 }
 
 export interface ConcedeInput {

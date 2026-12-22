@@ -277,6 +277,11 @@ model LiveMatch {
   /// until a recordPrayerRolls write persists it (or for a match with no
   /// LiveMatch row).
   prayerRolls       Json?
+  /// Pre-match dice (rulebook): each coach's own 1D6 for the weather (2D6 sum)
+  /// and for the kick toss, plus the toss winner's choice of who kicks
+  /// (`{ weatherDice, kickDice, kicking, kickTies? }`). Additive JSON, never
+  /// re-typed; null until the first die is recorded.
+  preMatch          Json?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   events        LiveEvent[]

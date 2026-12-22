@@ -31,10 +31,13 @@ import {
   resolutionCasualtiesDone,
   resolutionJourneymenDone,
   purchaseInducements,
+  chooseKicker,
   confirmInducements,
+  recordPreMatchDie,
   recordPrayerRolls,
 } from "@/lib/liveStore";
 import { inducementsConfirmed, parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
+import { parsePreMatch } from "@/lib/rules/preMatch";
 import { fieldedJourneymenOf, inducementPlanOf, inducementsPending } from "@/lib/teamValue";
 import { WEATHER_KINDS } from "@/lib/rules/weather";
 import {
@@ -536,6 +539,8 @@ export async function GET(
               // LM-34: the snapshot also exposes the per-side prayer rolls
               // (null when nothing was ever recorded).
               prayerRolls: parsePrayerRolls(liveRow?.prayerRolls ?? null),
+              // The snapshot also exposes the pre-match dice (null = none).
+              preMatch: parsePreMatch(liveRow?.preMatch ?? null),
             }),
             seq: snapshotSeq,
             events: toEventDtos(persistedEvents),
@@ -716,6 +721,24 @@ type ControlCommand =
       side: TeamSide;
     }
   | {
+      /** Pre-match dice (rulebook): the caller records THEIR OWN 1D6 for the
+       * weather (the 2D6 sum sets it) or for the kick toss while `ready`. The
+       * route enforces the side; the store enforces ready-only, the 1-6 range
+       * and that a recorded die never changes (a kick-toss tie clears both). */
+      type: "preMatchDie";
+      side: TeamSide;
+      kind: "weather" | "kick";
+      die: number;
+    }
+  | {
+      /** The kick-toss winner chooses which side kicks (the other receives and
+       * plays turn 1). The route enforces the side; the store enforces that
+       * the caller won the toss. */
+      type: "chooseKicker";
+      side: TeamSide;
+      kicking: TeamSide;
+    }
+  | {
       /** LM-33: the ready-phase per-side prayer-roll capture — the caller
        * records THEIR OWN side's 1D16 faces (one per bought
        * `prayers-to-nuffle`). The route enforces the caller owns that side; the
@@ -875,6 +898,16 @@ function isControlCommand(value: unknown): value is ControlCommand {
       );
     case "confirmInducements":
       return c.side === "home" || c.side === "away";
+    case "preMatchDie":
+      // SHAPE only: the 1-6 range is the store's job (its 409 string is the UI
+      // contract), so an out-of-range die must REACH the store.
+      return (
+        (c.side === "home" || c.side === "away") &&
+        (c.kind === "weather" || c.kind === "kick") &&
+        typeof c.die === "number"
+      );
+    case "chooseKicker":
+      return (c.side === "home" || c.side === "away") && (c.kicking === "home" || c.kicking === "away");
     case "recordPrayerRolls":
       // LM-33: the caller's side + their rolled faces (SHAPE only: a number[]).
       // Face validation (1-16 ints, distinct, ≤ count, extension-only lock) is
@@ -1201,6 +1234,35 @@ export async function POST(
       if (status === 409) {
         const message = error instanceof Error ? error.message : "Cannot confirm in current state";
         return Response.json({ error: message }, { status: 409 });
+      }
+      throw error;
+    }
+  }
+
+  // Pre-match dice and the kicker choice — own side only; the store enforces
+  // ready-only, the die range, the once-recorded lock and the toss winner. The
+  // rule's 409 message passes through VERBATIM (frozen UI contract).
+  if (command.type === "preMatchDie" || command.type === "chooseKicker") {
+    if (side === null) {
+      return Response.json({ error: "No side to record pre-match dice" }, { status: 409 });
+    }
+    if (command.side !== side) {
+      return Response.json({ error: "Not your team" }, { status: 409 });
+    }
+    try {
+      const result =
+        command.type === "preMatchDie"
+          ? await recordPreMatchDie(
+              { fixtureId, side: command.side, kind: command.kind, die: command.die, now },
+              deps,
+            )
+          : await chooseKicker({ fixtureId, side: command.side, kicking: command.kicking, now }, deps);
+      return Response.json({ view: { ...result.view, viewerSide: side }, tie: result.tie }, { status: 200 });
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      const message = error instanceof Error ? error.message : "Cannot record pre-match dice";
+      if (status === 404 || status === 409) {
+        return Response.json({ error: message }, { status });
       }
       throw error;
     }
