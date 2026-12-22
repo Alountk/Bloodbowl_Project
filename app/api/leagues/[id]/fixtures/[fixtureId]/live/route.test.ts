@@ -29,6 +29,7 @@ const nominateMvpLiveMatchMock = vi.hoisted(() => vi.fn());
 const drawLiveMvpMock = vi.hoisted(() => vi.fn());
 const hireJourneymanLiveMatchMock = vi.hoisted(() => vi.fn());
 const purchaseInducementsLiveMatchMock = vi.hoisted(() => vi.fn());
+const confirmInducementsLiveMatchMock = vi.hoisted(() => vi.fn());
 const recordPrayerRollsLiveMatchMock = vi.hoisted(() => vi.fn());
 const acknowledgeEventLiveMatchMock = vi.hoisted(() => vi.fn());
 const liveEventRowToDtoMock = vi.hoisted(() => vi.fn((row: Record<string, unknown>) => ({
@@ -83,6 +84,7 @@ vi.mock("@/lib/liveStore", () => ({
   nominateMvpLiveMatch: nominateMvpLiveMatchMock,
   hireJourneymanLiveMatch: hireJourneymanLiveMatchMock,
   purchaseInducements: purchaseInducementsLiveMatchMock,
+  confirmInducements: confirmInducementsLiveMatchMock,
   recordPrayerRolls: recordPrayerRollsLiveMatchMock,
 }));
 
@@ -2693,6 +2695,69 @@ describe("POST .../live — LM-30 ready-phase inducement purchase (purchaseInduc
     } as never);
     expect(res.status).toBe(400);
     expect(purchaseInducementsLiveMatchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST .../live — inducement confirmation (confirmInducements, p. 94 order)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    isAuthEnabledMock.mockReturnValue(true);
+    prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
+    prismaMock.liveMatch.findFirst.mockResolvedValue(readyRow(5));
+  });
+
+  const req = (body: unknown) =>
+    new Request("http://localhost:3000/api/leagues/lg-1/fixtures/f-1/live", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "content-type": "application/json" },
+    });
+  const ctx = { params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }) } as never;
+
+  it("wires the caller's own side through the store (200 view)", async () => {
+    authMock.mockResolvedValue(authSession("coach-home"));
+    confirmInducementsLiveMatchMock.mockResolvedValue({
+      seq: 6,
+      view: { ...liveView({ seq: 6, status: "ready", startedAt: null, clockStartedAt: null }) },
+    });
+    const res = await POST(req({ type: "confirmInducements", side: "home" }), ctx);
+    expect(res.status).toBe(200);
+    expect(confirmInducementsLiveMatchMock).toHaveBeenCalledWith(
+      { fixtureId: "f-1", homeTeamId: "home-t", awayTeamId: "away-t", side: "home", now: expect.any(Number) },
+      expect.anything(),
+    );
+    expect((await res.json()).view.viewerSide).toBe("home");
+  });
+
+  it("409s the rival side and a side-less admin with no store call", async () => {
+    authMock.mockResolvedValue(authSession("coach-home"));
+    let res = await POST(req({ type: "confirmInducements", side: "away" }), ctx);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Not your team" });
+    authMock.mockResolvedValue(authSession("owner-1"));
+    res = await POST(req({ type: "confirmInducements", side: "home" }), ctx);
+    expect(res.status).toBe(409);
+    expect(confirmInducementsLiveMatchMock).not.toHaveBeenCalled();
+  });
+
+  it("passes a store 409 (higher side not confirmed yet) through with its message", async () => {
+    authMock.mockResolvedValue(authSession("coach-away"));
+    confirmInducementsLiveMatchMock.mockRejectedValue(
+      Object.assign(new Error("the higher-value team has not confirmed yet"), { status: 409 }),
+    );
+    const res = await POST(req({ type: "confirmInducements", side: "away" }), ctx);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "the higher-value team has not confirmed yet" });
+  });
+
+  it("404s without a LiveMatch row and 400s a malformed side", async () => {
+    authMock.mockResolvedValue(authSession("coach-home"));
+    let res = await POST(req({ type: "confirmInducements", side: "midfield" }), ctx);
+    expect(res.status).toBe(400);
+    prismaMock.liveMatch.findFirst.mockResolvedValue(null);
+    res = await POST(req({ type: "confirmInducements", side: "home" }), ctx);
+    expect(res.status).toBe(404);
+    expect(confirmInducementsLiveMatchMock).not.toHaveBeenCalled();
   });
 });
 

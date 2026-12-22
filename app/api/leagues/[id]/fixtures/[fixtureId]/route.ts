@@ -11,8 +11,14 @@ import {
   parsePersistedJourneymen,
   type ServedPlayer,
 } from "@/lib/journeymen";
-import { parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
-import { fieldedJourneymenOf, matchBudgetOf } from "@/lib/teamValue";
+import {
+  inducementsConfirmed,
+  parsePersistedInducements,
+  parsePrayerRolls,
+  type PersistedInducements,
+  type SideFunds,
+} from "@/lib/rules/inducements";
+import { fieldedJourneymenOf, inducementPlanOf, matchBudgetOf, type TeamValueRow } from "@/lib/teamValue";
 
 /** A persisted live event, serialized for the timeline (LM-10). */
 interface LiveEventDto {
@@ -101,7 +107,7 @@ export interface LiveDto {
    * GET so the ready-phase purchase step can render an existing cart on load
    * (the SSE snapshot also carries it; hub frames of unrelated transitions
    * omit it — the UI tolerates absence / re-reads the GET). */
-  inducements?: { home: { id: string; count: number }[]; away: { id: string; count: number }[] } | null;
+  inducements?: PersistedInducements | null;
   /** LM-33/LM-34/S2: the persisted per-side recorded prayer faces, exposed on
    * the fixture GET so the ready-phase prayer block renders an existing record
    * on load (the SSE snapshot also carries it; hub frames of unrelated
@@ -110,6 +116,14 @@ export interface LiveDto {
   /** IND-2/S2: the server-derived eligible side + |ΔTV| budget for the READY
    * phase purchase step (lower-TV side only; null/0 when nobody may buy). */
   inducementBudget?: { side: "home" | "away" | null; budget: number } | null;
+  /** Book order (p. 94), served per viewer: which side spends first, whether the
+   * lower side still waits for it, and the viewer's OWN funds (null for a
+   * spectator). Never carries the rival's treasury. */
+  inducementPlan?: {
+    higher: "home" | "away" | null;
+    lowerMustWait: boolean;
+    funds: SideFunds | null;
+  } | null;
   events: LiveEventDto[];
 }
 
@@ -361,6 +375,9 @@ export async function GET(
           name: true,
           raceId: true,
           userId: true,
+          // Inducement plan (p. 94): read server-side only and STRIPPED from the
+          // served team below — a team's treasury is never exposed here.
+          treasury: true,
           user: { select: { id: true, name: true, email: true, avatar: true } },
           roster: true,
           // IND-2: the coaching JSON feeds the team-value derivation the
@@ -391,6 +408,9 @@ export async function GET(
           name: true,
           raceId: true,
           userId: true,
+          // Inducement plan (p. 94): read server-side only and STRIPPED from the
+          // served team below — a team's treasury is never exposed here.
+          treasury: true,
           user: { select: { id: true, name: true, email: true, avatar: true } },
           roster: true,
           // IND-2: the coaching JSON feeds the team-value derivation the
@@ -443,7 +463,8 @@ export async function GET(
   // The nested `liveMatch` is also stripped from `fixture` and surfaced as the
   // shared `live` DTO (D8/D13).
   const enriched = enrichFixture(fixture as never);
-  const { homeTeam, awayTeam } = fixture;
+  const { treasury: homeTreasury, ...homeTeam } = fixture.homeTeam as typeof fixture.homeTeam & { treasury?: number };
+  const { treasury: awayTreasury, ...awayTeam } = fixture.awayTeam as typeof fixture.awayTeam & { treasury?: number };
   const {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     homeTeam: _strippedHome,
@@ -481,6 +502,28 @@ export async function GET(
       home: { fielded: fieldedJourneymenOf(journeymenJson, "home") },
       away: { fielded: fieldedJourneymenOf(journeymenJson, "away") },
     });
+    // Book order (p. 94): the higher-value side spends its treasury first, then
+    // the lower-value side gets Δ + the rival's confirmed spend + up to 50.000.
+    // Served PER VIEWER: a coach only receives their OWN funds (a treasury is
+    // never shown to the rival); a spectator/admin receives none.
+    const carts = live.inducements ?? { home: [], away: [] };
+    const plan = inducementPlanOf(
+      { ...(homeBudgetTeam as TeamValueRow), treasury: homeTreasury ?? 0 },
+      { ...(awayBudgetTeam as TeamValueRow), treasury: awayTreasury ?? 0 },
+      {
+        carts,
+        done: { home: inducementsConfirmed(carts, "home"), away: inducementsConfirmed(carts, "away") },
+        fielded: {
+          home: fieldedJourneymenOf(journeymenJson, "home"),
+          away: fieldedJourneymenOf(journeymenJson, "away"),
+        },
+      },
+    );
+    live.inducementPlan = {
+      higher: plan.higher,
+      lowerMustWait: plan.lowerMustWait,
+      funds: side ? plan.funds[side] : null,
+    };
   }
 
   // RAU-13: journeymen are served for every match the teams play (or will play)

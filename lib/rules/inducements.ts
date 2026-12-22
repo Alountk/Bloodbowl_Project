@@ -102,6 +102,10 @@ export interface InducementCartItem {
 export interface PersistedInducements {
   home: InducementCartItem[];
   away: InducementCartItem[];
+  /** Per-side «done choosing» flags. Absent on rows written before the book's
+   *  purchase order existed (read as not confirmed). A confirmed cart is
+   *  locked: the lower-value side's petty cash depends on it (p. 94). */
+  done?: { home: boolean; away: boolean };
 }
 
 /** The persisted/DTO per-side prayer-roll shape (`LiveMatch.prayerRolls`,
@@ -535,7 +539,19 @@ export function parsePersistedInducements(value: unknown): PersistedInducements 
   const home = side(raw.home);
   const away = side(raw.away);
   if (home === null || away === null) return null;
+  const done = raw.done as Record<string, unknown> | null | undefined;
+  if (done && typeof done === "object" && !Array.isArray(done)) {
+    return { home, away, done: { home: done.home === true, away: done.away === true } };
+  }
   return { home, away };
+}
+
+/** Whether a side confirmed its inducement purchase (absent = not yet). */
+export function inducementsConfirmed(
+  persisted: PersistedInducements | null | undefined,
+  side: "home" | "away",
+): boolean {
+  return persisted?.done?.[side] === true;
 }
 
 /** The default (empty) persisted shape — no cart on either side. */

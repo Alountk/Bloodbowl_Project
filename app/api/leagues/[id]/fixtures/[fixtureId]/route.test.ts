@@ -694,6 +694,68 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
   });
 
 
+  it("p. 94 order: serves the VIEWER's own inducement funds + who spends first, and never exposes a treasury", async () => {
+    const live = {
+      id: "lm-1", fixtureId: "f1", status: "ready", half: 1, turnNumber: 1, activeSide: "home",
+      homeConsented: true, awayConsented: true, startedAt: null, homeTurnMs: 0, awayTurnMs: 0,
+      homeScore: 0, awayScore: 0, seq: 2, paused: false, clockStartedAt: null, finishedAt: null,
+      journeymen: { home: [], away: [] },
+      // away (the HIGHER side) already confirmed 1 bribe @ 100k from its treasury.
+      inducements: { home: [], away: [{ id: "bribes", count: 1 }], done: { home: false, away: true } },
+      events: [],
+    };
+    const teams = {
+      homeTeam: {
+        id: "t1", name: "Reavers", raceId: "human", userId: "user-1", treasury: 200_000,
+        user: { id: "user-1", name: "Coach A", email: "a@x", avatar: null },
+        roster: [{ id: "p1", name: "L1", positionalKey: "lineman" }],
+        coaching: { rerolls: 0, dedicatedFans: 1, assistantCoaches: 0, cheerleaders: 0, apothecary: false },
+        players: [{ rosterPlayerId: "p1", name: "L1", positionalKey: "lineman", pe: 0, skills: [], injuries: [], alive: true, valueBonus: 0 }],
+      },
+      awayTeam: {
+        id: "t2", name: "Dwarves", raceId: "dwarf", userId: "user-2", treasury: 900_000,
+        user: { id: "user-2", name: "Coach B", email: "b@x", avatar: null },
+        roster: [{ id: "p2", name: "B1", positionalKey: "blitzer" }],
+        coaching: { rerolls: 0, dedicatedFans: 1, assistantCoaches: 0, cheerleaders: 0, apothecary: false },
+        players: [{ rosterPlayerId: "p2", name: "B1", positionalKey: "blitzer", pe: 0, skills: [], injuries: [], alive: true, valueBonus: 0 }],
+      },
+    };
+    authMock.mockResolvedValue({ user: { id: "user-1" } });
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      buildFixture({ homeScore: null, awayScore: null, liveMatch: live, league: { ownerId: "user-admin", teams: [{ userId: "user-1" }, { userId: "user-2" }] }, ...teams } as never),
+    );
+
+    let body = await (await callGet()).json();
+    // home is the lower side: Δ 50k + rival spend 100k + min(50k, 200k) = 200k.
+    expect(body.live.inducementPlan).toMatchObject({
+      higher: "away",
+      lowerMustWait: false,
+      funds: { kind: "menor", delta: 50_000, rivalSpend: 100_000, treasuryUsed: 50_000, potencial: 200_000 },
+    });
+    expect(body.live.inducements.done).toEqual({ home: false, away: true });
+    // No treasury leaks through the served teams or the plan.
+    expect(body.homeTeam.treasury).toBeUndefined();
+    expect(body.awayTeam.treasury).toBeUndefined();
+    expect(JSON.stringify(body.live.inducementPlan)).not.toContain("900000");
+
+    // The higher side waiting state, seen by the lower side: nothing confirmed yet.
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      buildFixture({
+        homeScore: null, awayScore: null,
+        liveMatch: { ...live, inducements: { home: [], away: [], done: { home: false, away: false } } },
+        league: { ownerId: "user-admin", teams: [{ userId: "user-1" }, { userId: "user-2" }] },
+        ...teams,
+      } as never),
+    );
+    body = await (await callGet()).json();
+    expect(body.live.inducementPlan).toMatchObject({ higher: "away", lowerMustWait: true, funds: { kind: "menor", rivalSpend: 0 } });
+
+    // The HIGHER side's coach sees its OWN funds: its treasury, as a "mayor" pot.
+    authMock.mockResolvedValue({ user: { id: "user-2" } });
+    body = await (await callGet()).json();
+    expect(body.live.inducementPlan.funds).toMatchObject({ kind: "mayor", potencial: 900_000 });
+  });
+
   it("returns 200 for an OPEN league to any authenticated user (defensive)", async () => {
     authMock.mockResolvedValue({ user: { id: "user-x" } }); // no membership anywhere
     prismaMock.fixture.findFirst.mockResolvedValue(
