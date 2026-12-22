@@ -110,6 +110,11 @@ export interface PersistedInducements {
    *  only when positive; absent = nothing was paid. Lets a read re-derive the
    *  pre-purchase treasury the funds were computed from. */
   paid?: { home: number; away: number };
+  /** The pot each side could spend when it confirmed (p. 94: the higher side's
+   *  treasury; the lower side's Δ value + rival spend + treasury top-up). Written
+   *  only when positive; the close-time snapshot reads it, so the acta shows the
+   *  budget the cart was bought with. Absent on older rows. */
+  budget?: { home: number; away: number };
 }
 
 /** The persisted/DTO per-side prayer-roll shape (`LiveMatch.prayerRolls`,
@@ -552,6 +557,11 @@ export function parsePersistedInducements(value: unknown): PersistedInducements 
   if (paid && typeof paid === "object" && !Array.isArray(paid)) {
     const amount = (value: unknown) => (typeof value === "number" && value > 0 ? value : 0);
     parsed.paid = { home: amount(paid.home), away: amount(paid.away) };
+  }
+  const budget = raw.budget as Record<string, unknown> | null | undefined;
+  if (budget && typeof budget === "object" && !Array.isArray(budget)) {
+    const amount = (value: unknown) => (typeof value === "number" && value > 0 ? value : 0);
+    parsed.budget = { home: amount(budget.home), away: amount(budget.away) };
   }
   return parsed;
 }

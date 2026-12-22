@@ -1138,6 +1138,10 @@ export async function confirmInducements(
     }
 
     next = { ...current, done: { ...done, [input.side]: true } };
+    const pot = plan.funds[input.side].potencial;
+    if (pot > 0) {
+      next.budget = { home: current.budget?.home ?? 0, away: current.budget?.away ?? 0, [input.side]: pot };
+    }
     if (treasuryCost > 0) {
       next.paid = { home: current.paid?.home ?? 0, away: current.paid?.away ?? 0, [input.side]: treasuryCost };
     }
@@ -1601,7 +1605,8 @@ export interface InducementSnapshotTeam {
  * (parity by construction, IND-4/IND-2). Given the LiveMatch row's persisted
  * per-side cart (id+count) and the two team rows it produces, for each side
  * that actually carries a non-empty cart: `{ budget, cards: [{name, count}] }`
- * where `budget` is that side's |ΔTV| entitlement (0 when the TVs are equal —
+ * where `budget` is the pot the side confirmed with (`inducements.budget`), or
+ * for older rows its |ΔTV| entitlement (0 when the TVs are equal —
  * defensive: a non-empty cart on a zero-budget side can only be foreign data,
  * the purchase command rejects it) and `cards` resolve each line's ES
  * `displayName` from the catalog at close time (unknown id → raw id fallback).
@@ -1628,7 +1633,9 @@ export function buildInducementSnapshot(
     const items = persisted[side];
     if (items.length === 0) return null; // no cart on this side → omit
     return {
-      budget: split.side === side ? split.budget : 0,
+      // The pot recorded when the side confirmed (p. 94); rows written before
+      // that fall back to the |ΔTV| entitlement.
+      budget: persisted.budget?.[side] ?? (split.side === side ? split.budget : 0),
       cards: items.map((item) => ({
         name: getInducement(item.id)?.displayName ?? item.id,
         count: item.count,

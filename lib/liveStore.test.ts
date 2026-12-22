@@ -2223,6 +2223,8 @@ describe("confirmInducements — the side's «done choosing» (p. 94 order)", ()
           away: [],
           done: { home: true, away: false },
           paid: { home: 100_000, away: 0 },
+          // The pot recorded at confirmation: the higher side's whole treasury.
+          budget: { home: 500_000, away: 0 },
         },
         seq: 6,
       },
@@ -2302,7 +2304,16 @@ describe("confirmInducements — the side's «done choosing» (p. 94 order)", ()
     await confirmInducements({ ...input, side: "away" }, deps);
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: "lm-1", seq: 5 },
-      data: { inducements: { home: [], away: [], done: { home: true, away: true } }, seq: 6 },
+      data: {
+        inducements: {
+          home: [],
+          away: [],
+          done: { home: true, away: true },
+          // Δ value (3 linemen) + the rival's spend (none) + the 50.000 top-up.
+          budget: { home: 0, away: 3 * getRaceById("human")!.positionals.find((p) => p.key === "lineman")!.cost + 50_000 },
+        },
+        seq: 6,
+      },
     });
   });
 
