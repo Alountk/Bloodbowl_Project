@@ -605,6 +605,14 @@ describe("parsePersistedInducements — `done` and `paid` (p. 94)", () => {
     ).toEqual({ home: [], away: [], done: { home: true, away: false }, paid: { home: 0, away: 50_000 } });
   });
 
+  it("reads the pot each side confirmed with (`budget`)", () => {
+    expect(parsePersistedInducements({ home: [], away: [], budget: { home: 300_000, away: -1 } })).toEqual({
+      home: [],
+      away: [],
+      budget: { home: 300_000, away: 0 },
+    });
+  });
+
   it("ignores a malformed or negative `paid`, and rows without it stay untouched", () => {
     expect(parsePersistedInducements({ home: [], away: [] })).toEqual({ home: [], away: [] });
     expect(parsePersistedInducements({ home: [], away: [], paid: { home: -5, away: "x" } })).toEqual({

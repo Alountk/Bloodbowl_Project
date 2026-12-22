@@ -81,6 +81,21 @@ describe("buildInducementSnapshot (LM-30/S3)", () => {
     });
   });
 
+  it("reports the pot each side confirmed with (p. 94), so the HIGHER side no longer shows 0", () => {
+    const snap = buildInducementSnapshot(
+      rowOf({
+        home: [{ id: "bribes", count: 1 }],
+        away: [{ id: "team-mascot", count: 1 }],
+        done: { home: true, away: true },
+        budget: { home: 300_000, away: 200_000 },
+      }),
+      teamRow("human", 150_000),
+      teamRow("human", 0),
+    );
+    expect(snap.home?.budget).toBe(300_000);
+    expect(snap.away?.budget).toBe(200_000);
+  });
+
   it("returns null for both sides when no cart is persisted (absent)", () => {
     expect(buildInducementSnapshot(rowOf(null), teamRow("human", 150_000), teamRow("human", 0))).toEqual({
       home: null,
