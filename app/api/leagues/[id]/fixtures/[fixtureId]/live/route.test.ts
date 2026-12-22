@@ -164,6 +164,8 @@ function readyRow(seq: number): Record<string, unknown> {
     paused: false,
     clockStartedAt: null,
     finishedAt: null,
+    // Weather and kick toss recorded, so `begin` is not blocked by them.
+    preMatch: { weatherDice: { home: 3, away: 4 }, kickDice: { home: 5, away: 2 }, kicking: "away" },
   };
 }
 
@@ -2827,6 +2829,7 @@ describe("POST .../live — pre-match dice and kicker choice (preMatchDie, choos
     isAuthEnabledMock.mockReturnValue(true);
     prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
     prismaMock.liveMatch.findFirst.mockResolvedValue(readyRow(5));
+    prismaMock.team.findMany.mockResolvedValue([]);
   });
 
   const req = (body: unknown) =>
@@ -2840,6 +2843,36 @@ describe("POST .../live — pre-match dice and kicker choice (preMatchDie, choos
     seq: 6,
     tie,
     view: { ...liveView({ seq: 6, status: "ready", startedAt: null, clockStartedAt: null }) },
+  });
+
+  it("409s begin while the weather or the kick toss is missing", async () => {
+    authMock.mockResolvedValue(authSession("coach-home"));
+    prismaMock.team.findMany.mockResolvedValue([]);
+    prismaMock.liveMatch.findFirst.mockResolvedValue({
+      ...readyRow(5),
+      preMatch: { weatherDice: { home: 3, away: null }, kickDice: { home: 5, away: 2 }, kicking: "away" },
+    });
+    const res = await POST(req({ type: "begin" }), ctx);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Pre-match dice are not finished yet" });
+    expect(beginLiveMatchMock).not.toHaveBeenCalled();
+  });
+
+  it("409s the kick die while the inducements are still open, but not the weather die", async () => {
+    authMock.mockResolvedValue(authSession("coach-home"));
+    const roster = Array.from({ length: 11 }, (_, i) => ({ id: `p${i + 1}`, name: `J${i + 1}`, positionalKey: "lineman" }));
+    prismaMock.team.findMany.mockResolvedValue([
+      { id: "home-t", treasury: 0, coaching: {}, raceId: "human", roster: roster, players: [{ valueBonus: 200000 }] },
+      { id: "away-t", treasury: 0, coaching: {}, raceId: "human", roster: roster, players: [] },
+    ]);
+    prismaMock.player.findMany.mockResolvedValue([]);
+    recordPreMatchDieLiveMatchMock.mockResolvedValue(storeResult());
+    let res = await POST(req({ type: "preMatchDie", side: "home", kind: "kick", die: 4 }), ctx);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Inducements are not finished yet" });
+    expect(recordPreMatchDieLiveMatchMock).not.toHaveBeenCalled();
+    res = await POST(req({ type: "preMatchDie", side: "home", kind: "weather", die: 4 }), ctx);
+    expect(res.status).toBe(200);
   });
 
   it("records the caller's own die through the store and reports a tie", async () => {

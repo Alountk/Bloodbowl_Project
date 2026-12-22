@@ -37,7 +37,7 @@ import {
   recordPrayerRolls,
 } from "@/lib/liveStore";
 import { inducementsConfirmed, parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
-import { parsePreMatch } from "@/lib/rules/preMatch";
+import { parsePreMatch, preMatchComplete } from "@/lib/rules/preMatch";
 import { fieldedJourneymenOf, inducementPlanOf, inducementsPending } from "@/lib/teamValue";
 import { WEATHER_KINDS } from "@/lib/rules/weather";
 import {
@@ -296,6 +296,25 @@ async function persistedExtraJourneymen(fixtureId: string): Promise<{ home: numb
   const persisted = parsePersistedJourneymen(row?.journeymen ?? null);
   const extraOf = (side: "home" | "away") => persisted?.[side].filter((j) => j.extra).length ?? 0;
   return { home: extraOf("home"), away: extraOf("away") };
+}
+
+/** True while a side with a value gap has not confirmed its inducements. */
+function inducementStepOpen(
+  home: Parameters<typeof inducementPlanOf>[0],
+  away: Parameters<typeof inducementPlanOf>[1],
+  row: { inducements?: unknown; journeymen?: unknown },
+): boolean {
+  const carts = parsePersistedInducements(row.inducements ?? null) ?? { home: [], away: [] };
+  const done = { home: inducementsConfirmed(carts, "home"), away: inducementsConfirmed(carts, "away") };
+  const plan = inducementPlanOf(home, away, {
+    carts,
+    done,
+    fielded: {
+      home: fieldedJourneymenOf(row.journeymen, "home"),
+      away: fieldedJourneymenOf(row.journeymen, "away"),
+    },
+  });
+  return inducementsPending(plan, done);
 }
 
 /**
@@ -1052,20 +1071,12 @@ export async function POST(
       const away = teams.find((t) => t.id === ctx.awayTeamId);
       // Book order (p. 94): the match only begins once the inducement step is
       // over. Server-enforced here, not just hidden in the UI.
-      if (home && away) {
-        const carts = parsePersistedInducements(row.inducements) ?? { home: [], away: [] };
-        const done = { home: inducementsConfirmed(carts, "home"), away: inducementsConfirmed(carts, "away") };
-        const plan = inducementPlanOf(home, away, {
-          carts,
-          done,
-          fielded: {
-            home: fieldedJourneymenOf(row.journeymen, "home"),
-            away: fieldedJourneymenOf(row.journeymen, "away"),
-          },
-        });
-        if (inducementsPending(plan, done)) {
-          return Response.json({ error: "Inducements are not finished yet" }, { status: 409 });
-        }
+      if (home && away && inducementStepOpen(home, away, row)) {
+        return Response.json({ error: "Inducements are not finished yet" }, { status: 409 });
+      }
+      // Weather and kick toss are part of the pre-match sequence too.
+      if (!preMatchComplete(parsePreMatch(row.preMatch))) {
+        return Response.json({ error: "Pre-match dice are not finished yet" }, { status: 409 });
       }
       // RAU-13: the begin flow persists a `journeyman` timeline event per side
       // that fields novatos — the served rosters share the fixture GET's naming
@@ -1248,6 +1259,18 @@ export async function POST(
     }
     if (command.side !== side) {
       return Response.json({ error: "Not your team" }, { status: 409 });
+    }
+    // The kick-off toss comes after the inducements: knowing who receives must
+    // not inform what a coach buys.
+    if (command.type === "preMatchDie" && command.kind === "kick") {
+      const row = await prisma.liveMatch.findFirst({ where: { fixtureId } });
+      if (!row) return Response.json({ error: "Not found" }, { status: 404 });
+      const teams = await materializeTeamRosters(ctx);
+      const home = teams.find((t) => t.id === ctx.homeTeamId);
+      const away = teams.find((t) => t.id === ctx.awayTeamId);
+      if (home && away && inducementStepOpen(home, away, row)) {
+        return Response.json({ error: "Inducements are not finished yet" }, { status: 409 });
+      }
     }
     try {
       const result =

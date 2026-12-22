@@ -136,6 +136,9 @@ export interface LiveMatchState {
   half: number;
   turnNumber: number;
   activeSide: TeamSide;
+  /** The side that receives the first kick-off and plays turn 1; the other one
+   * opens the second half. Absent = home (matches without a kick toss). */
+  firstSide?: TeamSide;
   homeConsented: boolean;
   awayConsented: boolean;
   startedAt: number | null;
@@ -505,9 +508,9 @@ export type LiveMatchTransitionEvent = Omit<LiveEventRecord, "seq">;
 /**
  * Begins the FIRST turn (LM-3/LM-11): `ready → live` happens ONLY here. Requires
  * status ready (both coaches consented). Sets the kickoff anchor `startedAt` and
- * the running segment start `clockStartedAt`, starts half 1 turn 1 on the home
- * side, and appends the kickoff events (LM-21) BEFORE the `start` and
- * `turnStart("home")` events, so the persisted seq order is em(home), em(away),
+ * the running segment start `clockStartedAt`, starts half 1 turn 1 on the
+ * receiving side (`firstSide`), and appends the kickoff events (LM-21) BEFORE the `start` and
+ * `turnStart(firstSide)` events, so the persisted seq order is em(home), em(away),
  * fan_factor, start, turnStart — all sharing the same `at` (= now, minute 0′).
  * `kickoffEvents` are optional so legacy 2-param callers/tests still compile.
  */
@@ -530,12 +533,13 @@ export function beginMatch(
   }));
   const startSeq = state.seq + 1 + normalizedKickoff.length;
   const turnStartSeq = startSeq + 1;
+  const receiving = state.firstSide ?? "home";
   return {
     ...state,
     status: "live",
     half: 1,
     turnNumber: 1,
-    activeSide: "home",
+    activeSide: receiving,
     startedAt: now,
     homeTurnMs: 0,
     awayTurnMs: 0,
@@ -560,7 +564,7 @@ export function beginMatch(
       {
         seq: turnStartSeq,
         kind: "turnStart",
-        side: "home",
+        side: receiving,
         playerRosterId: null,
         half: 1,
         turnNumber: 1,
@@ -699,13 +703,11 @@ export function applyEndMatch(
 /**
  * Computes the next turn indices after an end-turn (LM-4 turn caps/half flip).
  *
- * The turn number names the ROUND, shared by both sides: home T1 → away T1 →
+ * The turn number names the ROUND, shared by both sides: first side T1 → rival T1 →
  * home T2 → away T2. It advances ONLY when the next active side is the side
- * that STARTED the current round — half 1 starts with home, half 2 with the
- * away side (which receives the second-half kickoff). The half boundaries
- * therefore sit on the round STARTER's next appearance: half 1 ends after the
- * away side's turn 8 (home would start round 9), and the match finishes after
- * the home side's half-2 turn 8 (away would start round 9).
+ * that STARTED the current round — half 1 starts with the side that received
+ * the kick-off (`firstSide`), half 2 with its rival. The half boundaries
+ * therefore sit on the round STARTER's next appearance.
  */
 function advanceTurnIndex(state: LiveMatchState): {
   nextActive: TeamSide;
@@ -713,12 +715,13 @@ function advanceTurnIndex(state: LiveMatchState): {
   nextTurnNumber: number;
   final: boolean;
 } {
-  const roundStarter: TeamSide = state.half === 1 ? "home" : "away";
+  const first: TeamSide = state.firstSide ?? "home";
+  const roundStarter: TeamSide = state.half === 1 ? first : other(first);
   const nextActive = other(state.activeSide);
   const nextTurnNumber = nextActive === roundStarter ? state.turnNumber + 1 : state.turnNumber;
   if (state.half === 1 && nextTurnNumber > TURNS_PER_HALF) {
-    // Half-1 turn 8 completes → half 2, away starts turn 1.
-    return { nextActive: "away", nextHalf: 2, nextTurnNumber: 1, final: false };
+    // Half-1 turn 8 completes → half 2, the side that kicked starts turn 1.
+    return { nextActive: other(first), nextHalf: 2, nextTurnNumber: 1, final: false };
   }
   if (state.half === 2 && nextTurnNumber > TURNS_PER_HALF) {
     // Half-2 turn 8 completes → the match finishes.
