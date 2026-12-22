@@ -20,7 +20,12 @@ import {
   latestWeather,
   preMatchWeather,
 } from "./actaPreMatch";
-import { ActaPreMatchSection, type PreMatchCommit } from "./actaPreMatchWizard";
+import {
+  ActaPreMatchSection,
+  type PreMatchCommit,
+  type PreMatchFinance,
+  type PreMatchMistakeRoll,
+} from "./actaPreMatchWizard";
 import {
   activePrayersFromRolls,
   type MatchActivePrayers,
@@ -33,7 +38,7 @@ import { ActaClosingSection } from "./actaClosure";
 import { demoClosingReport } from "./actaDemoClosing";
 import { LiveActionDock } from "./liveActionDock";
 import { withoutLiveDead } from "./liveActionEntry";
-import { MIN, PRE_MATCH_FINANCE, PRE_MATCH_LINEUP, league, liveState, matchDetail, viewer } from "./actaFlow.fixtures";
+import { MIN, PRE_MATCH_FINANCE, PRE_MATCH_LINEUP, PRE_MATCH_MISTAKES, league, liveState, matchDetail, viewer } from "./actaFlow.fixtures";
 
 /**
  * Visual twin of the V2 live-acta flow, shared by the Storybook "Flujo
@@ -128,6 +133,7 @@ export function ActaFlow({
   // stays untouched; the production server never emits `kickoff` anyway.
   const kickoffRows = events.filter((event) => event.kind === "kickoff");
   const weatherNow = latestWeather(events, detail.result?.weather ?? null);
+  const mistakeRolls = mistakeRollsOf(events);
   const weatherRolled = preMatchWeather(events);
   const homePool = withoutLiveDead(detail.homeTeam.players, "home", events);
   const awayPool = withoutLiveDead(detail.awayTeam.players, "away", events);
@@ -268,8 +274,9 @@ export function ActaFlow({
           homeBase={DEMO_FAN_BASES.home}
           awayBase={DEMO_FAN_BASES.away}
           viewerSide={state.viewerSide ?? "home"}
-          finance={PRE_MATCH_FINANCE}
+          finance={financeAfterMistakes(PRE_MATCH_FINANCE, mistakeRolls)}
           lineup={PRE_MATCH_LINEUP}
+          mistakes={PRE_MATCH_MISTAKES}
           open={preMatchOpen}
           onOpenChange={onPreMatchOpenChange}
           snapshot={{
@@ -295,6 +302,9 @@ export function ActaFlow({
             kickDice: preMatch?.kickDice ?? { home: null, away: null },
             // A scenario (no live capture) is a match whose earlier steps — the
             // line-up check included — were already done.
+            mistakeRolls,
+            mistakesDone:
+              preMatch == null ? { home: true, away: true } : preMatch.mistakesDone,
             playersChecked: preMatch == null ? { home: true, away: true } : preMatch.playersChecked,
             prayerRolls: preMatch?.prayerRolls,
             kicking: preMatch?.kicking ?? null,
@@ -319,6 +329,38 @@ const SCENARIOS: ReadonlyArray<{ key: DemoScenario; label: string }> = [
 ];
 
 /** Demo rosters' dedicated-fans attribute (the +N in the attendance roll). */
+/** Each side's resolved Expensive Mistake, read from the acta events. */
+function mistakeRollsOf(events: readonly LiveMatchEventDto[]): {
+  home: PreMatchMistakeRoll | null;
+  away: PreMatchMistakeRoll | null;
+} {
+  const pick = (side: "home" | "away"): PreMatchMistakeRoll | null => {
+    const event = events.find((e) => e.kind === "expensive_mistake" && e.side === side);
+    const p = event?.payload as Record<string, unknown> | undefined;
+    if (!p || typeof p.roll !== "number" || typeof p.outcome !== "string") return null;
+    return {
+      roll: p.roll,
+      outcome: p.outcome,
+      amountLost: Number(p.amountLost ?? 0),
+      treasuryBefore: Number(p.treasuryBefore ?? 0),
+      treasuryAfter: Number(p.treasuryAfter ?? 0),
+    };
+  };
+  return { home: pick("home"), away: pick("away") };
+}
+
+/** The finance the inducement step works with: the treasury after the mistake. */
+function financeAfterMistakes(
+  finance: PreMatchFinance,
+  rolls: { home: PreMatchMistakeRoll | null; away: PreMatchMistakeRoll | null },
+): PreMatchFinance {
+  const adjust = (side: "home" | "away") => ({
+    ...finance[side],
+    treasury: rolls[side]?.treasuryAfter ?? finance[side].treasury,
+  });
+  return { home: adjust("home"), away: adjust("away") };
+}
+
 const DEMO_FAN_BASES = { home: 4, away: 3 } as const;
 
 /**

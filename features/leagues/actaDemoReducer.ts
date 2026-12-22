@@ -6,6 +6,7 @@ import {
   type KickoffEvent,
 } from "@/lib/rules/kickoffEvents";
 import { weatherFromRoll } from "@/lib/rules/weather";
+import { resolveExpensiveMistake } from "@/lib/kickoff";
 
 import type {
   MvpDraw,
@@ -15,7 +16,7 @@ import type {
   LiveMatchViewState,
 } from "./api";
 import type { ClosingReport } from "./actaClosure";
-import { MIN, liveState, matchDetail, narrativeEvents } from "./actaFlow.fixtures";
+import { MIN, PRE_MATCH_FINANCE, liveState, matchDetail, narrativeEvents } from "./actaFlow.fixtures";
 import { fanFactorOf, type FanFactorLine } from "./actaPreMatch";
 import type { PreMatchCommit } from "./actaPreMatchWizard";
 import type { KnockdownCommand } from "./liveActionEntry";
@@ -73,6 +74,10 @@ export interface ActaDemoPreMatch {
    *  complete a short team to 11, rulebook p. 94). ADDITIVE optional field: a
    *  save without it loads unchanged and does not require the step. */
   playersChecked?: { home: boolean; away: boolean };
+  /** «Errores costosos» (D1): per-side confirmation of the step — a side that
+   *  does not roll confirms without a die. Same additive/optional contract as
+   *  `playersChecked`. */
+  mistakesDone?: { home: boolean; away: boolean };
 }
 
 /**
@@ -300,6 +305,7 @@ function emptyPreMatch(): ActaDemoPreMatch {
     inducementsDone: { home: false, away: false },
     kicking: null,
     playersChecked: { home: false, away: false },
+    mistakesDone: { home: false, away: false },
   };
 }
 
@@ -322,7 +328,9 @@ export function preMatchComplete(preMatch: ActaDemoPreMatch | null): boolean {
     preMatch.kickDice.away != null &&
     preMatch.kicking != null &&
     (preMatch.playersChecked == null ||
-      (preMatch.playersChecked.home && preMatch.playersChecked.away))
+      (preMatch.playersChecked.home && preMatch.playersChecked.away)) &&
+    (preMatch.mistakesDone == null ||
+      (preMatch.mistakesDone.home && preMatch.mistakesDone.away))
   );
 }
 
@@ -349,7 +357,8 @@ export function sideCompleteOf(
     preMatch.weatherDice[side] != null &&
     preMatch.inducementsDone[side] &&
     preMatch.kickDice[side] != null &&
-    (preMatch.playersChecked == null || preMatch.playersChecked[side])
+    (preMatch.playersChecked == null || preMatch.playersChecked[side]) &&
+    (preMatch.mistakesDone == null || preMatch.mistakesDone[side])
   );
 }
 
@@ -632,7 +641,39 @@ export function actaDemoReducer(
         state.preMatch ?? {
           ...emptyPreMatch(),
           playersChecked: { home: true, away: true },
+          mistakesDone: { home: true, away: true },
         };
+
+      if (commit.step === "expensiveMistake") {
+        const mistakesDone = {
+          home: preMatch.mistakesDone?.home === true || commit.side === "home",
+          away: preMatch.mistakesDone?.away === true || commit.side === "away",
+        };
+        // A side that does not roll (no die) only confirms the step.
+        if (commit.die == null) {
+          return { ...state, preMatch: { ...preMatch, mistakesDone } };
+        }
+        const treasury = PRE_MATCH_FINANCE[commit.side].treasury;
+        const resolved = resolveExpensiveMistake({ roll: commit.die, treasury });
+        return {
+          ...appendEvents(state, [
+            {
+              kind: "expensive_mistake",
+              side: commit.side,
+              payload: {
+                side: commit.side,
+                roll: commit.die,
+                bracket: resolved.bracket,
+                outcome: resolved.outcome,
+                amountLost: resolved.amountLost,
+                treasuryBefore: treasury,
+                treasuryAfter: resolved.treasuryAfter,
+              },
+            },
+          ]),
+          preMatch: { ...preMatch, mistakesDone },
+        };
+      }
 
       if (commit.step === "players") {
         return {

@@ -1429,3 +1429,67 @@ describe("ActaPreMatchWizard — «Los Jugadores» line-up check (R0, rulebook p
     expect(first.textContent).toContain("(0 M.O.)");
   });
 });
+
+describe("ActaPreMatchWizard — «Errores costosos» at the match start (D1)", () => {
+  const rolls = { treasury: 1_000_000, skip: null } as const;
+
+  it("is absent without mistakes data: the sequence starts at «Los Hinchas»", () => {
+    renderWizard();
+    expect(screen.queryByRole("group", { name: "Paso 1 · Errores costosos" })).toBeNull();
+  });
+
+  it("a team with 100.000+ M.O. that has played rolls 1D6 and commits it", () => {
+    const { onCommit } = renderWizard({
+      mistakes: { home: rolls, away: { treasury: 10_000, skip: "treasury" } },
+    });
+    const first = screen.getByRole("group", { name: "Paso 1 · Errores costosos" });
+    expect(first.textContent).toContain("Tesorería 1.000.000 M.O.");
+    fireEvent.click(screen.getByRole("button", { name: "Tirar 1D6" }));
+    expect(onCommit).toHaveBeenCalledWith({ step: "expensiveMistake", side: "home", die: 5 });
+  });
+
+  it("shows the outcome once resolved and lets the coach move on", () => {
+    renderWizard({
+      mistakes: { home: rolls, away: { treasury: 10_000, skip: "treasury" } },
+      snapshot: {
+        ...emptySnapshot(),
+        mistakeRolls: {
+          home: { roll: 6, outcome: "minor-incident", amountLost: 30_000, treasuryBefore: 1_000_000, treasuryAfter: 970_000 },
+          away: null,
+        },
+      },
+    });
+    const first = screen.getByRole("group", { name: "Paso 1 · Errores costosos" });
+    expect(first.textContent).toContain("Incidente menor");
+    expect(first.textContent).toContain("−30.000 M.O.");
+    expect(first.textContent).toContain("1.000.000 → 970.000 M.O.");
+    expect((screen.getByRole("button", { name: "Avanzar a Los Hinchas" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("a team under 100.000 M.O. does not roll: it explains why and confirms without a die", () => {
+    const { onCommit } = renderWizard({
+      viewerSide: "away",
+      mistakes: { home: rolls, away: { treasury: 10_000, skip: "treasury" } },
+    });
+    const first = screen.getByRole("group", { name: "Paso 1 · Errores costosos" });
+    expect(first.textContent).toMatch(/por debajo de 100\.000 M\.O\.: no tiras/);
+    expect(screen.queryByRole("button", { name: "Tirar 1D6" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Avanzar a Los Hinchas" }));
+    expect(onCommit).toHaveBeenCalledWith({ step: "expensiveMistake", side: "away", die: null });
+  });
+
+  it("a team playing its first match does not roll yet", () => {
+    renderWizard({ mistakes: { home: { treasury: 1_000_000, skip: "first-match" }, away: rolls } });
+    const first = screen.getByRole("group", { name: "Paso 1 · Errores costosos" });
+    expect(first.textContent).toContain("Es tu primer partido: todavía no hay error costoso.");
+    expect(screen.queryByRole("button", { name: "Tirar 1D6" })).toBeNull();
+  });
+
+  it("follows «Los Jugadores» when both steps are given", () => {
+    renderWizard({
+      lineup: { home: { available: 11 }, away: { available: 11 } },
+      mistakes: { home: rolls, away: rolls },
+    });
+    expect(screen.getByRole("button", { name: "Avanzar a Errores costosos" })).toBeTruthy();
+  });
+});

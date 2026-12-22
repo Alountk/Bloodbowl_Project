@@ -283,3 +283,47 @@ describe("«Los Jugadores» line-up check (R0, rulebook p. 94)", () => {
     expect(sideCompleteOf(full, "home")).toBe(true);
   });
 });
+
+describe("«Errores costosos» at the match start (D1)", () => {
+  const fresh = () => actaDemoReducer(demoState("inicio"), { type: "reset", scenario: "inicio" });
+
+  it("a roll appends the server-shaped expensive_mistake event and confirms only that side", () => {
+    const state = run({ step: "expensiveMistake", side: "home", die: 6 }, fresh());
+    const event = state.events.find((e) => e.kind === "expensive_mistake");
+    expect(event).toMatchObject({
+      side: "home",
+      payload: {
+        side: "home",
+        roll: 6,
+        bracket: "600k+",
+        outcome: "minor-incident",
+        amountLost: 30_000,
+        treasuryBefore: 1_000_000,
+        treasuryAfter: 970_000,
+      },
+    });
+    expect(state.preMatch?.mistakesDone).toEqual({ home: true, away: false });
+  });
+
+  it("a side that does not roll only confirms the step: no event", () => {
+    const state = run({ step: "expensiveMistake", side: "away", die: null }, fresh());
+    expect(state.events.some((e) => e.kind === "expensive_mistake")).toBe(false);
+    expect(state.preMatch?.mistakesDone).toEqual({ home: false, away: true });
+  });
+
+  it("blocks the start and a side's completion until it is confirmed; an older save does not require it", () => {
+    const full: ActaDemoPreMatch = {
+      fans: { home: { base: 4, dice: 2, total: 6 }, away: { base: 3, dice: 1, total: 4 } },
+      weatherDice: { home: 3, away: 5 },
+      kickDice: { home: 6, away: 2 },
+      inducementsDone: { home: true, away: true },
+      kicking: "home",
+    };
+    const pending = { ...full, mistakesDone: { home: true, away: false } };
+    expect(preMatchComplete(pending)).toBe(false);
+    expect(sideCompleteOf(pending, "home")).toBe(true);
+    expect(sideCompleteOf(pending, "away")).toBe(false);
+    expect(preMatchComplete({ ...full, mistakesDone: { home: true, away: true } })).toBe(true);
+    expect(preMatchComplete(full)).toBe(true);
+  });
+});
