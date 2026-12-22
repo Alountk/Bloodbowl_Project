@@ -139,3 +139,17 @@ export function inducementPlanOf(
     funds: { home: fundsOf("home"), away: fundsOf("away") },
   };
 }
+
+/**
+ * Whether the inducement step is still open (p. 94): with different values the
+ * match may only begin once the LOWER side confirmed — which itself requires the
+ * higher side to have confirmed first. Equal values: nothing to wait for.
+ */
+export function inducementsPending(
+  plan: { higher: Side | null },
+  done: { home: boolean; away: boolean },
+): boolean {
+  if (plan.higher === null) return false;
+  const lower: Side = plan.higher === "home" ? "away" : "home";
+  return !done[lower] || !done[plan.higher];
+}

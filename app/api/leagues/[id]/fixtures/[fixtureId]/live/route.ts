@@ -34,7 +34,8 @@ import {
   confirmInducements,
   recordPrayerRolls,
 } from "@/lib/liveStore";
-import { parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
+import { inducementsConfirmed, parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
+import { fieldedJourneymenOf, inducementPlanOf, inducementsPending } from "@/lib/teamValue";
 import { WEATHER_KINDS } from "@/lib/rules/weather";
 import {
   applyEndTurn,
@@ -250,16 +251,40 @@ function viewerSide(ctx: FixtureContext, userId: string | null): "home" | "away"
  */
 async function materializeTeamRosters(
   ctx: FixtureContext,
-): Promise<{ id: string; treasury: number; coaching: unknown }[]> {
+): Promise<
+  {
+    id: string;
+    treasury: number;
+    coaching: unknown;
+    raceId: string;
+    roster: unknown;
+    players: { valueBonus: number }[];
+  }[]
+> {
   const teams = await prisma.team.findMany({
     where: { id: { in: [ctx.homeTeamId, ctx.awayTeamId] } },
-    select: { id: true, treasury: true, coaching: true, roster: true },
+    select: {
+      id: true,
+      treasury: true,
+      coaching: true,
+      roster: true,
+      // The inducement gate (p. 94) derives each side's current value.
+      raceId: true,
+      players: { select: { valueBonus: true } },
+    },
   });
   for (const team of teams) {
     const roster = Array.isArray(team.roster) ? (team.roster as unknown as PlayerEntry[]) : [];
     await ensurePlayersForTeam(team.id, roster);
   }
-  return teams.map(({ id, treasury, coaching }) => ({ id, treasury, coaching }));
+  return teams.map(({ id, treasury, coaching, raceId, roster, players }) => ({
+    id,
+    treasury,
+    coaching,
+    raceId,
+    roster,
+    players: players ?? [],
+  }));
 }
 
 /** The «Novatos embravecidos» extras persisted at begin, per side (0 before it). */
@@ -992,6 +1017,23 @@ export async function POST(
       const teams = await materializeTeamRosters(ctx);
       const home = teams.find((t) => t.id === ctx.homeTeamId);
       const away = teams.find((t) => t.id === ctx.awayTeamId);
+      // Book order (p. 94): the match only begins once the inducement step is
+      // over. Server-enforced here, not just hidden in the UI.
+      if (home && away) {
+        const carts = parsePersistedInducements(row.inducements) ?? { home: [], away: [] };
+        const done = { home: inducementsConfirmed(carts, "home"), away: inducementsConfirmed(carts, "away") };
+        const plan = inducementPlanOf(home, away, {
+          carts,
+          done,
+          fielded: {
+            home: fieldedJourneymenOf(row.journeymen, "home"),
+            away: fieldedJourneymenOf(row.journeymen, "away"),
+          },
+        });
+        if (inducementsPending(plan, done)) {
+          return Response.json({ error: "Inducements are not finished yet" }, { status: 409 });
+        }
+      }
       // RAU-13: the begin flow persists a `journeyman` timeline event per side
       // that fields novatos — the served rosters share the fixture GET's naming
       // (deterministic per match), so the feed and the FAB agree on the names.

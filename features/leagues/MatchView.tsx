@@ -842,6 +842,7 @@ function LiveConsentPanel({
   onConsent,
   onRetract,
   onBegin,
+  beginBlocked = false,
   submitting,
 }: {
   state: LiveMatchViewState | null;
@@ -850,6 +851,8 @@ function LiveConsentPanel({
   onConsent: (side: "home" | "away") => void;
   onRetract: (side: "home" | "away") => void;
   onBegin: () => void;
+  /** The inducement step is still open (p. 94): the match cannot begin yet. */
+  beginBlocked?: boolean;
   submitting: boolean;
 }) {
   const { t } = useI18n();
@@ -917,11 +920,16 @@ function LiveConsentPanel({
           <button
             type="button"
             onClick={onBegin}
-            disabled={submitting}
-            className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white hover:bg-navy-hover"
+            disabled={submitting || beginBlocked}
+            className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white hover:bg-navy-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {t("match.consent.begin")}
           </button>
+          {beginBlocked ? (
+            <p role="status" className="w-full text-xs font-semibold text-slate-600">
+              {t("match.inducements.beginBlocked")}
+            </p>
+          ) : null}
           <button
             type="button"
             onClick={() => onRetract(side)}
@@ -1535,6 +1543,12 @@ function LiveActiveMatch({
         : null;
   const eligibleSidePersisted: InducementCartItem[] =
     currentCart != null && state.viewerSide != null ? currentCart[state.viewerSide] ?? [] : [];
+  // The match only begins once the inducement step is over (p. 94): with
+  // different values both sides must have confirmed (the server enforces it).
+  const inducementStepOpen =
+    state.status === "ready" &&
+    higherSide != null &&
+    !(inducementsConfirmed(currentCart, "home") && inducementsConfirmed(currentCart, "away"));
   const ownInducementsLocked =
     state.viewerSide != null && inducementsConfirmed(currentCart, state.viewerSide);
   // The petty cash grows with the rival's confirmed spend, which only the
@@ -1602,6 +1616,7 @@ function LiveActiveMatch({
                 ...(Object.keys(journeymanChoice).length > 0 ? { journeymen: journeymanChoice } : {}),
               })
             }
+            beginBlocked={inducementStepOpen}
             submitting={submitting}
           />
           {lowerWaiting ? (

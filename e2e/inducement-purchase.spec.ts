@@ -201,7 +201,11 @@ test("ready-phase inducement purchase: the higher-TV coach confirms first, then 
     await expect(admin.getByText(/1× Barriles de Bloodweiser/)).toBeVisible();
     await expect(admin.getByRole("button", { name: /Reemplazar incentivos/i })).toBeVisible();
 
-    // Begin still works after a purchase (LM-30: begin is untouched by a cart).
+    // The match only begins once the lower side finished too (p. 94): the
+    // button is disabled until then, and «Terminar mis incentivos» locks the cart.
+    await expect(admin.getByRole("button", { name: "Empezar partido" })).toBeDisabled();
+    await admin.getByRole("button", { name: "Terminar mis incentivos" }).click();
+    await expect(admin.getByText("Incentivos confirmados. Ya no se pueden cambiar.")).toBeVisible();
     await admin.getByRole("button", { name: "Empezar partido" }).click();
     await expect(admin.getByText(/Mitad 1 · Turno 1/).first()).toBeVisible();
   } finally {
