@@ -57,6 +57,8 @@ export interface DieD6Props {
   label?: string;
   /** Spanish result text; defaults to «Resultado: n». */
   resultText?: (n: number) => string;
+  /** Text shown before any roll; defaults to «Pulsa para tirar». */
+  idleText?: string;
   /** Spanish roll-button label; defaults to «Tirar». T34: migrated call sites
    *  pin exact button names («Tirar 1D6»…) — this text renders verbatim. */
   rollLabel?: string;
@@ -142,6 +144,7 @@ export function DieD6({
   label = "Dado 1D6",
   resultText = (n) => `Resultado: ${n}`,
   rollLabel = "Tirar",
+  idleText = IDLE_TEXT,
   animateOnMount = false,
 }: DieD6Props) {
   const [roll, setRoll] = useState<RollState>(() => {
@@ -209,7 +212,7 @@ export function DieD6({
       ? FLIGHT_TEXT
       : roll.revealed != null
         ? resultText(roll.revealed)
-        : IDLE_TEXT;
+        : idleText;
   const highlightOn = highlight !== "none" && roll.revealed != null && !rolling;
 
   return (

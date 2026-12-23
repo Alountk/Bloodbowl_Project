@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { E2E_VERIFICATION_CODE } from "./verificationCode";
+import { recordPreMatchDice } from "./preMatchDice";
 test.use({ locale: "es-ES" });
 
 /**
@@ -243,6 +244,7 @@ async function finishInducements(
       });
     }
   }
+  await recordPreMatchDice(homePage, awayPage, leagueId, fixtureId);
 }
 
 /** Consents BOTH coaches (each from their OWN page) + begins the fixture. */

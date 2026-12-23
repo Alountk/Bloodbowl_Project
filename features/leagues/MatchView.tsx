@@ -1,5 +1,7 @@
 "use client";
 
+import { PreMatchKickCard, PreMatchWeatherCard } from "./PreMatchDice";
+import { preMatchComplete } from "@/lib/rules/preMatch";
 import { JourneymanLinemanChoice, type JourneymanChoice } from "./JourneymanLinemanChoice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -842,7 +844,7 @@ function LiveConsentPanel({
   onConsent,
   onRetract,
   onBegin,
-  beginBlocked = false,
+  blockedReason = null,
   submitting,
 }: {
   state: LiveMatchViewState | null;
@@ -851,8 +853,8 @@ function LiveConsentPanel({
   onConsent: (side: "home" | "away") => void;
   onRetract: (side: "home" | "away") => void;
   onBegin: () => void;
-  /** The inducement step is still open (p. 94): the match cannot begin yet. */
-  beginBlocked?: boolean;
+  /** Why the match cannot begin yet (the pre-match sequence is still open). */
+  blockedReason?: string | null;
   submitting: boolean;
 }) {
   const { t } = useI18n();
@@ -920,14 +922,14 @@ function LiveConsentPanel({
           <button
             type="button"
             onClick={onBegin}
-            disabled={submitting || beginBlocked}
+            disabled={submitting || blockedReason != null}
             className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white hover:bg-navy-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {t("match.consent.begin")}
           </button>
-          {beginBlocked ? (
+          {blockedReason != null ? (
             <p role="status" className="w-full text-xs font-semibold text-slate-600">
-              {t("match.inducements.beginBlocked")}
+              {blockedReason}
             </p>
           ) : null}
           <button
@@ -1549,6 +1551,16 @@ function LiveActiveMatch({
     state.status === "ready" &&
     higherSide != null &&
     !(inducementsConfirmed(currentCart, "home") && inducementsConfirmed(currentCart, "away"));
+  // The weather and kick-off dice, merged like the cart above.
+  const currentPreMatch =
+    state.preMatch ?? (live != null && "preMatch" in live ? live.preMatch ?? null : null) ?? null;
+  const beginBlockedReason = inducementStepOpen
+    ? t("match.inducements.beginBlocked")
+    : preMatchComplete(currentPreMatch)
+      ? null
+      : t("match.preMatch.beginBlocked");
+  const rollPreMatch = (kind: "weather" | "kick") => (die: number) =>
+    void act({ type: "preMatchDie", side: state.viewerSide as "home" | "away", kind, die });
   const ownInducementsLocked =
     state.viewerSide != null && inducementsConfirmed(currentCart, state.viewerSide);
   // The petty cash grows with the rival's confirmed spend, which only the
@@ -1616,9 +1628,18 @@ function LiveActiveMatch({
                 ...(Object.keys(journeymanChoice).length > 0 ? { journeymen: journeymanChoice } : {}),
               })
             }
-            beginBlocked={inducementStepOpen}
+            blockedReason={beginBlockedReason}
             submitting={submitting}
           />
+          {state.status === "ready" ? (
+            <PreMatchWeatherCard
+              preMatch={currentPreMatch}
+              names={names}
+              viewerSide={state.viewerSide ?? null}
+              onRoll={rollPreMatch("weather")}
+              submitting={submitting}
+            />
+          ) : null}
           {lowerWaiting ? (
             <p
               role="status"
@@ -1650,6 +1671,18 @@ function LiveActiveMatch({
               onRecordPrayerRolls={(rolls) =>
                 recordPrayerRolls(state.viewerSide as "home" | "away", rolls)
               }
+            />
+          ) : null}
+          {state.status === "ready" && !inducementStepOpen ? (
+            <PreMatchKickCard
+              preMatch={currentPreMatch}
+              names={names}
+              viewerSide={state.viewerSide ?? null}
+              onRoll={rollPreMatch("kick")}
+              onChoose={(kicking) =>
+                void act({ type: "chooseKicker", side: state.viewerSide as "home" | "away", kicking })
+              }
+              submitting={submitting}
             />
           ) : null}
           {error ? (
