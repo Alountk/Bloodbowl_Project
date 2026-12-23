@@ -927,6 +927,16 @@ The guest SSE route `GET /api/watch/[token]/live` MUST be token-gated and MUST N
 - WHEN the guest stream enqueues the frame
 - THEN only the reduced frame (MSL-5) is delivered, never the full view state
 
+### Requirement: Mid-match Weather Change
+
+The active coach records a weather change with `{ type: "weather", roll }`, the 2D6 sum (integer 2-12; 400 otherwise). The server MUST derive the weather through `weatherFromRoll` and append `{ value, roll }`; a weather named by the client is ignored.
+
+#### Scenario: Weather follows the dice
+
+- GIVEN a live match and the active coach
+- WHEN they record `roll: 11`
+- THEN the event payload is `{ value: "rain", roll: 11 }`
+
 ### Requirement: LM-35 · Pre-match Dice (Weather and Kick Toss)
 
 While the match is `ready`, each coach MUST record THEIR OWN dice through the live route (book manual mode; a later rules option may let the server roll for both): `{ type: "preMatchDie"; side; kind: "weather" | "kick"; die }` (an integer 1-6) and, for the kick-toss winner, `{ type: "chooseKicker"; side; kicking }`. The route MUST enforce that the caller owns `side` (409 "Not your team"; a side-less caller 409) and the shape (400); the store MUST enforce ready-only (409), the 1-6 range ("Invalid pre-match die"), that a recorded die never changes ("Pre-match die already recorded"), and that only the higher kick die chooses ("Only the toss winner chooses", "The kick toss is not decided yet", "The kick toss is already decided"). A tie on the two kick dice MUST clear BOTH kick dice (weather dice stay) so the toss is rolled again, and the response MUST report `tie: true`. The dice and the choice MUST persist in the additive `LiveMatch.preMatch` JSON (`{ weatherDice, kickDice, kicking, kickTies? }`) under the `seq` guard, be published to the hub, and be exposed as `preMatch` on the fixture GET, the command views and the SSE snapshot (null when nothing was recorded). The 2D6 sum of both weather dice sets the weather through `weatherFromRoll`.

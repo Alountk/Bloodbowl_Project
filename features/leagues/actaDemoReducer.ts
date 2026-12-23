@@ -580,12 +580,10 @@ function applyCommand(state: ActaDemoState, raw: unknown): ActaDemoState {
         },
       ]);
     case "weather": {
-      // S2 (Cambiar clima): a side-less weather event carrying the FIXED T1
-      // payload contract — `{ value, roll? }` (the generic fallback would map
-      // the kind but drop the payload). A malformed command is dropped whole.
-      if (typeof cmd.value !== "string") return state;
-      const payload: Record<string, unknown> = { value: cmd.value };
-      if (typeof cmd.roll === "number") payload.roll = cmd.roll;
+      // S2 (Cambiar clima): a side-less weather event derived from the 2D6,
+      // as the server does. A command without a roll is dropped whole.
+      if (typeof cmd.roll !== "number") return state;
+      const payload = { value: weatherFromRoll(cmd.roll).kind, roll: cmd.roll };
       return appendEvents(state, [
         { kind: "weather", side: null, playerRosterId: null, payload },
       ]);

@@ -604,61 +604,32 @@ describe("Acta + Evento choice sheet (MVA-4 capture surface, Slice E)", () => {
  * ------------------------------------------------------------------------- */
 
 describe("Acta + Evento → Cambiar clima (S2 weather capture)", () => {
-  it("walks kind → optional d6 and fires the weather command with the recorded roll", async () => {
+  it("offers each 2D6 sum with its weather and fires the command with the sum alone", async () => {
     const onSubmit = vi.fn<MockControl>(async () => {});
     renderActaDock({ onSubmit });
     fireEvent.click(actaAction("+ Evento"));
     fireEvent.click(within(actaDock()).getByRole("button", { name: "Cambiar clima" }));
-    // The known weather kinds, labeled via weatherLabel (matchSummary taxonomy).
-    const kinds = within(actaDock()).getAllByTestId("dock-weather-option");
-    expect(kinds.map((k) => k.textContent)).toEqual([
-      "Calor asfixiante",
-      "Muy soleado",
-      "Perfecto",
-      "Lluvioso",
-      "Ventisca",
+    const chips = within(actaDock()).getAllByTestId("dock-weather-roll-option");
+    expect(chips.map((c) => c.textContent)).toEqual([
+      "2 · Calor asfixiante",
+      "3 · Muy soleado",
+      "4 · Perfecto",
+      "5 · Perfecto",
+      "6 · Perfecto",
+      "7 · Perfecto",
+      "8 · Perfecto",
+      "9 · Perfecto",
+      "10 · Perfecto",
+      "11 · Lluvioso",
+      "12 · Ventisca",
     ]);
-    fireEvent.click(within(actaDock()).getByRole("button", { name: "Lluvioso" }));
-    // The optional 2D6 stage mirrors the guided roll steppers (rulebook: 2-12).
-    const rollStage = within(actaDock()).getByTestId("dock-weather-roll");
-    fireEvent.click(within(rollStage).getByRole("button", { name: "5" }));
+    fireEvent.click(chips[9]);
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    expect(onSubmit).toHaveBeenCalledWith({
-      type: "weather",
-      value: "rain",
-      roll: 5,
-    } as LiveCommand);
+    expect(onSubmit).toHaveBeenCalledWith({ type: "weather", roll: 11 } as LiveCommand);
     expect(screen.queryByTestId("live-action-modal")).toBeNull();
     // The MVA-6 float surfaces on the + Evento entry button.
     const float = document.querySelector(".acta-motion-float-feedback") as HTMLElement | null;
     expect(float?.textContent).toContain("Evento Registrado");
-  });
-
-  it("offers the rulebook 2D6 outcomes (2-12), never the 1D6 band", async () => {
-    renderActaDock({ onSubmit: vi.fn<MockControl>(async () => {}) });
-    fireEvent.click(actaAction("+ Evento"));
-    fireEvent.click(within(actaDock()).getByRole("button", { name: "Cambiar clima" }));
-    fireEvent.click(within(actaDock()).getByRole("button", { name: "Lluvioso" }));
-    const rollStage = within(actaDock()).getByTestId("dock-weather-roll");
-    const chips = within(rollStage).getAllByTestId("dock-weather-roll-option");
-    expect(chips.map((c) => c.textContent)).toEqual([
-      "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12",
-    ]);
-  });
-
-  it("'Sin tirada' fires the weather command without a roll (the d6 stays optional)", async () => {
-    const onSubmit = vi.fn<MockControl>(async () => {});
-    renderActaDock({ onSubmit });
-    fireEvent.click(actaAction("+ Evento"));
-    fireEvent.click(within(actaDock()).getByRole("button", { name: "Cambiar clima" }));
-    fireEvent.click(within(actaDock()).getByRole("button", { name: "Ventisca" }));
-    fireEvent.click(within(actaDock()).getByRole("button", { name: "Sin tirada" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    const cmd = onSubmit.mock.calls[0][0] as Extract<LiveCommand, { type: "weather" }>;
-    expect(cmd.type).toBe("weather");
-    expect(cmd.value).toBe("blizzard");
-    expect("roll" in cmd).toBe(false);
-    expect(screen.queryByTestId("live-action-modal")).toBeNull();
   });
 });
 

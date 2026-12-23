@@ -39,7 +39,6 @@ import {
 import { inducementsConfirmed, parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
 import { parsePreMatch, preMatchComplete } from "@/lib/rules/preMatch";
 import { fieldedJourneymenOf, inducementPlanOf, inducementsPending } from "@/lib/teamValue";
-import { WEATHER_KINDS } from "@/lib/rules/weather";
 import {
   applyEndTurn,
   applyTD,
@@ -672,14 +671,9 @@ type ControlCommand =
     }
   | { type: "foul"; side: TeamSide; playerRosterId: string; victimRosterId: string }
   | {
-      /** S2: the "Cambiar clima" capture — a kickoff can change the weather, so
-       * the coach records the new kind (`WEATHER_KINDS` code) plus the optional
-       * recorded 2D6 (the rulebook weather roll, 2-12). Side-less like the
-       * kickoff events (`side: null` on the appended event); the route keeps it
-       * to the ACTIVE coach, live-only. */
+      /** S2: the "Cambiar clima" capture — a kickoff can change the weather. */
       type: "weather";
-      value: string;
-      roll?: number;
+      roll: number;
     }
   | { type: "requestTurn" }
   | { type: "endMatch" }
@@ -866,18 +860,9 @@ function isControlCommand(value: unknown): value is ControlCommand {
         typeof c.victimRosterId === "string"
       );
     case "weather":
-      // S2: a KNOWN weather kind (lib/rules/weather `WEATHER_KINDS`) plus an
-      // optional recorded 2D6 (integer 2..12). The rulebook weather roll is
-      // 2D6 — lib/rules/weather `weatherFromRoll` maps the whole 2-12 band —
-      // so the recorded roll must land in that canonical range (1 and 13 are
-      // impossible outcomes). The roll is recorded metadata, never an input —
-      // the server never derives the kind from a body roll.
-      return (
-        typeof c.value === "string" &&
-        (WEATHER_KINDS as readonly string[]).includes(c.value) &&
-        (c.roll == null ||
-          (typeof c.roll === "number" && Number.isInteger(c.roll) && c.roll >= 2 && c.roll <= 12))
-      );
+      // S2: only the 2D6 travels (integer 2..12, the rulebook weather roll);
+      // the server derives the weather from it.
+      return typeof c.roll === "number" && Number.isInteger(c.roll) && c.roll >= 2 && c.roll <= 12;
     case "endMatch":
       return true;
     case "concede":
@@ -1958,7 +1943,7 @@ export async function POST(
     // NO turn flip. The LIVE guard throws and maps to 409 (no mutation) like
     // the scored actions.
     try {
-      next = applyWeatherChange(current, { value: command.value, roll: command.roll }, now);
+      next = applyWeatherChange(current, { roll: command.roll }, now);
     } catch {
       return Response.json({ error: "Invalid transition" }, { status: 409 });
     }

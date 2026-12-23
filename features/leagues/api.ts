@@ -824,13 +824,9 @@ export type LiveCommand =
     }
   | { type: "foul"; side: "home" | "away"; playerRosterId: string; victimRosterId: string }
   | {
-      /** S2: the "Cambiar clima" capture — a kickoff can change the weather, so
-       * the events capture records the new kind (a `weatherLabel` code) plus
-       * the optional d6 that produced it. Side-less (`side: null` on the event):
-       * the route lets the ACTIVE coach record it live-only. */
+      /** S2: the "Cambiar clima" capture — the 2D6 alone; the server derives the weather. */
       type: "weather";
-      value: string;
-      roll?: number;
+      roll: number;
     }
   /** @deprecated Face-to-face play (2026-11-13): the remote turn request is
    * pointless when both players share a table. Kept working for compatibility. */
