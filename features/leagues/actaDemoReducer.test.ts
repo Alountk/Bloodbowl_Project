@@ -71,6 +71,14 @@ describe("actaDemoReducer — demo match state machine (dual-view demo)", () => 
     expect(s.homeScore).toBe(0);
   });
 
+  it("a time out moves the turn marker without handing over the turn", () => {
+    const before = state();
+    const s = reduce(before, { type: "submitCommand", command: { type: "timeOut" } });
+    expect(Math.abs(s.turnNumber - before.turnNumber)).toBe(1);
+    expect(s.activeSide).toBe(before.activeSide);
+    expect(s.events[s.events.length - 1].kind).toBe("timeOut");
+  });
+
   it("a TD ends the turn being played", () => {
     const before = state();
     const s = reduce(before, {

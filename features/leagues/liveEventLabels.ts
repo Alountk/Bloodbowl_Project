@@ -620,6 +620,8 @@ export function liveEventLabel(event: LiveEventLabelInput, fn: TFunc = esT): str
       return fn("match.event.fanFactor");
     case "weather":
       return fn("match.event.weather");
+    case "timeOut":
+      return fn("match.event.timeOut");
     case "endHalf":
       return fn("match.event.endHalf");
     case "endMatch":

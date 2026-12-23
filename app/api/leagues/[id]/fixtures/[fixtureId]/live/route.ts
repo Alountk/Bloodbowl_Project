@@ -45,6 +45,7 @@ import {
   applyCompletion,
   applyScoredAction,
   applyWeatherChange,
+  applyTimeOut,
   applyEndMatch,
   applyRequestTurn,
   REQUEST_TURN_COOLDOWN_MS,
@@ -676,6 +677,7 @@ type ControlCommand =
       roll: number;
     }
   | { type: "requestTurn" }
+  | { type: "timeOut" }
   | { type: "endMatch" }
   | { type: "concede" }
   | { type: "concedeRespond"; accept: boolean }
@@ -818,6 +820,7 @@ function isControlCommand(value: unknown): value is ControlCommand {
       return c.side === "home" || c.side === "away";
     case "begin":
     case "requestTurn":
+    case "timeOut":
       return true;
     case "endTurn":
       // LM-28: the command SHAPE requires a valid team side. The optional
@@ -1693,8 +1696,23 @@ export async function POST(
   // the SAME ACTIVE-coach window as its "+ Evento" siblings (MVA-4) — a
   // side-less admin (D14 lifecycle-only) or the non-active coach may not
   // record it (409, no mutation).
-  if (command.type === "weather" && (side === null || side !== current.activeSide)) {
+  if (
+    (command.type === "weather" || command.type === "timeOut") &&
+    (side === null || side !== current.activeSide)
+  ) {
     return Response.json({ error: "Not your turn" }, { status: 409 });
+  }
+
+  // «Tiempo muerto» comes from the kick-off table, so once per drive: the latest
+  // drive boundary or time out must not already be a time out (a retried press).
+  if (command.type === "timeOut") {
+    const latest = await prisma.liveEvent.findFirst({
+      where: { liveMatchId: row.id, kind: { in: ["start", "td", "endHalf", "timeOut"] } },
+      orderBy: { seq: "desc" },
+    });
+    if (latest?.kind === "timeOut") {
+      return Response.json({ error: "Time out already recorded in this drive" }, { status: 409 });
+    }
   }
 
   // T26a (L88): the casualty SPP stamp — computed ONLY for caused casualties
@@ -1944,6 +1962,12 @@ export async function POST(
     // the scored actions.
     try {
       next = applyWeatherChange(current, { roll: command.roll }, now);
+    } catch {
+      return Response.json({ error: "Invalid transition" }, { status: 409 });
+    }
+  } else if (command.type === "timeOut") {
+    try {
+      next = applyTimeOut(current, now);
     } catch {
       return Response.json({ error: "Invalid transition" }, { status: 409 });
     }

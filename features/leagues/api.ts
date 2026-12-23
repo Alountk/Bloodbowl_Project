@@ -823,6 +823,7 @@ export type LiveCommand =
       status: "ok" | "nok";
     }
   | { type: "foul"; side: "home" | "away"; playerRosterId: string; victimRosterId: string }
+  | { type: "timeOut" }
   | {
       /** S2: the "Cambiar clima" capture — the 2D6 alone; the server derives the weather. */
       type: "weather";
