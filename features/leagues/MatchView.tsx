@@ -7,7 +7,6 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useI18n } from "@/lib/i18n";
 import { PE_MVP } from "@/lib/rules";
-import type { PersistedInducements } from "@/lib/rules";
 import { matchActivePrayersFromRolls, type MatchActivePrayers } from "@/lib/rules/inducements";
 import { deriveTeamStats, type TeamStats } from "@/lib/liveFeed";
 import { can } from "@/lib/permissions";
