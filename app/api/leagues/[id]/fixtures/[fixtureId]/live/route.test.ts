@@ -3475,3 +3475,47 @@ describe("POST .../live — closing-phase MVP draw (drawMvp)", () => {
     expect(drawLiveMvpMock).not.toHaveBeenCalled();
   });
 });
+
+describe("POST .../live — «Tiempo muerto» (kick-off event, p. 48)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    isAuthEnabledMock.mockReturnValue(true);
+  });
+
+  async function post(sessionId: string, latestKind: string) {
+    authMock.mockResolvedValue(authSession(sessionId));
+    prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
+    prismaMock.liveMatch.findFirst.mockResolvedValue({
+      ...readyRow(3),
+      status: "live",
+      startedAt: new Date(1000).toISOString(),
+      homeTurnMs: 0,
+      awayTurnMs: 0,
+      clockStartedAt: new Date(1000).toISOString(),
+    });
+    liveMatchRowToStateMock.mockReturnValue(liveState);
+    prismaMock.liveEvent.findFirst.mockResolvedValue({ kind: latestKind });
+    applyTransitionMock.mockResolvedValue({ seq: 4, view: liveView({ status: "live" }) });
+    const request = new Request("http://localhost:3000/api/leagues/lg-1/fixtures/f-1/live", {
+      method: "POST",
+      body: JSON.stringify({ type: "timeOut" }),
+      headers: { "content-type": "application/json" },
+    });
+    return POST(request, { params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }) } as never);
+  }
+
+  it("lets the active coach record it at the start of a drive", async () => {
+    expect((await post("coach-home", "td")).status).toBe(200);
+    expect(applyTransitionMock).toHaveBeenCalled();
+  });
+
+  it("rejects a second one in the same drive with 409", async () => {
+    expect((await post("coach-home", "timeOut")).status).toBe(409);
+    expect(applyTransitionMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects the non-active coach with 409", async () => {
+    expect((await post("coach-away", "td")).status).toBe(409);
+    expect(applyTransitionMock).not.toHaveBeenCalled();
+  });
+});

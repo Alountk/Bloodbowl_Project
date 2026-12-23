@@ -823,6 +823,7 @@ export type LiveCommand =
       status: "ok" | "nok";
     }
   | { type: "foul"; side: "home" | "away"; playerRosterId: string; victimRosterId: string }
+  | { type: "timeOut" }
   | {
       /** S2: the "Cambiar clima" capture — a kickoff can change the weather, so
        * the events capture records the new kind (a `weatherLabel` code) plus

@@ -682,6 +682,10 @@ function descriptionFor(
       const value = event.payload.value;
       return typeof value === "string" ? `Clima: ${weatherLabel(value)}.` : "Clima.";
     }
+    case "timeOut":
+      return event.payload.delta === -1
+        ? "Las fichas de turno retroceden un espacio."
+        : "Las fichas de turno avanzan un espacio.";
     case "foul": {
       const victim = event.side ? resolvePlayer(teams[opposite(event.side)], victimIdOf(event)) : null;
       return victim ? `Falta sobre ${victim.name} (#${victim.dorsal}).` : "Falta cometida.";

@@ -127,6 +127,14 @@ A TD scored during the rival's turn (rulebook p. 80) MUST be recordable only by 
 - WHEN away records a TD with `rivalTurn: true`
 - THEN away's turn 3 is skipped and home is active on turn 4
 
+The active coach MUST be able to record the «Tiempo muerto» kick-off event (`{ type: "timeOut" }`, rulebook p. 48): if the kicking team's turn marker is on 6, 7 or 8 the round goes back one, otherwise forward one, without handing over the turn. At most once per drive (409 on a repeat or from the non-active coach).
+
+#### Scenario: Late time out
+
+- GIVEN the receiver is active and the kicking team's marker is on 6
+- WHEN the active coach records the time out
+- THEN the round goes back one and the same coach stays active
+
 #### Scenario: Eight-turn half flip
 
 - GIVEN turn 8 of half 1 ends
