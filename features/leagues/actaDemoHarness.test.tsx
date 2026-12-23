@@ -607,9 +607,8 @@ describe("ActaDemoHarness — T10: turn flow through the UI (L42)", () => {
         .some((row) => row.getAttribute("data-kind") === "td"),
     ).toBe(true);
 
-    // «Fin Turno» → «Voluntario»: the RIVAL plays T1 — the turn number does
-    // NOT advance yet (pair rule) and the EN JUEGO card flips sides.
-    finTurno("Voluntario");
+    // The TD ends the turn by itself (p. 80): the RIVAL plays T1 — the turn
+    // number does NOT advance yet (pair rule) and the EN JUEGO card flips sides.
     expect(screen.getByText(/TURNO 1 EN JUEGO/)).toBeTruthy();
     expect(enJuegoCard().textContent).toContain("T1 · Colmillos del Caos");
     expect(pressed("Colmillos del Caos")).toBe("true");
@@ -658,10 +657,9 @@ describe("ActaDemoHarness — T10: turn flow through the UI (L42)", () => {
 
   it("mid-match reload keeps the turn, the active side, the perspective and the recorded cards (v5)", () => {
     const first = render(<ActaDemoHarness />);
-    // Colmillos scores in T1, then both sides pass: the pair closes into T2.
+    // Colmillos scores in T1 (the TD ends the turn), the rival passes: T2.
     fireEvent.click(perspective("Colmillos del Caos"));
     capture("+ TD");
-    finTurno("Voluntario"); // → Águilas T1 (nothing recorded)
     finTurno("Voluntario"); // the pair closes → T2, Colmillos active again
     expect(screen.getByText(/TURNO 2 EN JUEGO/)).toBeTruthy();
     expect(enJuegoCard().textContent).toContain("T2 · Colmillos del Caos");
@@ -751,32 +749,23 @@ const rowKinds = (card: HTMLElement): Array<string | null> =>
     .filter((kind) => kind !== "expensive_mistake");
 
 describe("ActaDemoHarness — T11: dock captures land on the right cards (L44)", () => {
-  it("«+ TD», «+ Pase» and «+ Baja» in one half-turn land on the acting team's EN JUEGO card; the rival's card stays clean", () => {
+  it("«+ Pase», «+ Baja» and «+ TD» in one half-turn land on the acting team's card; the TD ends the turn and the rival's card stays clean", () => {
     startWithHomeReceiver();
     // The match starts with the RECEIVER (Águilas) playing T1.
     expect(enJuegoCard().textContent).toContain("T1 · Águilas de Khemri");
 
-    capture("+ TD");
     capture("+ Pase");
     captureBaja();
+    // The TD is the last capture: it ends the turn (p. 80).
+    capture("+ TD");
 
-    // All three rows land on THAT half-turn's card (the EN JUEGO card)…
-    const card = enJuegoCard();
-    expect(card.textContent).toContain("T1 · Águilas de Khemri");
-    expect(rowKinds(card)).toEqual(["td", "completion", "casualty"]);
-    // …and the rival has NO card at all: nothing leaked to Colmillos.
-    expect(screen.queryByText("T1 · Colmillos del Caos")).toBeNull();
-
-    // After the pass the rival's new half-turn opens with a CLEAN card while
-    // the acting card keeps all three captured rows.
-    finTurno("Voluntario");
     const rival = enJuegoCard();
     expect(rival.textContent).toContain("T1 · Colmillos del Caos");
     expect(within(rival).queryAllByTestId("acta-event-row")).toHaveLength(0);
     expect(rowKinds(turnCard(1, "Águilas de Khemri"))).toEqual([
-      "td",
       "completion",
       "casualty",
+      "td",
     ]);
   });
 
@@ -841,8 +830,7 @@ describe("ActaDemoHarness — T11: dock captures land on the right cards (L44)",
 
   it("when the pair moves on the cards close per play order (second play COMPLETADO, opener CERRADO) keeping their rows", () => {
     startWithHomeReceiver();
-    capture("+ TD"); // the opener (T1 · Águilas)
-    finTurno("Voluntario");
+    capture("+ TD"); // the opener (T1 · Águilas); the TD ends the turn
     capture("+ Pase"); // the second play (T1 · Colmillos)
     finTurno("Tirada fallida"); // the pair closes → T2 · Águilas
 
@@ -859,8 +847,7 @@ describe("ActaDemoHarness — T11: dock captures land on the right cards (L44)",
 
   it("cross-check: T1 · Águilas records, T1 · Colmillos empty, T2 · Águilas records — exactly the right cards and rows", () => {
     startWithHomeReceiver();
-    capture("+ TD"); // T1 · Águilas
-    finTurno("Voluntario");
+    capture("+ TD"); // T1 · Águilas; the TD ends the turn
     finTurno("Voluntario"); // T1 · Colmillos plays EMPTY → no card
     capture("+ Pase"); // T2 · Águilas (the EN JUEGO card)
 
@@ -1242,7 +1229,7 @@ describe("ActaDemoHarness — T27 skill & team-rule SPP rows (L87/L88)", () => {
   it("the dock's «+ TD» pays the standard +3 SPP (the TD default without «Brutos Peleones»)", () => {
     startWithHomeReceiver();
     capture("+ TD");
-    expect(rowSpp(enJuegoCard(), "td")).toContain("+3 SPP");
+    expect(rowSpp(turnCard(1, "Águilas de Khemri"), "td")).toContain("+3 SPP");
   });
 
   it("the dock's self-inflicted «Baja propia» failed dodge pays NOTHING (the dodge-fall default without «Llave de Brazo»)", () => {

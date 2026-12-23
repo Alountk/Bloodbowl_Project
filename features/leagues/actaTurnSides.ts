@@ -64,8 +64,12 @@ export function actingSideOf(event: LiveMatchEventDto): TurnSide {
  * `actingSideOf` vote — mixed votes or no acting capture → null.
  */
 export function turnSideOfEvents(events: readonly LiveMatchEventDto[]): TurnSide {
+  // A TD scored in the rival's turn says nothing about whose turn it was.
   const votes = new Set(
-    events.map(actingSideOf).filter((side): side is "home" | "away" => side != null),
+    events
+      .filter((event) => !(event.kind === "td" && event.payload.rivalTurn === true))
+      .map(actingSideOf)
+      .filter((side): side is "home" | "away" => side != null),
   );
   return votes.size === 1 ? [...votes][0] : null;
 }

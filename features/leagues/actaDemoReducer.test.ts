@@ -63,12 +63,32 @@ describe("actaDemoReducer — demo match state machine (dual-view demo)", () => 
       type: "submitCommand",
       command: { type: "td", side: "away", playerRosterId: "p1" },
     });
-    const e = s.events[s.events.length - 1];
+    const e = s.events.find((event) => event.kind === "td")!;
     expect(e.kind).toBe("td");
     expect(e.side).toBe("away");
     expect(e.playerRosterId).toBe("p1");
     expect(s.awayScore).toBe(1);
     expect(s.homeScore).toBe(0);
+  });
+
+  it("a TD ends the turn being played", () => {
+    const before = state();
+    const s = reduce(before, {
+      type: "submitCommand",
+      command: { type: "td", side: before.activeSide, playerRosterId: "p1" },
+    });
+    expect(s.activeSide).not.toBe(before.activeSide);
+  });
+
+  it("a TD in the rival's turn also skips the scorer's next turn (p. 80)", () => {
+    const before = state();
+    const scorer = before.activeSide === "home" ? "away" : "home";
+    const s = reduce(before, {
+      type: "submitCommand",
+      command: { type: "td", side: scorer, playerRosterId: "p1", rivalTurn: true },
+    });
+    // The interrupted side plays again.
+    expect(s.activeSide).toBe(before.activeSide);
   });
 
   it("submitCommand casualty carries the injury payload and never bumps the score", () => {

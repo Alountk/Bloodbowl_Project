@@ -635,7 +635,7 @@ type ControlCommand =
       journeymen?: { home?: string; away?: string };
     }
   | { type: "endTurn"; side: TeamSide; reason?: TurnReason }
-  | { type: "td"; side: TeamSide; playerRosterId: string }
+  | { type: "td"; side: TeamSide; playerRosterId: string; rivalTurn?: true }
   | { type: "completion"; side: TeamSide; playerRosterId: string }
   | {
       /** LM-13 (Slice E): the acta-vocabulary scored actions — interception ★2,
@@ -832,6 +832,11 @@ function isControlCommand(value: unknown): value is ControlCommand {
       // reaches the 409 guard, not the generic 400 unsupported path).
       return c.side === "home" || c.side === "away";
     case "td":
+      return (
+        (c.side === "home" || c.side === "away") &&
+        typeof c.playerRosterId === "string" &&
+        (c.rivalTurn == null || c.rivalTurn === true)
+      );
     case "completion":
     case "interception":
     case "throwTeamMate":
@@ -1757,9 +1762,15 @@ export async function POST(
         victimSide,
         cause: casualtyCause,
         bothDown: casualtyBothDown,
+        rivalTurn: command.type === "td" ? command.rivalTurn : undefined,
       }) === "deny"
     ) {
       return Response.json({ error: "Not your turn" }, { status: 409 });
+    }
+
+    // A rival-turn TD is recorded only by the coach who scored it.
+    if (command.type === "td" && command.rivalTurn === true && command.side !== side) {
+      return Response.json({ error: "Not your team" }, { status: 409 });
     }
 
     if (command.type === "casualty") {
@@ -1901,6 +1912,7 @@ export async function POST(
         {
           side: command.side,
           playerRosterId: command.playerRosterId,
+          ...(command.rivalTurn === true ? { rivalTurn: true } : {}),
           ...(brawlinBrutesRace(scorerRaceId) ? { brawlinBrutes: true } : {}),
         },
         now,

@@ -616,10 +616,13 @@ export function applyEndTurn(
  */
 export function applyTD(
   state: LiveMatchState,
-  cmd: { side: TeamSide; playerRosterId: string; brawlinBrutes?: boolean },
+  cmd: { side: TeamSide; playerRosterId: string; brawlinBrutes?: boolean; rivalTurn?: boolean },
   now: number,
 ): LiveMatchState {
-  if (cmd.side !== state.activeSide) throwInvalid("out-of-turn");
+  // A TD in the rival's turn must say so: a retried normal TD (which already
+  // flipped the turn) can never be read as one.
+  const rivalTurn = cmd.rivalTurn === true;
+  if ((cmd.side !== state.activeSide) !== rivalTurn) throwInvalid("out-of-turn");
   if (state.status !== "live") throwInvalid("match not live");
 
   const scored = { ...state, homeScore: state.homeScore + (cmd.side === "home" ? 1 : 0), awayScore: state.awayScore + (cmd.side === "away" ? 1 : 0) };
@@ -633,7 +636,10 @@ export function applyTD(
     // T26a (L88): the additive «Brutos Peleones» marker — a TD by a scorer
     // from one of the six races pays 2 SPP instead of 3 (the earn rule reads
     // the flag). Absent by default: existing callers and payloads stay `{}`.
-    payload: cmd.brawlinBrutes === true ? { brawlinBrutes: true } : {},
+    payload: {
+      ...(cmd.brawlinBrutes === true ? { brawlinBrutes: true } : {}),
+      ...(rivalTurn ? { rivalTurn: true } : {}),
+    },
     at: now,
   };
 
@@ -641,7 +647,19 @@ export function applyTD(
   // passed one, so the round, half and match boundaries are the same. The next
   // turn carries no reason (LM-28).
   const withTd = { ...scored, seq: state.seq + 1, lastTurnReason: null, events: [...state.events, tdEvent] };
-  const transitioned = turnTransition(accumulate(withTd, now), advanceTurnIndex(state), now);
+  const ended = accumulate(withTd, now);
+  const next = advanceTurnIndex(state);
+  let transitioned = turnTransition(ended, next, now);
+  // Scored in the rival's turn (p. 80): the scorer also skips its next turn —
+  // only if it had one left in this half, the skip never carries over.
+  if (rivalTurn && !next.final && next.nextHalf === state.half) {
+    const afterSkip = advanceTurnIndex({
+      ...state,
+      activeSide: next.nextActive,
+      turnNumber: next.nextTurnNumber,
+    });
+    transitioned = turnTransition({ ...ended, activeSide: next.nextActive, turnNumber: next.nextTurnNumber }, afterSkip, now);
+  }
   return { ...transitioned, seq: state.seq };
 }
 

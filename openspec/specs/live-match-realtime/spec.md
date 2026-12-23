@@ -119,6 +119,14 @@ Pure transition functions MUST enforce: only the active side may act (out-of-tur
 - WHEN it scores a touchdown
 - THEN the match stays live and the rival plays its turn 8
 
+A TD scored during the rival's turn (rulebook p. 80) MUST be recordable only by the scoring coach, as `{ type: "td", side, playerRosterId, rivalTurn: true }` (409 without the marker from the non-active side, with it from the active side, or for the other team). It MUST end the turn being played at once and MUST also spend the scorer's next turn, unless the scorer had no turn left in that half: the skip never carries into the next half.
+
+#### Scenario: Touchdown in the rival's turn
+
+- GIVEN home plays turn 3 and away has not played its turn 3
+- WHEN away records a TD with `rivalTurn: true`
+- THEN away's turn 3 is skipped and home is active on turn 4
+
 #### Scenario: Eight-turn half flip
 
 - GIVEN turn 8 of half 1 ends

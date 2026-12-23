@@ -42,6 +42,8 @@ export interface EventPermissionInput {
   /** For casualties: the additive `bothDown` marker (LM-12/D1). Only accepted on
    * the non-active rival-victim block form — the route bound-checks it. */
   bothDown?: boolean;
+  /** Marks a TD scored during the rival's turn. */
+  rivalTurn?: boolean;
 }
 
 export type EventPermission = "allow" | "deny";
@@ -56,6 +58,8 @@ export function resolveEventPermission(input: EventPermissionInput): EventPermis
   if (callerSide === null) return "deny";
   // The active coach may record any event on any victim.
   if (callerSide === activeSide) return "allow";
+  // A TD scored during the rival's turn, recorded by the scoring coach (p. 80).
+  if (kind === "td" && input.rivalTurn === true) return "allow";
   // Non-active coach: ONLY a casualty to one of their OWN players, OR the one
   // additive BOTH-DOWN shape (D1): a rival-victim `block` casualty by the
   // non-active coach marking the fallen blocker — that is the only remaining

@@ -456,6 +456,38 @@ function asAckStatus(value: unknown): "ok" | "nok" | "pending" | null {
   return null;
 }
 
+/** Ends the half-turn being played: flips the side and closes the pair, the
+ * half or the match when its last turn is spent. */
+function passTurn(
+  state: ActaDemoState,
+  side: "home" | "away" | null,
+  payload: Record<string, unknown>,
+): ActaDemoState {
+  const drafts: EventDraft[] = [{ kind: "turnStart", side, playerRosterId: null, payload }];
+  // Pair rule: BOTH coaches play the same turn number. `turnStarter` is
+  // the side that opened it (self-adopted from the first flip), and only
+  // the rival's flip closes the pair and advances the turn number.
+  const starter: "home" | "away" = state.turnStarter ?? state.activeSide;
+  const activeSide: "home" | "away" = state.activeSide === "home" ? "away" : "home";
+  const patch: Partial<ActaDemoState> = { activeSide, turnStarter: starter };
+  if (state.autoFollow) patch.viewerSide = activeSide;
+  const closesPair = state.activeSide !== starter;
+  if (closesPair && state.half === 2 && state.turnNumber === TURNS_PER_HALF) {
+    patch.status = "finished";
+    drafts.push({ kind: "endMatch", side: null, playerRosterId: null });
+  } else if (closesPair && state.turnNumber === TURNS_PER_HALF) {
+    patch.half = 2;
+    patch.turnNumber = 1;
+    // The kickoff receiver flips with the halves (BB: the half's kicker
+    // receives the next half, so the other side opens it).
+    patch.turnStarter = starter === "home" ? "away" : "home";
+    drafts.push({ kind: "endHalf", side: null, playerRosterId: null });
+  } else if (closesPair) {
+    patch.turnNumber = state.turnNumber + 1;
+  }
+  return { ...appendEvents(state, drafts), ...patch };
+}
+
 /**
  * Map a live command onto demo events (pure). Unknown or malformed commands
  * never throw: they echo their `type` as an event when it is a string and are
@@ -470,11 +502,22 @@ function applyCommand(state: ActaDemoState, raw: unknown): ActaDemoState {
   const playerRosterId = asRosterId(cmd.playerRosterId);
 
   switch (cmd.type) {
-    case "td":
-      return {
-        ...appendEvents(state, [{ kind: "td", side, playerRosterId }]),
+    case "td": {
+      const rivalTurn = cmd.rivalTurn === true;
+      const scored = {
+        ...appendEvents(state, [
+          { kind: "td", side, playerRosterId, ...(rivalTurn ? { payload: { rivalTurn } } : {}) },
+        ]),
         ...scoreBump(state, side),
       };
+      // A TD is a turnover: the turn being played ends (p. 80).
+      const next = passTurn(scored, scored.activeSide, {});
+      // Scored in the rival's turn: the scorer also skips its next one, if it
+      // had one left in this half.
+      return rivalTurn && next.status !== "finished" && next.half === state.half
+        ? passTurn(next, next.activeSide, {})
+        : next;
+    }
     case "completion":
     case "interception":
     case "throwTeamMate":
@@ -547,39 +590,8 @@ function applyCommand(state: ActaDemoState, raw: unknown): ActaDemoState {
         { kind: "weather", side: null, playerRosterId: null, payload },
       ]);
     }
-    case "endTurn": {
-      const reason = cmd.reason ?? "voluntary";
-      const drafts: EventDraft[] = [
-        {
-          kind: "turnStart",
-          side,
-          playerRosterId: null,
-          payload: { reason },
-        },
-      ];
-      // Pair rule: BOTH coaches play the same turn number. `turnStarter` is
-      // the side that opened it (self-adopted from the first flip), and only
-      // the rival's flip closes the pair and advances the turn number.
-      const starter: "home" | "away" = state.turnStarter ?? state.activeSide;
-      const activeSide: "home" | "away" = state.activeSide === "home" ? "away" : "home";
-      const patch: Partial<ActaDemoState> = { activeSide, turnStarter: starter };
-      if (state.autoFollow) patch.viewerSide = activeSide;
-      const closesPair = state.activeSide !== starter;
-      if (closesPair && state.half === 2 && state.turnNumber === TURNS_PER_HALF) {
-        patch.status = "finished";
-        drafts.push({ kind: "endMatch", side: null, playerRosterId: null });
-      } else if (closesPair && state.turnNumber === TURNS_PER_HALF) {
-        patch.half = 2;
-        patch.turnNumber = 1;
-        // The kickoff receiver flips with the halves (BB: the half's kicker
-        // receives the next half, so the other side opens it).
-        patch.turnStarter = starter === "home" ? "away" : "home";
-        drafts.push({ kind: "endHalf", side: null, playerRosterId: null });
-      } else if (closesPair) {
-        patch.turnNumber = state.turnNumber + 1;
-      }
-      return { ...appendEvents(state, drafts), ...patch };
-    }
+    case "endTurn":
+      return passTurn(state, side, { reason: cmd.reason ?? "voluntary" });
     case "acknowledgeEvent": {
       const eventSeq = cmd.eventSeq;
       const status = asAckStatus(cmd.status);
