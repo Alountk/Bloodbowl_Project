@@ -54,6 +54,15 @@ function mergedPrayerRolls(
   return "prayerRolls" in frame ? frame.prayerRolls : (prev?.prayerRolls ?? null);
 }
 
+/** Pre-match dice merge (twin of `mergedInducements`): only the dice commands
+ * and the snapshot carry them; any other frame leaves them unchanged. */
+function mergedPreMatch(
+  frame: Pick<LiveMatchViewState, "preMatch">,
+  prev: Pick<LiveMatchViewState, "preMatch"> | null | undefined,
+): LiveMatchViewState["preMatch"] {
+  return "preMatch" in frame ? frame.preMatch : (prev?.preMatch ?? null);
+}
+
 /** Merges a frame's delta events into the accumulated timeline (upsert by seq). */
 function upsertEvents(existing: LiveMatchEventDto[], incoming: LiveMatchEventDto[]): LiveMatchEventDto[] {
   if (incoming.length === 0) return existing;
@@ -112,6 +121,7 @@ export function useLiveMatch({ leagueId, fixtureId }: UseLiveMatchParams): UseLi
           ...frame,
           inducements: mergedInducements(frame, prev),
           prayerRolls: mergedPrayerRolls(frame, prev),
+          preMatch: mergedPreMatch(frame, prev),
           // The snapshot is the authoritative persisted timeline → replaces.
           events: frame.events ?? (prev != null ? prev.events : []),
         }));
@@ -152,6 +162,7 @@ export function useLiveMatch({ leagueId, fixtureId }: UseLiveMatchParams): UseLi
         ...frame,
         inducements: mergedInducements(frame, prev),
         prayerRolls: mergedPrayerRolls(frame, prev),
+        preMatch: mergedPreMatch(frame, prev),
         // Hub frames carry only the DELTA events of their transition; merge so
         // a `state` frame never wipes the accumulated timeline.
         events: prev != null ? upsertEvents(prev.events, frame.events ?? []) : (frame.events ?? []),
@@ -191,6 +202,7 @@ export function useLiveMatch({ leagueId, fixtureId }: UseLiveMatchParams): UseLi
         ...view,
         inducements: mergedInducements(view, prev),
         prayerRolls: mergedPrayerRolls(view, prev),
+        preMatch: mergedPreMatch(view, prev),
         events: prev != null ? prev.events : [],
       }));
       return view;

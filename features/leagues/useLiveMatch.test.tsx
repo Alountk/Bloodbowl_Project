@@ -330,6 +330,20 @@ describe("useLiveMatch — LM-30 cart merge (an omitted `inducements` key means 
     unmount();
   });
 
+  it("keeps the pre-match dice when a later frame omits the key", async () => {
+    const { result, unmount } = renderHook(() => useLiveMatch({ leagueId: "lg-1", fixtureId: "f-1" }));
+    const es = instances[0];
+    const preMatch = { weatherDice: { home: 3, away: null }, kickDice: { home: null, away: null }, kicking: null };
+    await act(async () => {
+      es.dispatch("snapshot", JSON.stringify(liveSnapshot({ seq: 9, preMatch })));
+    });
+    await act(async () => {
+      es.dispatch("state", liveFrame(10, {}), "10");
+    });
+    expect(result.current.live?.preMatch).toEqual(preMatch);
+    unmount();
+  });
+
   it("applies an EXPLICIT null cart from a frame (the row never persisted one)", async () => {
     const { result, unmount } = renderHook(() => useLiveMatch({ leagueId: "lg-1", fixtureId: "f-1" }));
     const es = instances[0];

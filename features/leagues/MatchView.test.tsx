@@ -962,6 +962,13 @@ describe("MatchView — casi rulebook hero (Design 10)", () => {
   });
 });
 
+/** Weather and kick toss already recorded: nothing but the other gates blocks. */
+const PRE_MATCH_DONE = {
+  weatherDice: { home: 3, away: 4 },
+  kickDice: { home: 5, away: 2 },
+  kicking: "away" as const,
+};
+
 describe("MatchView — two-phase consent / begin (LM-11, D16)", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -1068,6 +1075,7 @@ describe("MatchView — two-phase consent / begin (LM-11, D16)", () => {
       concedeProposedBy: null,
     mvpNominations: { home: null, away: null }, resolutionState: { home: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false }, away: { step: "winnings", fansDone: false, fans: null, mvpConfirmed: false, mvpRolled: false, casualtiesDone: false, journeymenDone: false } },
       events: [],
+      preMatch: PRE_MATCH_DONE,
     };
     const fetchMock = vi.fn((url: string) =>
       Promise.resolve(
@@ -1302,7 +1310,9 @@ describe("MatchView — ready-phase inducement purchase step (IND-2/3, LM-30/S2)
       vi.unstubAllGlobals();
 
       stubLiveEventSource();
-      stubMatch(readyWithBudget({ inducements: { home: [], away: [], done: { home: true, away: true } } }));
+      const finished = readyWithBudget({ inducements: { home: [], away: [], done: { home: true, away: true } } });
+      finished.live = { ...finished.live!, preMatch: PRE_MATCH_DONE };
+      stubMatch(finished);
       renderPlayed();
       await waitFor(() =>
         expect(
@@ -1623,6 +1633,49 @@ describe("MatchView — D19: viewerSide survives hub state frames (no viewerSide
     expect(screen.getByRole("button", { name: /Retirar consentimiento/i })).toBeTruthy();
   });
 
+  it("keeps 'Empezar partido' disabled until the weather and kick-off dice are recorded", async () => {
+    stubLiveEventSource();
+    stubMatch(scheduledDetail());
+    renderPlayed();
+    await screen.findByText(/Partido programado/);
+    await dispatchState(hubFrame({ seq: 2, status: "ready", homeConsented: true, awayConsented: true }));
+
+    const begin = (await screen.findByRole("button", { name: "Empezar partido" })) as HTMLButtonElement;
+    expect(begin.disabled).toBe(true);
+    expect(screen.getByText("El partido empieza cuando estén las tiradas de clima y saque.")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Clima" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Saque inicial" })).toBeTruthy();
+
+    await dispatchState(
+      hubFrame({ seq: 3, status: "ready", homeConsented: true, awayConsented: true, preMatch: PRE_MATCH_DONE }),
+    );
+    expect(begin.disabled).toBe(false);
+  });
+
+  it("sends the coach's own weather die", async () => {
+    stubLiveEventSource();
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(
+        /\/live$/.test(url)
+          ? { ok: true, status: 200, json: () => Promise.resolve({ view: { seq: 3, status: "ready", viewerSide: "home" } }) }
+          : { ok: true, status: 200, json: () => Promise.resolve(scheduledDetail()) },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderPlayed();
+    await screen.findByText(/Partido programado/);
+    await dispatchState(hubFrame({ seq: 2, status: "ready", homeConsented: true, awayConsented: true }));
+
+    const weather = await screen.findByRole("region", { name: "Clima" });
+    fireEvent.click(within(weather).getByRole("button", { name: "Tirar 1D6" }));
+
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find((c) => String(c[0]).endsWith("/live"));
+      const body = JSON.parse(((post as unknown[])[1] as { body: string }).body);
+      expect(body).toMatchObject({ type: "preMatchDie", side: "home", kind: "weather" });
+    });
+  });
+
   it("renders 'Empezar partido' from a ready hub frame and drives begin on click", async () => {
     stubLiveEventSource();
     const fetchMock = vi.fn((url: string) =>
@@ -1662,7 +1715,9 @@ describe("MatchView — D19: viewerSide survives hub state frames (no viewerSide
 
     expect(await screen.findByText(/Partido programado/)).toBeTruthy();
     // Both coaches consented → the ready state arrives via the hub frame (no viewerSide).
-    await dispatchState(hubFrame({ seq: 2, status: "ready", homeConsented: true, awayConsented: true }));
+    await dispatchState(
+      hubFrame({ seq: 2, status: "ready", homeConsented: true, awayConsented: true, preMatch: PRE_MATCH_DONE }),
+    );
 
     expect(await screen.findByText(/Listo para empezar/)).toBeTruthy();
     act(() => {

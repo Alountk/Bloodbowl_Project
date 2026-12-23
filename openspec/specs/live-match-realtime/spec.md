@@ -911,6 +911,22 @@ The guest SSE route `GET /api/watch/[token]/live` MUST be token-gated and MUST N
 
 While the match is `ready`, each coach MUST record THEIR OWN dice through the live route (book manual mode; a later rules option may let the server roll for both): `{ type: "preMatchDie"; side; kind: "weather" | "kick"; die }` (an integer 1-6) and, for the kick-toss winner, `{ type: "chooseKicker"; side; kicking }`. The route MUST enforce that the caller owns `side` (409 "Not your team"; a side-less caller 409) and the shape (400); the store MUST enforce ready-only (409), the 1-6 range ("Invalid pre-match die"), that a recorded die never changes ("Pre-match die already recorded"), and that only the higher kick die chooses ("Only the toss winner chooses", "The kick toss is not decided yet", "The kick toss is already decided"). A tie on the two kick dice MUST clear BOTH kick dice (weather dice stay) so the toss is rolled again, and the response MUST report `tie: true`. The dice and the choice MUST persist in the additive `LiveMatch.preMatch` JSON (`{ weatherDice, kickDice, kicking, kickTies? }`) under the `seq` guard, be published to the hub, and be exposed as `preMatch` on the fixture GET, the command views and the SSE snapshot (null when nothing was recorded). The 2D6 sum of both weather dice sets the weather through `weatherFromRoll`.
 
+**The dice gate the kickoff.** `begin` MUST return 409 "Pre-match dice are not finished yet" until both weather dice are recorded and the kicker is chosen (checked after the inducement gate). A `preMatchDie` of kind `"kick"` MUST return 409 "Inducements are not finished yet" while the inducement step is open, so knowing who receives never informs a purchase; the weather die has no such gate. On `begin` the rolled weather MUST be appended as a `weather` event `{ value, roll }` at minute 0′, and the side that does NOT kick MUST play turn 1 of half 1; the other side opens half 2, and the round and half boundaries follow that order. A live row with no recorded toss keeps home first.
+
+**UI (ready phase).** The match view MUST show the weather rolls above the inducement step and the kick-off toss below it (only once the inducement step is over). Each coach gets a roll control for their own die only; the toss winner gets "Patear" / "Recibir"; a tie is announced; "Empezar partido" stays disabled with a reason until the sequence is complete.
+
+#### Scenario: The receiver plays first
+
+- GIVEN a `ready` match with both weather dice recorded and `kicking: "home"`
+- WHEN a coach begins the match
+- THEN away is the active side on half 1 turn 1, and home opens half 2
+
+#### Scenario: Begin without the dice
+
+- GIVEN a `ready` match with the kicker not chosen
+- WHEN a coach sends `begin`
+- THEN it returns 409 "Pre-match dice are not finished yet"
+
 #### Scenario: Each coach rolls their own die
 
 - GIVEN a `ready` match

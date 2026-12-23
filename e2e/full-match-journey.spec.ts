@@ -1,5 +1,6 @@
 import { test, expect as baseExpect, type Page } from "@playwright/test";
 import { E2E_VERIFICATION_CODE } from "./verificationCode";
+import { recordPreMatchDice } from "./preMatchDice";
 test.use({ locale: "es-ES" });
 
 /**
@@ -455,6 +456,8 @@ test("full match journey: signup → teams → league → fixture → live match
 
         // The match only begins once both teams finished their inducements.
         await a.getByRole("button", { name: "Terminar mis incentivos" }).click();
+        const [, leagueId, fixtureId] = /\/leagues\/([^/]+)\/fixtures\/([^/?]+)/.exec(matchUrl) ?? [];
+        await recordPreMatchDice(a, b, leagueId, fixtureId);
         await expect(a.getByRole("button", { name: "Empezar partido" })).toBeEnabled();
 
         // Kick off: the owner begins; both pages converge on the first turn.

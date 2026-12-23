@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import { E2E_VERIFICATION_CODE } from "./verificationCode";
+import { recordPreMatchDice } from "./preMatchDice";
 test.use({ locale: "es-ES" });
 
 /**
@@ -463,6 +464,9 @@ test("two-context SSE sync + new-device recovery + result prefill", async ({ bro
         });
       }
     }
+
+    // Weather and kick-off toss: home receives and plays turn 1.
+    await recordPreMatchDice(homeCoach, awayCoach, leagueId, fixtureId);
 
     // Coach A converges to the ready state via SSE (no reload — the shared hub
     // fans the rival's second consent out live) and begins the match via the

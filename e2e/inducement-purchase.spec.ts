@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import { E2E_VERIFICATION_CODE } from "./verificationCode";
+import { recordPreMatchDice } from "./preMatchDice";
 test.use({ locale: "es-ES" });
 
 /**
@@ -206,6 +207,12 @@ test("ready-phase inducement purchase: the higher-TV coach confirms first, then 
     await expect(admin.getByRole("button", { name: "Empezar partido" })).toBeDisabled();
     await admin.getByRole("button", { name: "Terminar mis incentivos" }).click();
     await expect(admin.getByText("Incentivos confirmados. Ya no se pueden cambiar.")).toBeVisible();
+
+    // With the inducements done the kick-off toss opens; the match still waits
+    // for the weather and toss rolls.
+    await expect(admin.getByRole("region", { name: "Saque inicial" })).toBeVisible();
+    await expect(admin.getByRole("button", { name: "Empezar partido" })).toBeDisabled();
+    await recordPreMatchDice(admin, rival, leagueId, fixture.id);
     await admin.getByRole("button", { name: "Empezar partido" }).click();
     await expect(admin.getByText(/Mitad 1 · Turno 1/).first()).toBeVisible();
   } finally {

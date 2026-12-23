@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { chooseKicker, recordPreMatchDie, type StoreDeps } from "./liveStore";
+import { beginLiveMatch, chooseKicker, recordPreMatchDie, type StoreDeps } from "./liveStore";
 
 /**
  * Pre-match dice (rulebook): each coach records THEIR OWN weather and kick-toss
@@ -147,5 +147,30 @@ describe("chooseKicker", () => {
     findFirst.mockResolvedValue(row({ ...rolled, kicking: "away" }));
     await expect(chooseKicker(input, deps)).rejects.toMatchObject({ status: 409 });
     expect(updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("beginLiveMatch with the pre-match dice", () => {
+  it("opens with the rolled weather and gives turn 1 to the receiving side", async () => {
+    const create = vi.fn().mockResolvedValue({});
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const tx = { liveMatch: { updateMany }, liveEvent: { create } };
+    const preMatch = {
+      weatherDice: { home: 5, away: 6 },
+      kickDice: { home: 6, away: 2 },
+      kicking: "home",
+    };
+    const prisma = {
+      liveMatch: { findFirst: vi.fn().mockResolvedValue(row(preMatch)) },
+      $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
+    };
+    const deps = { prisma, hub: { publish: vi.fn() } } as unknown as StoreDeps;
+
+    const result = await beginLiveMatch({ liveMatchId: "lm-1", fixtureId: "f-1", now: 1000 }, deps);
+
+    expect(result.view.activeSide).toBe("away");
+    const written = JSON.stringify(create.mock.calls);
+    expect(written).toContain('"kind":"weather"');
+    expect(written).toContain('"value":"rain","roll":11');
   });
 });

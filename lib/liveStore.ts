@@ -26,6 +26,7 @@
 import { Prisma, type LiveMatch, type LiveEvent, type Player } from "@prisma/client";
 import {
   beginMatch,
+  type LiveMatchTransitionEvent,
   consentStart,
   retractConsent,
   proposeConcede,
@@ -91,6 +92,7 @@ import {
   type PersistedPreMatch,
   type PreMatchDieKind,
   type PreMatchResult,
+  preMatchWeather,
 } from "./rules/preMatch";
 import { currentTeamValue, fieldedJourneymenOf, inducementPlanOf, inducementTreasuryCost, matchBudgetOf } from "./teamValue";
 import {
@@ -295,7 +297,10 @@ interface LiveMatchRowFields {
 export function liveMatchRowToState(
   row: Partial<LiveMatch> & LiveMatchRowFields,
 ): LiveMatchState {
+  // The kick toss winner chose who KICKS; the rival receives and plays first.
+  const kicking = parsePreMatch(row.preMatch ?? null)?.kicking ?? null;
   return {
+    ...(kicking ? { firstSide: kicking === "home" ? ("away" as const) : ("home" as const) } : {}),
     seq: row.seq,
     status: row.status,
     half: row.half,
@@ -888,9 +893,30 @@ export async function beginLiveMatch(
     ? buildKickoffEvents(input.kickoff)
     : { events: [], treasuryUpdates: [] as { teamId: string; amountLost: number }[] };
 
+  // The weather rolled before the match stands as the opening weather event.
+  const preMatch = parsePreMatch(row.preMatch);
+  const weather = preMatch ? preMatchWeather(preMatch) : null;
+  const weatherEvents: LiveMatchTransitionEvent[] =
+    preMatch && weather
+      ? [
+          {
+            kind: "weather",
+            side: null,
+            playerRosterId: null,
+            half: 1,
+            turnNumber: 1,
+            payload: {
+              value: weather.kind,
+              roll: (preMatch.weatherDice.home ?? 0) + (preMatch.weatherDice.away ?? 0),
+            },
+            at: input.now,
+          },
+        ]
+      : [];
+
   let next: LiveMatchState;
   try {
-    next = beginMatch(current, input.now, kickoff.events);
+    next = beginMatch(current, input.now, [...kickoff.events, ...weatherEvents]);
   } catch (error) {
     // LM-21: a begin on an already-live match is a retry → 409, never a 500.
     if (error instanceof Error && error.message.includes("begin only from ready")) {
