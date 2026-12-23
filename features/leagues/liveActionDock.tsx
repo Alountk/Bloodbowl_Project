@@ -559,7 +559,9 @@ export function LiveActionDock({
     if (isScoredFlow(flow)) {
       // Touch #2 fires immediately (2-touch TD / Pase / LM-13 scored actions).
       // No modal, no roll.
-      submit(buildScoredCommand(flow, viewerSide, p.rosterPlayerId));
+      const scored = buildScoredCommand(flow, viewerSide, p.rosterPlayerId);
+      // Outside your own turn the only TD is the one scored in the rival's (p. 80).
+      submit(scored.type === "td" && !active ? { ...scored, rivalTurn: true } : scored);
       return;
     }
     // Guided flows: remember the pick in its stage-slot according to role, then
@@ -1170,6 +1172,17 @@ export function LiveActionDock({
       <>
         <button
           type="button"
+          onClick={() => begin("td")}
+          className="rounded border border-chip-td-border bg-panel px-3 py-1.5 text-xs font-bold text-chip-td-text
+             hover:bg-background"
+          role="button"
+          aria-label={t("match.strip.rivalTd")}
+          title={t("match.strip.rivalTd")}
+        >
+          {t("match.strip.rivalTd")}
+        </button>
+        <button
+          type="button"
           onClick={() => begin("selfInflicted")}
           className="rounded border border-border bg-panel px-3 py-1.5 text-xs font-bold text-navy
              hover:bg-background"
@@ -1247,7 +1260,7 @@ export function LiveActionDock({
         <div className="bg-panel px-2 py-2 shadow-[0_-4px_12px_rgba(18,34,90,0.08)] nocturno:bg-background/95 nocturno:px-3 nocturno:py-2.5 nocturno:shadow-dock nocturno:backdrop-blur">
           <div
             data-testid="acta-capture-grid"
-            className={`grid gap-1.5 ${active ? "grid-cols-5" : "grid-cols-2"}`}
+            className={`grid gap-1.5 ${active ? "grid-cols-5" : "grid-cols-3"}`}
           >
             {active ? (
               <>
@@ -1259,6 +1272,13 @@ export function LiveActionDock({
               </>
             ) : (
               <>
+                <ActaDockButton
+                  icon="football"
+                  label={t("match.strip.rivalTd")}
+                  tone="navy"
+                  onClick={() => begin("td")}
+                  feedback={floatFor("td")}
+                />
                 <ActaDockButton
                   icon="medical"
                   label={t("match.strip.selfInflicted")}

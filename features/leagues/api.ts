@@ -786,7 +786,7 @@ export type LiveCommand =
   | { type: "retractConsent"; side: "home" | "away" }
   | { type: "begin"; journeymen?: { home?: string; away?: string } }
   | { type: "endTurn"; side: "home" | "away"; reason?: "voluntary" | "turnover" | "injury" }
-  | { type: "td"; side: "home" | "away"; playerRosterId: string }
+  | { type: "td"; side: "home" | "away"; playerRosterId: string; rivalTurn?: true }
   | { type: "completion"; side: "home" | "away"; playerRosterId: string }
   | {
       /** LM-13 (Slice E): the acta-vocabulary scored actions — interception ★2,

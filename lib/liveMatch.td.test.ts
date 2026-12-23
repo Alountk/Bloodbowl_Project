@@ -68,3 +68,40 @@ describe("applyTD spends the scorer's turn", () => {
     expect(kinds(next)).toEqual(["td", "endMatch"]);
   });
 });
+
+/** Scoring during the rival's turn (p. 80): that turn ends at once and the
+ * scorer skips its next one. */
+describe("applyTD in the rival's turn", () => {
+  const rivalTd = (patch: Partial<LiveMatchState>, side: TeamSide) =>
+    applyTD(live({ ...patch, activeSide: side === "home" ? "away" : "home" }), { side, playerRosterId: "p", rivalTurn: true }, 1000);
+
+  it("skips the scorer's turn and gives the next one back to the other side", () => {
+    const next = rivalTd({ turnNumber: 3 }, "away");
+    expect(next).toMatchObject({ activeSide: "home", half: 1, turnNumber: 4, awayScore: 1 });
+    expect(next.events[0]).toMatchObject({ kind: "td", side: "away", payload: { rivalTurn: true } });
+    expect(next.events.map((event) => event.seq)).toEqual(next.events.map((_, i) => 11 + i));
+  });
+
+  it("skips the scorer's next round turn when it opens the round", () => {
+    expect(rivalTd({ turnNumber: 3 }, "home")).toMatchObject({ activeSide: "away", turnNumber: 4 });
+  });
+
+  it("ends the half without carrying the skip when the scorer had no turns left", () => {
+    const next = rivalTd({ turnNumber: 8 }, "home");
+    expect(next).toMatchObject({ half: 2, turnNumber: 1, activeSide: "away", status: "live" });
+  });
+
+  it("ends the half when the skipped turn was the last one", () => {
+    expect(rivalTd({ turnNumber: 8 }, "away")).toMatchObject({ half: 2, turnNumber: 1, activeSide: "away" });
+  });
+
+  it("ends the match when no turns are left", () => {
+    expect(rivalTd({ half: 2, turnNumber: 8 }, "away").status).toBe("finished");
+    expect(rivalTd({ half: 2, turnNumber: 8 }, "home").status).toBe("finished");
+  });
+
+  it("rejects the marker from the active side and a rival TD without it", () => {
+    expect(() => applyTD(live({}), { side: "home", playerRosterId: "p", rivalTurn: true }, 1)).toThrow("out");
+    expect(() => applyTD(live({}), { side: "away", playerRosterId: "p" }, 1)).toThrow("out");
+  });
+});

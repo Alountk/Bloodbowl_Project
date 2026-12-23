@@ -1158,6 +1158,25 @@ describe("POST .../live — side-aware event permission (LM-12, D14)", () => {
     expect(applyTransitionMock).not.toHaveBeenCalled();
   });
 
+  it("returns 200 when the NON-active coach records their own TD scored in the rival's turn", async () => {
+    liveSetup("coach-away");
+    applyTransitionMock.mockResolvedValue({ seq: 4, view: liveView() });
+    const res = await POST(req({ type: "td", side: "away", playerRosterId: "p-9", rivalTurn: true }), {
+      params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }),
+    } as never);
+    expect(res.status).toBe(200);
+    expect(applyTransitionMock).toHaveBeenCalled();
+  });
+
+  it("409s a rival-turn TD recorded for the other team", async () => {
+    liveSetup("coach-home");
+    const res = await POST(req({ type: "td", side: "away", playerRosterId: "p-9", rivalTurn: true }), {
+      params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }),
+    } as never);
+    expect(res.status).toBe(409);
+    expect(applyTransitionMock).not.toHaveBeenCalled();
+  });
+
   it("returns 200 and persists when a NON-active coach records a SELF-INFLICTED casualty to their OWN player", async () => {
     // home active; the away coach records a crowd casualty to an AWAY (own) player.
     liveSetup("coach-away");

@@ -69,6 +69,20 @@ const dock = () => screen.getByTestId("live-action-dock");
 const dockAction = (label: RegExp) => within(dock()).getByRole("button", { name: label });
 const dockPool = (id: "own" | "rival") => within(dock()).getByTestId(`dock-pool-${id}`);
 
+describe("LiveActionDock — TD in the rival's turn (p. 80)", () => {
+  it("lets the non-active coach record their scorer, marked as a rival-turn TD", () => {
+    const { onSubmit } = renderDock({ activeSide: "away" });
+    fireEvent.click(dockAction(/TD en turno rival/));
+    fireEvent.click(within(dockPool("own")).getByRole("button", { name: /#1/ }));
+    expect(onSubmit).toHaveBeenCalledWith({ type: "td", side: "home", playerRosterId: "p1", rivalTurn: true });
+  });
+
+  it("does not offer it to the active coach", () => {
+    renderDock();
+    expect(within(dock()).queryByRole("button", { name: /TD en turno rival/ })).toBeNull();
+  });
+});
+
 describe("LiveActionDock — states (Design A)", () => {
   it("renders the ACTIVE dock with TD / Pase / Baja causada / Falta chips", () => {
     renderDock();
@@ -449,7 +463,7 @@ describe("Acta quick-capture dock (MVA-5 · T9 Slice C)", () => {
     // No 409 button ever renders for the non-active coach (MVA-4 principle).
     expect(within(actaDock()).queryByRole("button", { name: "+ TD" })).toBeNull();
     expect(within(actaDock()).queryByRole("button", { name: "Fin Turno" })).toBeNull();
-    expect(within(actaDock()).getByTestId("acta-capture-grid").className).toContain("grid-cols-2");
+    expect(within(actaDock()).getByTestId("acta-capture-grid").className).toContain("grid-cols-3");
     // "Baja propia" walks the SAME guided entry and carries its roll16.
     fireEvent.click(actaAction("Baja propia"));
     fireEvent.click(within(actaPool("own")).getByRole("button", { name: /#1/i }));
