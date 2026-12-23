@@ -96,6 +96,7 @@ const EVENT_CHOICES = [
   "throwTeamMate",
   "landedSafe",
   "weather",
+  "timeOut",
 ] as const;
 
 /** True for the instant two-touch scored actions (own player pick → fire).
@@ -861,7 +862,7 @@ export function LiveActionDock({
                   key={choice}
                   type="button"
                   data-testid="dock-event-option"
-                  onClick={() => begin(choice)}
+                  onClick={() => (choice === "timeOut" ? submit({ type: "timeOut" }) : begin(choice))}
                   className="rounded border border-border bg-panel px-2 py-1 text-xs font-bold text-navy hover:bg-background"
                 >
                   {choice === "block"

@@ -496,7 +496,7 @@ describe("Acta quick-capture dock (MVA-5 · T9 Slice C)", () => {
  * ------------------------------------------------------------------------- */
 
 describe("Acta + Evento choice sheet (MVA-4 capture surface, Slice E)", () => {
-  it("+ Evento opens the six-choice sheet on the acta variant (T17: + Bloqueo; S2: + Cambiar clima)", () => {
+  it("+ Evento opens the seven-choice sheet on the acta variant (T17: + Bloqueo; S2: + Cambiar clima; + Tiempo muerto)", () => {
     renderActaDock();
     fireEvent.click(actaAction("+ Evento"));
     const modal = within(screen.getByTestId("live-action-modal"));
@@ -510,6 +510,7 @@ describe("Acta + Evento choice sheet (MVA-4 capture surface, Slice E)", () => {
       "Lanzar compañero",
       "Aterrizar sano",
       "Cambiar clima",
+      "Tiempo muerto",
     ]);
   });
 
@@ -1007,5 +1008,15 @@ describe("Acta + Evento → Bloqueo «Ambos caen» WITH injuries (T23 · S10.3)"
     fireEvent.click(screen.getByTestId("dock-injury-dismiss"));
     expect(screen.queryByTestId("dock-pending-injury")).toBeNull();
     expect(onSubmit).toHaveBeenCalledTimes(1); // only the knockdown
+  });
+});
+
+describe("LiveActionDock — «Tiempo muerto»", () => {
+  it("fires from + Evento with a single pick", () => {
+    const onSubmit = vi.fn<MockControl>(async () => {});
+    renderActaDock({ onSubmit });
+    fireEvent.click(actaAction("+ Evento"));
+    fireEvent.click(within(actaDock()).getByRole("button", { name: "Tiempo muerto" }));
+    expect(onSubmit).toHaveBeenCalledWith({ type: "timeOut" });
   });
 });

@@ -7,6 +7,7 @@ import {
 } from "@/lib/rules/kickoffEvents";
 import { weatherFromRoll } from "@/lib/rules/weather";
 import { resolveExpensiveMistake } from "@/lib/kickoff";
+import { timeOutDelta } from "@/lib/liveMatch";
 
 import type {
   MvpDraw,
@@ -588,6 +589,12 @@ function applyCommand(state: ActaDemoState, raw: unknown): ActaDemoState {
       if (typeof cmd.roll === "number") payload.roll = cmd.roll;
       return appendEvents(state, [
         { kind: "weather", side: null, playerRosterId: null, payload },
+      ]);
+    }
+    case "timeOut": {
+      const delta = timeOutDelta(state, state.turnStarter ?? state.activeSide);
+      return appendEvents({ ...state, turnNumber: state.turnNumber + delta }, [
+        { kind: "timeOut", side: null, playerRosterId: null, payload: { delta } },
       ]);
     }
     case "endTurn":

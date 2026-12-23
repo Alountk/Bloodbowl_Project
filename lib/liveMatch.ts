@@ -56,6 +56,7 @@ export type LiveEventKind =
   | "expensive_mistake"
   | "fan_factor"
   | "weather"
+  | "timeOut"
   | "concede"
   | "journeyman";
 
@@ -94,6 +95,7 @@ export function isDisplayEvent(kind: string): boolean {
     case "expensive_mistake":
     case "fan_factor":
     case "weather":
+    case "timeOut":
     case "concede":
     case "journeyman":
       return true;
@@ -908,6 +910,49 @@ export function applyScoredAction(
         half: state.half,
         turnNumber: state.turnNumber,
         payload: { spp: SCORED_ACTION_SPP[cmd.kind] },
+        at: now,
+      },
+    ],
+  };
+}
+
+const otherSide = (side: TeamSide): TeamSide => (side === "home" ? "away" : "home");
+
+/**
+ * «Tiempo muerto» (kick-off event, rulebook p. 48), recorded at the start of a
+ * drive, when the receiver is active: -1 if the kicking team's turn marker is
+ * on 6, 7 or 8, otherwise +1. `roundStarter` plays first in each round of the
+ * current half, which tells whether the kicker already took this round.
+ */
+export function timeOutDelta(
+  state: { activeSide: TeamSide; turnNumber: number },
+  roundStarter: TeamSide,
+): 1 | -1 {
+  const kickerMarker =
+    otherSide(state.activeSide) === roundStarter ? state.turnNumber : state.turnNumber - 1;
+  return kickerMarker >= 6 ? -1 : 1;
+}
+
+/** Moves both turn markers by the «Tiempo muerto» delta; nobody loses control. */
+export function applyTimeOut(state: LiveMatchState, now: number): LiveMatchState {
+  if (state.status !== "live") throwInvalid("time out only while live");
+  const first = state.firstSide ?? "home";
+  const delta = timeOutDelta(state, state.half === 1 ? first : otherSide(first));
+  const turnNumber = state.turnNumber + delta;
+  return {
+    ...state,
+    seq: state.seq + 1,
+    turnNumber,
+    events: [
+      ...state.events,
+      {
+        seq: state.seq + 1,
+        kind: "timeOut",
+        side: null,
+        playerRosterId: null,
+        half: state.half,
+        turnNumber,
+        payload: { delta },
         at: now,
       },
     ],
