@@ -505,13 +505,13 @@ describe("applyScoredAction — LM-13 acta-vocabulary scored actions (Slice E)",
 describe("applyWeatherChange — S2 side-less weather capture (Cambiar clima)", () => {
   it("appends a side-less weather event with value + recorded d6, flipping nothing", () => {
     const base = state();
-    const next = applyWeatherChange(base, { value: "rain", roll: 5 }, 1100);
+    const next = applyWeatherChange(base, { roll: 11 }, 1100);
     expect(next.events).toHaveLength(base.events.length + 1);
     const event = next.events[next.events.length - 1];
     expect(event.kind).toBe("weather");
     expect(event.side).toBeNull();
     expect(event.playerRosterId).toBeNull();
-    expect(event.payload).toEqual({ value: "rain", roll: 5 });
+    expect(event.payload).toEqual({ value: "rain", roll: 11 });
     expect(event.half).toBe(base.half);
     expect(event.turnNumber).toBe(base.turnNumber);
     // Monotonic seq; no turn flip, no score/clock change (applyCompletion parity).
@@ -521,14 +521,9 @@ describe("applyWeatherChange — S2 side-less weather capture (Cambiar clima)", 
     expect(next.homeScore).toBe(0);
   });
 
-  it("keeps the d6 OPTIONAL — the payload carries only the value when none was recorded", () => {
-    const next = applyWeatherChange(state(), { value: "blizzard" }, 1100);
-    expect(next.events[0].payload).toEqual({ value: "blizzard" });
-  });
-
   it("throws outside a live match (the route maps it to 409, no mutation)", () => {
     expect(() =>
-      applyWeatherChange(state({ status: "finished" }), { value: "rain", roll: 2 }, 1100),
+      applyWeatherChange(state({ status: "finished" }), { roll: 2 }, 1100),
     ).toThrow();
   });
 });

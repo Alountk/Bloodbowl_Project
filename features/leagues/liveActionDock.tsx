@@ -25,7 +25,7 @@ import {
   type KnockdownCommand,
 } from "./liveActionEntry";
 import { weatherLabel } from "./matchSummary";
-import { WEATHER_KINDS } from "@/lib/rules/weather";
+import { weatherFromRoll } from "@/lib/rules/weather";
 import type { LiveCommand, MatchPlayer } from "./api";
 
 /**
@@ -278,7 +278,6 @@ type GuidedStage =
   | { kind: "blockRoll" }
   | { kind: "blockFace" }
   | { kind: "armourRoll" }
-  | { kind: "weatherKind" }
   | { kind: "weatherRoll" };
 
 /** The ordered stages a guided flow walks (based on the mockup stepper). */
@@ -296,9 +295,8 @@ function stagesFor(flow: Flow): GuidedStage[] {
       // weather).
       return [{ kind: "choice" }];
     case "weather":
-      // S2 (Cambiar clima): pick the new weather kind, then optionally record
-      // the 2D6 that produced it ("Sin tirada" skips it).
-      return [{ kind: "weatherKind" }, { kind: "weatherRoll" }];
+      // S2 (Cambiar clima): pick the 2D6 sum; the weather follows from it.
+      return [{ kind: "weatherRoll" }];
     case "casualtyCaused":
       return [
         { kind: "cause", causes: ACTIVE_CAUSES },
@@ -592,10 +590,9 @@ export function LiveActionDock({
     submit({ type: "endTurn", side: viewerSide, reason: value });
   };
 
-  /** S2: fires the "Cambiar clima" capture with the recorded d6 — `null` skips
-   *  it (the roll stays optional, exactly like the command contract). */
-  const fireWeather = (roll: number | null) => {
-    const cmd = buildWeatherCommand(selections.weather ?? "", roll ?? "");
+  /** S2: fires the "Cambiar clima" capture with the thrown 2D6. */
+  const fireWeather = (roll: number) => {
+    const cmd = buildWeatherCommand(roll);
     if (cmd) submit(cmd);
   };
 
@@ -796,9 +793,7 @@ export function LiveActionDock({
                 ? "Resultado del bloqueo"
                 : stage?.kind === "armourRoll"
                   ? "Tirada de armadura"
-                  : stage?.kind === "weatherKind"
-                    ? "Cambiar clima"
-                    : stage?.kind === "weatherRoll"
+                  : stage?.kind === "weatherRoll"
                       ? "Tirada de clima"
                       : t("match.dock.sheetTitle");
 
@@ -875,36 +870,8 @@ export function LiveActionDock({
             </div>
           ) : null}
 
-          {/* S2 (Cambiar clima): the weather-kind chips (the known BB2025
-              kinds, labeled via the shared `weatherLabel` taxonomy). Picking
-              one advances to the optional d6 stage — the capture fires there. */}
-          {stage?.kind === "weatherKind" ? (
-            <div data-testid="dock-weather-pool" className="flex flex-wrap gap-1.5">
-              {WEATHER_KINDS.map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  data-testid="dock-weather-option"
-                  aria-pressed={selections.weather === kind}
-                  onClick={() => applyGuided({ ...selections, weather: kind }, true)}
-                  className={`rounded border px-2 py-1 text-xs font-bold ${
-                    selections.weather === kind
-                      ? "border-navy bg-navy text-white"
-                      : "border-border bg-panel text-navy hover:bg-background"
-                  }`}
-                >
-                  {weatherLabel(kind, t)}
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          {/* S2: the optional 2D6 stage (mirror of the guided roll steppers).
-              The rulebook weather roll is 2D6 — lib/rules/weather
-              `weatherFromRoll` maps the 2-12 band — so the chips offer every
-              2..12 outcome. A value chip fires the capture WITH the roll;
-              "Sin tirada" fires it without one — no Registrar button
-              (guided-flow principle). */}
+          {/* S2 (Cambiar clima): one chip per 2D6 sum, labeled with the weather
+              it produces (the shared rulebook table). */}
           {stage?.kind === "weatherRoll" ? (
             <div data-testid="dock-weather-roll" className="flex flex-wrap gap-1.5">
               {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
@@ -915,16 +882,9 @@ export function LiveActionDock({
                   onClick={() => fireWeather(n)}
                   className="rounded border border-border bg-panel px-2 py-1 text-xs font-bold text-navy hover:bg-background"
                 >
-                  {n}
+                  {`${n} · ${weatherLabel(weatherFromRoll(n).kind, t)}`}
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => fireWeather(null)}
-                className="rounded border border-border bg-panel px-2 py-1 text-xs font-bold text-navy hover:bg-background"
-              >
-                Sin tirada
-              </button>
             </div>
           ) : null}
 

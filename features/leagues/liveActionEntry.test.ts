@@ -274,23 +274,12 @@ describe("liveActionEntry — T17 combat chain: knockdown -> armour -> victim in
 });
 
 describe("liveActionEntry — buildWeatherCommand (S2: Cambiar clima)", () => {
-  it("returns null when no weather kind was picked", () => {
+  it("returns null without a 2D6", () => {
     expect(buildWeatherCommand("")).toBeNull();
-    expect(buildWeatherCommand("", 4)).toBeNull();
   });
 
-  it("builds a value-only weather command when no d6 was recorded (roll stays optional)", () => {
-    const cmd = buildWeatherCommand("rain");
-    expect(cmd).toEqual({ type: "weather", value: "rain" });
-    expect("roll" in (cmd ?? {})).toBe(false);
-  });
-
-  it("travels the recorded d6 alongside the kind", () => {
-    expect(buildWeatherCommand("blizzard", 6)).toEqual({
-      type: "weather",
-      value: "blizzard",
-      roll: 6,
-    });
+  it("carries only the 2D6 — the weather is derived from it", () => {
+    expect(buildWeatherCommand(12)).toEqual({ type: "weather", roll: 12 });
   });
 });
 

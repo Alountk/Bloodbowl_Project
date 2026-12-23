@@ -94,8 +94,6 @@ export interface GuidedSelections {
   victimId?: string;
   roll16?: number | "";
   roll6?: number | "";
-  /** S2 (Cambiar clima): the picked `WEATHER_KINDS` code ("" = none yet). */
-  weather?: string;
   /** T17 (S10.1): the rolled block dice (empty until «Tirar dados»). */
   blockDice?: BlockDieFace[];
   /** T17: the face picked from the rolled block dice. */
@@ -338,14 +336,8 @@ export function buildScoredCommand(
  * optional recorded d6). Pure: `null` until a weather kind is picked, and the
  * roll travels ONLY when one was recorded — the server validates both fields.
  */
-export function buildWeatherCommand(
-  value: string | "",
-  roll: number | "" = "",
-): LiveCommand | null {
-  if (!value) return null;
-  const cmd: Extract<LiveCommand, { type: "weather" }> = { type: "weather", value };
-  if (roll !== "" && roll != null) cmd.roll = roll;
-  return cmd;
+export function buildWeatherCommand(roll: number | ""): LiveCommand | null {
+  return roll === "" ? null : { type: "weather", roll };
 }
 
 /** True when the viewer is the ACTIVE (current turn) side's coach. */

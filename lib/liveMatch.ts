@@ -19,6 +19,7 @@
  * under test; the store passes `Date.now()`.
  */
 
+import { weatherFromRoll } from "./rules/weather";
 import { resolveInjury, permanentAttribute as permanentAttributeOf } from "./rules/injuries";
 import type { InjuryOutcomeKind, PermanentAttribute } from "./rules/injuries";
 import type { PersistedInducements, PersistedPrayerRolls } from "./rules/inducements";
@@ -962,20 +963,19 @@ export function applyTimeOut(state: LiveMatchState, now: number): LiveMatchState
 /**
  * S2: the "Cambiar clima" capture — a kickoff can change the weather mid-match,
  * so the events capture appends a SIDE-LESS `weather` event (the T1 acta header
- * derives its current-weather line from the latest one). The payload contract
- * is FIXED: `{ value, roll? }` — `value` is a `WEATHER_KINDS` code (validated
- * at the route shape gate), `roll` the optional recorded 1D6. Like
- * `applyScoredAction` it guards the LIVE state (the route maps the throw to 409
- * "Invalid transition") and flips no turn/clock/score state.
+ * derives its current-weather line from the latest one). Only the 2D6 is
+ * recorded by the coach; the weather follows from the rulebook table, so the two
+ * can never disagree. Payload: `{ value, roll }`. Like `applyScoredAction` it
+ * guards the LIVE state (the route maps the throw to 409 "Invalid transition")
+ * and flips no turn/clock/score state.
  */
 export function applyWeatherChange(
   state: LiveMatchState,
-  cmd: { value: string; roll?: number },
+  cmd: { roll: number },
   now: number,
 ): LiveMatchState {
   if (state.status !== "live") throwInvalid("weather change only while live");
-  const payload: Record<string, unknown> = { value: cmd.value };
-  if (cmd.roll != null) payload.roll = cmd.roll;
+  const payload = { value: weatherFromRoll(cmd.roll).kind, roll: cmd.roll };
   return {
     ...state,
     events: [

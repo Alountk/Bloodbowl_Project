@@ -215,26 +215,16 @@ describe("actaDemoReducer — demo match state machine (dual-view demo)", () => 
   it("submitCommand weather records a side-less weather event with the value + d6 payload (S2)", () => {
     const s = reduce(state(), {
       type: "submitCommand",
-      command: { type: "weather", value: "rain", roll: 5 },
+      command: { type: "weather", roll: 11 },
     });
     const e = s.events[s.events.length - 1];
     expect(e.kind).toBe("weather");
     expect(e.side).toBeNull();
     expect(e.playerRosterId).toBeNull();
-    expect(e.payload).toEqual({ value: "rain", roll: 5 });
+    expect(e.payload).toEqual({ value: "rain", roll: 11 });
     // Weather never touches the scoreboard.
     expect(s.homeScore).toBe(0);
     expect(s.awayScore).toBe(0);
-  });
-
-  it("submitCommand weather without a d6 keeps the payload value-only (roll optional)", () => {
-    const s = reduce(state(), {
-      type: "submitCommand",
-      command: { type: "weather", value: "blizzard" },
-    });
-    const e = s.events[s.events.length - 1];
-    expect(e.kind).toBe("weather");
-    expect(e.payload).toEqual({ value: "blizzard" });
   });
 
   it("endTurn hands the SAME turn number to the rival before advancing (pair rule)", () => {

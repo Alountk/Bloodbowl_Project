@@ -3154,16 +3154,16 @@ describe("POST .../live — weather change capture (S2: Cambiar clima)", () => {
     );
   }
 
-  it("200 + appends a side-less weather event with value + recorded 2D6 (no turn flip)", async () => {
+  it("200 + appends a side-less weather event derived from the 2D6 (no turn flip)", async () => {
     liveSetup("coach-home");
-    const res = await post({ type: "weather", value: "rain", roll: 5 });
+    const res = await post({ type: "weather", roll: 11 });
     expect(res.status).toBe(200);
     const transitionArg = applyTransitionMock.mock.calls[0][0];
     const event = transitionArg.next.events[0];
     expect(event.kind).toBe("weather");
     expect(event.side).toBeNull();
     expect(event.playerRosterId).toBeNull();
-    expect(event.payload).toEqual({ value: "rain", roll: 5 });
+    expect(event.payload).toEqual({ value: "rain", roll: 11 });
     // A weather capture never flips the turn or touches the clock/score.
     expect(transitionArg.next.activeSide).toBe("home");
     expect(transitionArg.next.turnNumber).toBe(liveState.turnNumber);
@@ -3171,37 +3171,19 @@ describe("POST .../live — weather change capture (S2: Cambiar clima)", () => {
     expect(transitionArg.next.awayScore).toBe(0);
   });
 
-  it("200 + the 2D6 is optional — the payload carries only the value", async () => {
+  it("ignores a weather named by the client: the roll decides it", async () => {
     liveSetup("coach-home");
-    const res = await post({ type: "weather", value: "blizzard" });
+    const res = await post({ type: "weather", value: "blizzard", roll: 7 });
     expect(res.status).toBe(200);
     const event = applyTransitionMock.mock.calls[0][0].next.events[0];
-    expect(event.kind).toBe("weather");
-    expect(event.payload).toEqual({ value: "blizzard" });
+    expect(event.payload).toEqual({ value: "perfect", roll: 7 });
   });
 
-  it("400 (no mutation) for an unknown weather kind", async () => {
-    liveSetup("coach-home");
-    const res = await post({ type: "weather", value: "tsunami" });
-    expect(res.status).toBe(400);
-    expect(applyTransitionMock).not.toHaveBeenCalled();
-  });
-
-  it("400 (no mutation) when the value is missing or not a string", async () => {
-    for (const body of [{ type: "weather" }, { type: "weather", value: 3 }]) {
+  it("400 (no mutation) for a missing, malformed or out-of-range 2D6 (2..12 integer only)", async () => {
+    for (const roll of [undefined, 0, 1, 13, 2.5, "5", true]) {
       vi.clearAllMocks();
       liveSetup("coach-home");
-      const res = await post(body);
-      expect(res.status, JSON.stringify(body)).toBe(400);
-      expect(applyTransitionMock).not.toHaveBeenCalled();
-    }
-  });
-
-  it("400 (no mutation) for a malformed or out-of-range 2D6 (2..12 integer only)", async () => {
-    for (const roll of [0, 1, 13, 2.5, "5", true]) {
-      vi.clearAllMocks();
-      liveSetup("coach-home");
-      const res = await post({ type: "weather", value: "rain", roll });
+      const res = await post({ type: "weather", roll });
       expect(res.status, String(roll)).toBe(400);
       expect(applyTransitionMock).not.toHaveBeenCalled();
     }
@@ -3211,7 +3193,7 @@ describe("POST .../live — weather change capture (S2: Cambiar clima)", () => {
     for (const [value, roll] of [["heat", 2], ["blizzard", 12]] as const) {
       vi.clearAllMocks();
       liveSetup("coach-home");
-      const res = await post({ type: "weather", value, roll });
+      const res = await post({ type: "weather", roll });
       expect(res.status, String(roll)).toBe(200);
       const event = applyTransitionMock.mock.calls[0][0].next.events[0];
       expect(event.payload).toEqual({ value, roll });
@@ -3220,21 +3202,21 @@ describe("POST .../live — weather change capture (S2: Cambiar clima)", () => {
 
   it("409 (no mutation) when the NON-active coach records a weather change", async () => {
     liveSetup("coach-away");
-    const res = await post({ type: "weather", value: "rain", roll: 2 });
+    const res = await post({ type: "weather", roll: 2 });
     expect(res.status).toBe(409);
     expect(applyTransitionMock).not.toHaveBeenCalled();
   });
 
   it("409 (no mutation) when the league admin (no side) records a weather change (D14)", async () => {
     liveSetup("owner-1");
-    const res = await post({ type: "weather", value: "rain" });
+    const res = await post({ type: "weather", roll: 5 });
     expect(res.status).toBe(409);
     expect(applyTransitionMock).not.toHaveBeenCalled();
   });
 
   it("409 (no mutation) when recorded outside a live match (wrong state)", async () => {
     liveSetup("coach-home", readyState);
-    const res = await post({ type: "weather", value: "rain", roll: 5 });
+    const res = await post({ type: "weather", roll: 5 });
     expect(res.status).toBe(409);
     expect(applyTransitionMock).not.toHaveBeenCalled();
   });
