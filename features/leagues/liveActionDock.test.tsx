@@ -991,3 +991,13 @@ describe("LiveActionDock — «Tiempo muerto»", () => {
     expect(onSubmit).toHaveBeenCalledWith({ type: "timeOut" });
   });
 });
+
+describe("Acta + Evento sheet title", () => {
+  it("asks for the event, not for a player", () => {
+    renderActaDock({ onSubmit: vi.fn<MockControl>(async () => {}) });
+    fireEvent.click(actaAction("+ Evento"));
+    const modal = screen.getByTestId("live-action-modal").textContent;
+    expect(modal).toContain("¿Qué ha pasado?");
+    expect(modal).not.toContain("Elige al jugador");
+  });
+});

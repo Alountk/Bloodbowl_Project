@@ -251,7 +251,7 @@ function ActaDockButton({
       <svg viewBox="0 -960 960 960" aria-hidden="true" focusable="false" className="size-5">
         <path d={ACTA_ICONS[icon]} fill="currentColor" />
       </svg>
-      <span className="mt-0.5 whitespace-nowrap text-[10px] font-bold uppercase">{label}</span>
+      <span className="mt-0.5 text-center text-[10px] leading-tight font-bold uppercase">{label}</span>
       {feedback != null ? (
         <span
           key={feedback.id}
@@ -793,7 +793,9 @@ export function LiveActionDock({
                 ? "Resultado del bloqueo"
                 : stage?.kind === "armourRoll"
                   ? "Tirada de armadura"
-                  : stage?.kind === "weatherRoll"
+                  : stage?.kind === "choice"
+                    ? t("match.dock.eventTitle")
+                    : stage?.kind === "weatherRoll"
                       ? "Tirada de clima"
                       : t("match.dock.sheetTitle");
 
