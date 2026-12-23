@@ -526,7 +526,7 @@ test("full match journey: signup → teams → league → fixture → live match
     });
 
     // --- Stage 8: TD in Mitad 2 Turno 8 → auto-finish (UI-only close) --------
-    await test.step("TD in Mitad 2 Turno 8 auto-finishes the match (UI close)", async () => {
+    await test.step("TD in Mitad 2 Turno 8: the rival still plays its turn, then the match ends", async () => {
       const scorer = await activeCoach(a, b);
       const other = scorer === a ? b : a;
       expect(await halfTurn(scorer)).toBe("Mitad 2 · Turno 8");
@@ -534,9 +534,13 @@ test("full match journey: signup → teams → league → fixture → live match
       // Score through the REAL dock — never the API-only `endMatch` command.
       await dockScoredAction(scorer, "Touchdown", 0);
 
-      // Auto-finish (D5): the live dock disappears for both coaches and the
-      // scoreboard carries the TD — the fixture-away side received half 2, so
-      // the scorer is the away side and the read is 0 : 1.
+      // The TD only spends the scorer's turn (p. 80): the rival still has its
+      // turn 8. Passing it leaves no turns, so the match ends (D5, p. 83). The
+      // fixture-away side received half 2, so the read is 0 : 1.
+      const last = other.getByRole("button", { name: "Dar el turno" });
+      await expect(last).toBeVisible();
+      await last.click();
+      await other.getByTestId("live-action-modal").getByRole("button", { name: "Voluntario" }).click();
       await expect(scorer.getByTestId("live-action-dock")).toHaveCount(0);
       await expect(other.getByTestId("live-action-dock")).toHaveCount(0);
       await expect(scorer.getByTestId("score-home")).toHaveText("0");

@@ -93,7 +93,7 @@ A live match MUST enter the lifecycle only from a `scheduled` fixture with no re
 
 ### Requirement: LM-4 · Turn Model and Invariants
 
-Pure transition functions MUST enforce: only the active side may act (out-of-turn and double actions rejected 409); turn end flips the active side; each half caps at 8 turns, then the half flips and away starts half 2.
+Pure transition functions MUST enforce: only the active side may act (out-of-turn and double actions rejected 409); turn end flips the active side; each half caps at 8 turns, then the half flips and the side that kicked the match opens half 2. A touchdown MUST spend the scorer's turn exactly like a passed turn (same round, half and match boundaries, rulebook pp. 80 and 83): the match ends only when no turns are left.
 
 #### Scenario: Turn alternation enforced
 
@@ -106,6 +106,18 @@ Pure transition functions MUST enforce: only the active side may act (out-of-tur
 - GIVEN home's turn active
 - WHEN home ends the turn
 - THEN activeSide becomes away and a turn event persists
+
+#### Scenario: Touchdown spends the turn
+
+- GIVEN the second side of round 3 is active
+- WHEN it scores a touchdown
+- THEN the other side is active on turn 4, and `turn` and `turnStart` events persist
+
+#### Scenario: Touchdown with a rival turn left
+
+- GIVEN turn 8 of half 2 with the side that opens the round active
+- WHEN it scores a touchdown
+- THEN the match stays live and the rival plays its turn 8
 
 #### Scenario: Eight-turn half flip
 
