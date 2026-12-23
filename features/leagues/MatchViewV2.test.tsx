@@ -372,6 +372,8 @@ function liveRow(overrides: Partial<LiveMatchView> = {}): LiveMatchView {
   };
 }
 
+const PRE_MATCH_DONE = { weatherDice: { home: 3, away: 4 }, kickDice: { home: 5, away: 2 }, kicking: "away" as const };
+
 /** `pendingDetail()` + a live row + a scheduled fixture (the startable shape). */
 function detailWithLive(live: LiveMatchView): MatchDetail {
   const base = pendingDetail();
@@ -501,7 +503,7 @@ describe("MatchViewV2 full surface (slice 2, task 2.1 — consent/acta/timeline/
 
   it("consent zone ready: both consented offers begin and POSTs the begin command", async () => {
     const fetchMock = await mountV2Detail(
-      detailWithLive(liveRow({ status: "ready", startedAt: null, events: [] })),
+      detailWithLive(liveRow({ status: "ready", startedAt: null, events: [], preMatch: PRE_MATCH_DONE })),
       liveRow(),
     );
 
@@ -517,7 +519,7 @@ describe("MatchViewV2 full surface (slice 2, task 2.1 — consent/acta/timeline/
   });
 
   it("consent zone ready: an undead coach's journeyman Lineman choice rides the begin command", async () => {
-    const base = detailWithLive(liveRow({ status: "ready", startedAt: null, events: [] }));
+    const base = detailWithLive(liveRow({ status: "ready", startedAt: null, events: [], preMatch: PRE_MATCH_DONE }));
     const detail = {
       ...base,
       homeTeam: {
@@ -849,5 +851,50 @@ describe("MatchViewV2 — MVT-12/S3: activePrayers threading into the acta timel
     await mountV2Detail(detailWithLive(liveRow({ events: completionEvents })));
     const row = await screen.findByTestId("acta-event-row");
     expect(row.textContent).toContain("+1 SPP");
+  });
+});
+
+/** The real pre-match on V2 (dice, inducements, waiting), shared with the classic view. */
+describe("MatchViewV2 — real pre-match", () => {
+  const LIVE_URL = "/api/leagues/l1/fixtures/f1/live";
+  const ready = (overrides: Partial<LiveMatchView> = {}) =>
+    detailWithLive(liveRow({ status: "ready", startedAt: null, events: [], ...overrides }));
+  const beginButton = () => screen.getByRole("button", { name: "Empezar partido" }) as HTMLButtonElement;
+
+  it("offers the weather and kick-off dice and blocks begin until they are rolled", async () => {
+    await mountV2Detail(ready());
+
+    expect(await screen.findByRole("region", { name: "Clima" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Saque inicial" })).toBeTruthy();
+    expect(beginButton().disabled).toBe(true);
+    expect(screen.getByText("El partido empieza cuando estén las tiradas de clima y saque.")).toBeTruthy();
+  });
+
+  it("makes the lower-value coach wait while the higher side buys", async () => {
+    await mountV2Detail(
+      ready({
+        inducementPlan: {
+          higher: "away",
+          lowerMustWait: true,
+          funds: { kind: "menor", potencial: 100_000, delta: 100_000, rivalSpend: 0, treasuryUsed: 0, spent: 0, restante: 100_000 },
+        },
+      }),
+    );
+
+    expect((await screen.findByTestId("inducement-waiting")).textContent).toContain("Espera a que acabe.");
+    expect(screen.queryByTestId("inducement-purchase")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Saque inicial" })).toBeNull();
+    expect(beginButton().disabled).toBe(true);
+  });
+
+  it("lets the higher-value coach finish their inducements", async () => {
+    const fetchMock = await mountV2Detail(
+      ready({ inducementPlan: { higher: "home", lowerMustWait: false, funds: { kind: "mayor", potencial: 100_000, spent: 0, restante: 100_000 } } }),
+      liveRow({ status: "ready", startedAt: null, events: [] }),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Terminar mis incentivos" }));
+
+    await waitFor(() => expect(postBody(fetchMock, LIVE_URL)).toEqual({ type: "confirmInducements", side: "home" }));
   });
 });

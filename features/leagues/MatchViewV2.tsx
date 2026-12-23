@@ -27,6 +27,7 @@ import { withoutLiveDead } from "./liveActionEntry";
 import { ActaClosingSection, type ActaClosureViewer } from "./actaClosure";
 import { ResetLiveMatchModal } from "./ResetLiveMatchModal";
 import { JourneymanLinemanChoice, type JourneymanChoice } from "./JourneymanLinemanChoice";
+import { JourneymenNotice, usePreMatchReady } from "./preMatchReady";
 import {
   buildMatchSummary,
   buildSummaryFeedRows,
@@ -135,6 +136,7 @@ function ConsentPanel({
   onConsent,
   onRetract,
   onBegin,
+  blockedReason,
   submitting,
 }: {
   state: LiveMatchViewState;
@@ -143,6 +145,8 @@ function ConsentPanel({
   onConsent: (side: "home" | "away") => void;
   onRetract: (side: "home" | "away") => void;
   onBegin: () => void;
+  /** Why begin is not possible yet (pre-match steps pending). */
+  blockedReason: string | null;
   submitting: boolean;
 }) {
   const { t } = useI18n();
@@ -208,8 +212,8 @@ function ConsentPanel({
           <button
             type="button"
             onClick={onBegin}
-            disabled={submitting}
-            className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white hover:bg-navy-hover"
+            disabled={submitting || blockedReason != null}
+            className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white hover:bg-navy-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             {t("match.consent.begin")}
           </button>
@@ -222,6 +226,7 @@ function ConsentPanel({
             {t("match.consent.retract")}
           </button>
         </div>
+        {blockedReason ? <p className="mt-3 text-xs text-slate-500">{blockedReason}</p> : null}
       </div>
     );
   }
@@ -479,6 +484,34 @@ function ActiveMatchBody({
     }
   };
 
+  const recordPrayerRolls = async (side: "home" | "away", rolls: number[]) => {
+    if (busyRef.current) return { ok: false };
+    busyRef.current = true;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await sendCommand({ type: "recordPrayerRolls", side, rolls });
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : t("match.executeError") };
+    } finally {
+      busyRef.current = false;
+      setSubmitting(false);
+    }
+  };
+
+  const preMatch = usePreMatchReady({
+    state,
+    live: detail.live,
+    homeTeam: detail.homeTeam,
+    awayTeam: detail.awayTeam,
+    submitting,
+    error,
+    onCommand: act,
+    onRecordPrayerRolls: recordPrayerRolls,
+    onRefetch: () => void onRefresh(),
+  });
+
   const events = hookLive != null && hookLive.events.length > 0 ? hookLive.events : detail.live?.events ?? [];
   const now = state.startedAt != null ? state.startedAt + clock.elapsed : 0;
   const names = { home: detail.homeTeam.name, away: detail.awayTeam.name };
@@ -518,6 +551,7 @@ function ActiveMatchBody({
       />
       {pendingOrReady ? (
         <div data-testid="ui-v2-match-consent">
+          <JourneymenNotice homeTeam={detail.homeTeam} awayTeam={detail.awayTeam} />
           {state.viewerSide != null ? (
             <JourneymanLinemanChoice
               team={state.viewerSide === "home" ? detail.homeTeam : detail.awayTeam}
@@ -539,8 +573,15 @@ function ActiveMatchBody({
                 ...(Object.keys(journeymanChoice).length > 0 ? { journeymen: journeymanChoice } : {}),
               })
             }
+            blockedReason={preMatch.blockedReason}
             submitting={submitting}
           />
+          {preMatch.steps}
+          {error ? (
+            <p role="alert" className="px-4 py-3 text-sm text-red-600">
+              {error}
+            </p>
+          ) : null}
         </div>
       ) : (
         <>
