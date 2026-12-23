@@ -783,29 +783,28 @@ test("two-context SSE sync + new-device recovery + result prefill", async ({ bro
     // away 1 (Concept B/MVT-3 retired the composed "live-score" center node).
     await expect(awayCoach.getByTestId("score-home")).toHaveText("0");
     await expect(awayCoach.getByTestId("score-away")).toHaveText("1");
-    // Turn1 away active → after the away TD the active side flips home; the TD
-    // auto-end does NOT advance the round (home resumes their TURN 1 — the
-    // round advances only when the round starter comes back after an end-turn).
-    await expect(homeCoach.getByText(/Mitad 1 · Turno 1/).first()).toBeVisible();
+    // Away is the second side of the round: its TD spends that turn (the TD is a
+    // turnover, rulebook p. 80), so home starts round 2.
+    await expect(homeCoach.getByText(/Mitad 1 · Turno 2/).first()).toBeVisible();
 
     // [D] RELOAD persistence (LM-17): re-render the match page from the persisted
     // history → the Design-A rows (start / Herida / completion / TD) survive, and
     // no turn-pass row ever appears (turn kinds are filtered live-only, LM-16).
     await awayCoach.reload();
-    await expect(awayCoach.getByText(/Mitad 1 · Turno 1/).first()).toBeVisible();
+    await expect(awayCoach.getByText(/Mitad 1 · Turno 2/).first()).toBeVisible();
     for (const text of ["Inicio del partido", homeScorerName, "Pase completo", "★3"]) {
       await expect(awayCoach.getByText(new RegExp(text)).first()).toBeVisible();
     }
     await expect(awayCoach.getByText("Fin de turno")).toHaveCount(0);
 
     // New-device recovery: B logs in from a FRESH context (same user, a new
-    // device equivalent) and gets a snapshot-first live view (turn 1 persisted).
+    // device equivalent) and gets a snapshot-first live view (turn 2 persisted).
     const freshContext = await browser.newContext({ locale: "es-ES" });
     const freshB = tight(await freshContext.newPage());
     await login(freshB, rivalEmail);
     await freshB.goto(matchUrl);
     // Snapshot-first: the fresh device converges to the current live state.
-    await expect(freshB.getByText(/Mitad 1 · Turno 1/).first()).toBeVisible();
+    await expect(freshB.getByText(/Mitad 1 · Turno 2/).first()).toBeVisible();
     await freshContext.close();
 
     // Finish the match (lifecycle, admin MayEnd). The finished live DTO then

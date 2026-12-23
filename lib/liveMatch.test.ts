@@ -390,10 +390,11 @@ describe("applyTD — records event, scores, and auto-ends the turn (D11)", () =
     expect(next.events.some((e) => e.kind === "td")).toBe(true);
   });
 
-  it("finishes the match immediately when a TD is scored in half-2 turn 8 (D5)", () => {
-    const atHalf2Turn8 = state({ half: 2, turnNumber: 8, activeSide: "away" });
-    const next = applyTD(atHalf2Turn8, { side: "away", playerRosterId: "p-9" }, 1100);
-    expect(next.awayScore).toBe(1);
+  it("finishes the match when a TD is scored on the last turn of half 2 (D5)", () => {
+    // Away opens every round of half 2, so home's turn 8 is the last one.
+    const lastTurn = state({ half: 2, turnNumber: 8, activeSide: "home" });
+    const next = applyTD(lastTurn, { side: "home", playerRosterId: "p-9" }, 1100);
+    expect(next.homeScore).toBe(1);
     expect(next.status).toBe("finished");
   });
 

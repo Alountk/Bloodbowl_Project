@@ -580,7 +580,7 @@ export function beginMatch(
  * active side (no double action / out-of-turn → throw). Bumps the outgoing
  * side's accumulator by `(now - clockStartedAt)` before flipping (LM-5); sets the
  * new segment start to `now`; flips the active side and increments the turn; at
- * half-1 turn 8 the half flips to 2 (away starts turn 1); at half-2 turn 8 the
+ * half-1 turn 8 the half flips to 2 (the side that kicked starts turn 1); at half-2 turn 8 the
  * match auto-finishes (D5).
  *
  * LM-28: an optional `reason` ("voluntary"|"turnover"|"injury") records WHY this
@@ -610,9 +610,9 @@ export function applyEndTurn(
 }
 
 /**
- * Records a TD for `cmd.side`: increments that side's score, flips the active
- * side (TD auto-ends the turn per D11), bumps the outgoing accumulator, and
- * appends the `td` event. A TD scored in half-2 turn 8 finishes the match (D5).
+ * Records a TD for `cmd.side`: increments that side's score, appends the `td`
+ * event and ends the turn (D11) through the same transition as a passed turn.
+ * The match only finishes when no turns are left (rulebook p. 83).
  */
 export function applyTD(
   state: LiveMatchState,
@@ -637,33 +637,12 @@ export function applyTD(
     at: now,
   };
 
-  // A TD in half-2 turn 8 finishes the match immediately (D5).
-  if (state.half === 2 && state.turnNumber === TURNS_PER_HALF) {
-    return {
-      ...accumulate(scored, now),
-      status: "finished" as const,
-      activeSide: other(state.activeSide),
-      finishedAt: now,
-      paused: false,
-      clockStartedAt: null,
-      // LM-28: a TD auto-flip starts the next turn with NO reason — never
-      // propagate a manual pass's reason into a TD-started turn.
-      lastTurnReason: null,
-      events: [...state.events, tdEvent],
-    };
-  }
-
-  // Otherwise flip the active side; the accumulator bumps before flipping.
-  const bumped = accumulate(scored, now);
-  return {
-    ...bumped,
-    activeSide: other(state.activeSide),
-    paused: false,
-    clockStartedAt: now,
-    // LM-28: same rule for a live TD flip — the next turn has no reason.
-    lastTurnReason: null,
-    events: [...bumped.events, tdEvent],
-  };
+  // A touchdown is a turnover (rulebook p. 80): the turn is spent exactly like a
+  // passed one, so the round, half and match boundaries are the same. The next
+  // turn carries no reason (LM-28).
+  const withTd = { ...scored, seq: state.seq + 1, lastTurnReason: null, events: [...state.events, tdEvent] };
+  const transitioned = turnTransition(accumulate(withTd, now), advanceTurnIndex(state), now);
+  return { ...transitioned, seq: state.seq };
 }
 
 /**
