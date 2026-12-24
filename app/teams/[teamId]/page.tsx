@@ -22,6 +22,8 @@ import {
 import type { PlayerEntry, PlayerProgressionCore } from "@/features/teams/types";
 import type { Race, Team } from "@/features/teams/types";
 import type { ImproveBody } from "@/lib/progression";
+import { useI18n } from "@/lib/i18n";
+import { LoadError } from "@/components/LoadState";
 
 interface TeamDetailPageProps {
   params: Promise<{ teamId: string }>;
@@ -36,7 +38,7 @@ interface TeamDetailPageProps {
  */
 export default function TeamDetailPage({ params }: TeamDetailPageProps) {
   const { teamId } = use(params);
-  const { teams, isHydrated, refreshTeams } = useApp();
+  const { teams, isHydrated, loadFailed, retryLoad, refreshTeams } = useApp();
   const localTeam = teams.find((t) => t.id === teamId);
 
   // Rival-scouting fallback state: a foreign team fetched read-only from the API.
@@ -113,6 +115,11 @@ export default function TeamDetailPage({ params }: TeamDetailPageProps) {
   // across the skeleton/hydration early returns below. It is consumed only
   // here — this page is the single declared seam.
   const uiV2 = useUiFlag();
+  const { t } = useI18n();
+
+  if (loadFailed) {
+    return <LoadError message={t("teams.loadError")} onRetry={retryLoad} />;
+  }
 
   if (!isHydrated) {
     return (

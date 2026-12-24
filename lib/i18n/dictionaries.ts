@@ -180,6 +180,11 @@ const es: Dict = {
   "common.yes": "SÍ",
   "common.no": "NO",
   "common.cancel": "Cancelar",
+  "common.retry": "Reintentar",
+  "teams.loading": "Cargando equipos",
+  "teams.loadError": "No se pudieron cargar los equipos.",
+  "leagues.listLoading": "Cargando ligas",
+  "leagues.listError": "No se pudieron cargar las ligas.",
   "common.close": "Cerrar",
 
   "auth.loginTitle": "Iniciar sesión",
@@ -1149,6 +1154,11 @@ const en: Dict = {
   "common.yes": "YES",
   "common.no": "NO",
   "common.cancel": "Cancel",
+  "common.retry": "Try again",
+  "teams.loading": "Loading teams",
+  "teams.loadError": "Your teams could not be loaded.",
+  "leagues.listLoading": "Loading leagues",
+  "leagues.listError": "Leagues could not be loaded.",
   "common.close": "Close",
 
   "auth.loginTitle": "Log in",

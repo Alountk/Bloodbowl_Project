@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useApp } from "@/app/providers/AppProvider";
 import { useI18n } from "@/lib/i18n";
 import { TeamEmblem } from "@/features/leagues/TeamEmblem";
+import { TeamsPending } from "@/features/teams/TeamsPending";
 import { TeamSearch } from "../TeamSearch";
 import { TeamDeleteModal } from "../TeamDeleteModal";
 import { useLeagueNameMap } from "../useLeagueNameMap";
@@ -74,7 +75,7 @@ export function TeamsListViewV2() {
   const [guardMessage, setGuardMessage] = useState<string | null>(null);
 
   // Same hydration gate as legacy: no flash of empty sections.
-  if (!isHydrated) return null;
+  if (!isHydrated) return <TeamsPending />;
 
   // Same filter channel as legacy: name OR race name against the shared
   // TeamSearch query, then split the visible list by leagueId.

@@ -404,7 +404,9 @@ test("flag ON (bb-ui=next): the leagues list seam renders the V2 surface", async
   // behavior of the legacy surface too, whose error panel shows the same
   // message). The empty state is covered by the component test.
   await expect(page.getByTestId("ui-v2-leagues-error")).toBeVisible();
-  await expect(page.getByText("Unauthorized")).toBeVisible();
+  await expect(page.getByTestId("ui-v2-leagues-error").getByRole("alert")).toContainText(
+    /Leagues could not be loaded|No se pudieron cargar las ligas/,
+  );
 });
 
 test("flag OFF via bb-ui=legacy: the legacy leagues list renders (triangulation)", async ({

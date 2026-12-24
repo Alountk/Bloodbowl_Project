@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useI18n } from "@/lib/i18n";
+import { LoadError, LoadSkeleton } from "@/components/LoadState";
 import { CreateLeagueModal } from "./CreateLeagueModal";
 import { LeagueCard } from "./LeagueList";
 import { useLeagues } from "./useLeagues";
@@ -26,7 +27,7 @@ import type { League } from "./api";
  * Slice 2: Stitch chrome ("Ligas (/leagues)" / "M 09") + mobile layout.
  */
 export function LeaguesListViewV2() {
-  const { leagues, loading, error, refresh } = useLeagues();
+  const { leagues, loading, error, refresh, retry } = useLeagues();
   const { data: session } = useSession();
   const { t } = useI18n();
   const [modalOpen, setModalOpen] = useState(false);
@@ -81,12 +82,11 @@ export function LeaguesListViewV2() {
         </button>
       </header>
 
-      {loading ? null : error ? (
-        <div
-          data-testid="ui-v2-leagues-error"
-          className="border border-slate-200 bg-panel p-8 text-center"
-        >
-          <p className="text-sm text-red-600">{error}</p>
+      {loading ? (
+        <LoadSkeleton label={t("leagues.listLoading")} />
+      ) : error ? (
+        <div data-testid="ui-v2-leagues-error">
+          <LoadError message={t("leagues.listError")} onRetry={() => void retry()} />
         </div>
       ) : leagues.length === 0 ? (
         <div

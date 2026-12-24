@@ -192,7 +192,7 @@ describe("LeaguesListViewV2 core (slice 1 — skeleton on the legacy channel)", 
     render(<LeaguesListViewV2 />);
 
     expect(await screen.findByTestId("ui-v2-leagues-error")).toBeTruthy();
-    expect(screen.getByText(/Request failed \(401\)/)).toBeTruthy();
+    expect(screen.getByText("No se pudieron cargar las ligas.")).toBeTruthy();
   });
 
   it("stays on the legacy channel: the source imports the legacy hook, not features/leagues/api", async () => {

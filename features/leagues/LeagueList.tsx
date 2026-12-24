@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useCallback, useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import { LoadError, LoadSkeleton } from "@/components/LoadState";
 import { CreateLeagueModal } from "./CreateLeagueModal";
 import { useLeagues } from "./useLeagues";
 import { isOwnerEquivalent } from "./access";
@@ -94,7 +95,7 @@ export function LeagueCard({ league }: { league: League }) {
  * own league.
  */
 export function LeagueList() {
-  const { leagues, loading, error, refresh } = useLeagues();
+  const { leagues, loading, error, refresh, retry } = useLeagues();
   const { data: session } = useSession();
   const { t } = useI18n();
   const [modalOpen, setModalOpen] = useState(false);
@@ -145,10 +146,10 @@ export function LeagueList() {
         </button>
       </header>
 
-      {loading ? null : error ? (
-        <div className="border border-slate-200 bg-panel p-8 text-center">
-          <p className="text-sm text-red-600">{error}</p>
-        </div>
+      {loading ? (
+        <LoadSkeleton label={t("leagues.listLoading")} />
+      ) : error ? (
+        <LoadError message={t("leagues.listError")} onRetry={() => void retry()} />
       ) : leagues.length === 0 ? (
         <div className="border border-slate-200 bg-panel p-8 text-center">
           <p className="text-sm text-slate-600">{t("leagues.empty")}</p>

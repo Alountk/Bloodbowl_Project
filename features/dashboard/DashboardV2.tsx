@@ -17,6 +17,7 @@ import {
 import { formatRulebookCost } from "@/features/teams/format";
 import { formatMatchDate } from "@/features/leagues/MatchCard";
 import type { DashboardFixture } from "@/app/api/me/dashboard/route";
+import { TeamsPending } from "@/features/teams/TeamsPending";
 import { PendingAttention } from "./PendingAttention";
 import { useDashboardInbox } from "./useDashboardInbox";
 import { useCareerStats } from "./useCareerStats";
@@ -219,7 +220,7 @@ export function DashboardV2({ authenticated, userName }: DashboardProps) {
         data-testid="ui-v2-dashboard-stats"
         className="grid grid-cols-2 gap-3 lg:grid-cols-4"
       >
-        <StatCard testid="ui-v2-dashboard-stat-teams" value={teams.length} label="Teams" />
+        <StatCard testid="ui-v2-dashboard-stat-teams" value={isHydrated ? teams.length : "—"} label="Teams" />
         <StatCard
           testid="ui-v2-dashboard-stat-leagues"
           value={myLeagues.length}
@@ -315,7 +316,9 @@ export function DashboardV2({ authenticated, userName }: DashboardProps) {
             improve
           </Link>
         </section>
-      ) : null}
+      ) : (
+        <TeamsPending />
+      )}
 
       {/* My leagues: the reused LeagueCard (name card + status badge), same
           filter and empty state as legacy; English home-chrome heading. */}
