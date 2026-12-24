@@ -9,7 +9,7 @@ import type { NextConfig } from "next";
  * - `Permissions-Policy` — deny camera/mic/geolocation this app never uses.
  * - HSTS only when the public APP_URL is actually https (no broken LAN HTTP).
  * - CSP is on by default but escape-hatchable (`CSP=off`) because Next 16
- *   inline bootstrap + Storybook/Chromatic + sharp blob canvases are easy to
+ *   inline bootstrap + Storybook + sharp blob canvases are easy to
  *   break; when `APP_URL` (or `CSP_IMG_SRC`) is set it is appended to img-src
  *   so S3-backed emblems keep loading.
  *
