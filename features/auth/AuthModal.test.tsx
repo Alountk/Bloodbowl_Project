@@ -390,11 +390,38 @@ describe("AuthModal", () => {
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
-  it("shows the forgot-password note without closing", () => {
+  async function askForLink(response: { ok: boolean; status?: number }) {
+    const fetchMock = vi.fn(async () => response);
+    vi.stubGlobal("fetch", fetchMock);
     renderModal();
+    fireEvent.change(screen.getByLabelText("Correo electrónico"), {
+      target: { value: "coach@example.com" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /olvidaste tu contraseña/i }));
-    expect(screen.getByRole("status").textContent).toBe(
-      "El restablecimiento de contraseña aún no está disponible. Pide ayuda al administrador de tu liga.",
+    fireEvent.click(screen.getByRole("button", { name: "Enviar enlace" }));
+    return fetchMock;
+  }
+
+  it("asks for a reset link with the address already typed, without revealing accounts", async () => {
+    const fetchMock = await askForLink({ ok: true });
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        "Si hay una cuenta con coach@example.com, te llegará un enlace para cambiar la contraseña.",
+      ),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/auth/password/forgot",
+      expect.objectContaining({ body: JSON.stringify({ email: "coach@example.com" }) }),
+    );
+    expect(screen.queryByLabelText("Contraseña")).toBeNull();
+  });
+
+  it("says so when the link could not be requested", async () => {
+    await askForLink({ ok: false, status: 429 });
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(
+        "No se pudo enviar el enlace. Espera un minuto e inténtalo de nuevo.",
+      ),
     );
   });
 });

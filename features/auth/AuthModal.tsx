@@ -37,10 +37,11 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [forgotNote, setForgotNote] = useState(false);
+  const [linkState, setLinkState] = useState<"idle" | "sent" | "failed">("idle");
+  const [isRequesting, setIsRequesting] = useState(false);
   // Two-step signup (#197): after a successful signup POST the panel switches
   // to the "check your email" code screen instead of navigating home.
-  const [view, setView] = useState<"form" | "verify">("form");
+  const [view, setView] = useState<"form" | "verify" | "forgot">("form");
   const [code, setCode] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
   // Resend (#197): `idle` until the user asks; `sent`/`cooldown`/`failed`
@@ -75,14 +76,12 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
     setView("form");
     setCode("");
     setError(null);
-    setForgotNote(false);
     setResendState("idle");
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setForgotNote(false);
     // Signup requires a coach name (the nav pill shows it; without it the user
     // menu falls back to the email). Login never needs it.
     if (mode === "signup" && !name.trim()) {
@@ -173,6 +172,25 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
       setResendState("failed");
     } finally {
       setIsResending(false);
+    }
+  }
+
+  /** The answer never says whether the account exists (the route has no oracle). */
+  async function handleForgot(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLinkState("idle");
+    setIsRequesting(true);
+    try {
+      const response = await fetch("/api/auth/password/forgot", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      setLinkState(response.ok ? "sent" : "failed");
+    } catch {
+      setLinkState("failed");
+    } finally {
+      setIsRequesting(false);
     }
   }
 
@@ -273,6 +291,84 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
                 setCode("");
                 setError(null);
                 setResendState("idle");
+              }}
+              className="w-full text-center text-xs font-semibold text-slate-500 hover:text-navy"
+            >
+              {t("auth.verify.back")}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "forgot") {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("auth.forgot.title")}
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 px-4 py-8 max-md:items-start max-md:px-0 max-md:py-0"
+        onPointerDown={(e) => {
+          pointerDownOnBackdrop.current = e.target === e.currentTarget;
+        }}
+        onClick={(e) => {
+          if (pointerDownOnBackdrop.current && e.target === e.currentTarget) onClose();
+          pointerDownOnBackdrop.current = false;
+        }}
+      >
+        <div className="flex max-h-[90vh] w-full max-w-[400px] flex-col overflow-y-auto bg-panel max-md:max-w-none">
+          <header className="flex items-center bg-navy px-4 py-3.5 text-white">
+            <p className="text-[15px] font-extrabold">{t("auth.forgot.title")}</p>
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={onClose}
+              className="ml-auto text-[20px] leading-none hover:text-slate-300"
+            >
+              ×
+            </button>
+          </header>
+
+          <form onSubmit={handleForgot} noValidate className="space-y-3 p-4">
+            <div>
+              <label htmlFor="auth-modal-forgot-email" className={labelClass}>
+                {t("auth.email")}
+              </label>
+              <input
+                id="auth-modal-forgot-email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setLinkState("idle");
+                }}
+                className={fieldClass}
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={isRequesting}
+              className="w-full rounded-none bg-red px-4 py-3 text-sm font-extrabold text-white hover:bg-red-hover-bright disabled:opacity-60"
+            >
+              {t("auth.forgot.submit")}
+            </button>
+            {linkState === "sent" ? (
+              <p role="status" className="text-sm text-navy">
+                {t("auth.forgot.sent", { email })}
+              </p>
+            ) : null}
+            {linkState === "failed" ? (
+              <p role="alert" className="text-sm text-red">
+                {t("auth.forgot.failed")}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => {
+                setView("form");
+                setLinkState("idle");
               }}
               className="w-full text-center text-xs font-semibold text-slate-500 hover:text-navy"
             >
@@ -389,12 +485,6 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
             </p>
           ) : null}
 
-          {forgotNote ? (
-            <p role="status" className="text-xs text-slate-500">
-              {t("auth.forgotNote")}
-            </p>
-          ) : null}
-
           <button
             type="submit"
             disabled={isSubmitting}
@@ -408,7 +498,10 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
               <>
                 <button
                   type="button"
-                  onClick={() => setForgotNote(true)}
+                  onClick={() => {
+                    setError(null);
+                    setView("forgot");
+                  }}
                   className="mx-auto mb-1 block font-semibold text-slate-500 hover:text-navy"
                 >
                   {t("auth.forgotPassword")}
