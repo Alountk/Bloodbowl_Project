@@ -150,9 +150,7 @@ export function knockdownVictimOf(
  *
  * Transport note: the demo reducer's `applyCommand` stamps this additive
  * command; `api.ts`'s `LiveCommand` union is a fixed surface outside this
- * slice, so the dock carries it over that seam with one documented cast. The
- * production route does not accept `type: "knockdown"` yet (demo-first, same
- * stance as the S3 kickoff machinery).
+ * slice, so the dock carries it over that seam with one documented cast.
  */
 export interface KnockdownCommand {
   type: "knockdown";

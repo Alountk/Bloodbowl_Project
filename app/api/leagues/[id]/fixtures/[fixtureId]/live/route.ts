@@ -38,12 +38,14 @@ import {
 } from "@/lib/liveStore";
 import { inducementsConfirmed, parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
 import { parsePreMatch, preMatchComplete } from "@/lib/rules/preMatch";
+import { BLOCK_DIE_FACES, type BlockDieFace } from "@/lib/rules/blocks";
 import { fieldedJourneymenOf, inducementPlanOf, inducementsPending, matchTreasuryOf } from "@/lib/teamValue";
 import {
   applyEndTurn,
   applyTD,
   applyCompletion,
   applyScoredAction,
+  applyKnockdown,
   applyWeatherChange,
   applyTimeOut,
   applyEndMatch,
@@ -219,6 +221,23 @@ async function loadFixtureGate(
       },
     },
   };
+}
+
+/** The defender who floored `attackerId` in a both-down block, or null when
+ * there is none left whose injury is still unrecorded. */
+async function bothDownCauserOf(liveMatchId: string, attackerId: string): Promise<string | null> {
+  const rows = await prisma.liveEvent.findMany({
+    where: { liveMatchId, kind: { in: ["knockdown", "casualty"] } },
+    orderBy: { seq: "desc" },
+  });
+  for (const row of rows ?? []) {
+    const payload = (row.payload ?? {}) as Record<string, unknown>;
+    if (row.kind === "casualty" && payload.victimRosterId === attackerId) return null;
+    if (row.kind === "knockdown" && payload.face === "bothDown" && payload.causerRosterId === attackerId) {
+      return typeof payload.victimRosterId === "string" ? payload.victimRosterId : null;
+    }
+  }
+  return null;
 }
 
 /** The post-match commands that build the acta. Each store operation requires a
@@ -690,6 +709,18 @@ type ControlCommand =
     }
   | { type: "foul"; side: TeamSide; playerRosterId: string; victimRosterId: string }
   | {
+      /** Block-dice «Derribo»: `side` is the tackler's. The armour verdict is
+       * derived server-side from the roll and the victim's AV. */
+      type: "knockdown";
+      side: TeamSide;
+      causerRosterId: string;
+      victimRosterId: string;
+      blockDice: BlockDieFace[];
+      face: BlockDieFace;
+      armourRoll?: number;
+      victimAv?: number;
+    }
+  | {
       /** S2: the "Cambiar clima" capture — a kickoff can change the weather. */
       type: "weather";
       roll: number;
@@ -880,6 +911,24 @@ function isControlCommand(value: unknown): value is ControlCommand {
         typeof c.playerRosterId === "string" &&
         typeof c.victimRosterId === "string"
       );
+    case "knockdown": {
+      const dice = c.blockDice;
+      const isIntIn = (v: unknown, min: number, max: number) =>
+        v == null || (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max);
+      return (
+        (c.side === "home" || c.side === "away") &&
+        typeof c.causerRosterId === "string" &&
+        typeof c.victimRosterId === "string" &&
+        Array.isArray(dice) &&
+        dice.length >= 1 &&
+        dice.length <= 3 &&
+        dice.every((d) => (BLOCK_DIE_FACES as readonly unknown[]).includes(d)) &&
+        dice.includes(c.face) &&
+        c.face !== "push" &&
+        isIntIn(c.armourRoll, 2, 12) &&
+        isIntIn(c.victimAv, 1, 11)
+      );
+    }
     case "weather":
       // S2: only the 2D6 travels (integer 2..12, the rulebook weather roll);
       // the server derives the weather from it.
@@ -1746,6 +1795,39 @@ export async function POST(
   // to 409 (the only callers reaching here are fixture coaches or the no-team
   // admin — a spectator member was already 403'd by the coach/admin gate above,
   // and a foreign user 404'd by `loadFixtureGate`).
+  if (command.type === "knockdown") {
+    // Only the coach whose turn it is blocks.
+    if (command.side !== side || side !== current.activeSide) {
+      return Response.json({ error: "Not your turn" }, { status: 409 });
+    }
+    const served = await loadServedRosters(ctx);
+    const rival = command.side === "home" ? "away" : "home";
+    if (
+      !served[command.side].some((p) => p.rosterPlayerId === command.causerRosterId) ||
+      !served[rival].some((p) => p.rosterPlayerId === command.victimRosterId)
+    ) {
+      return Response.json({ error: "Invalid actor side" }, { status: 409 });
+    }
+  }
+
+  // «Ambos caen»: the attacker's injury arrives as an own-side block casualty.
+  // The causer (the defender, who earns the SPP) comes from the persisted
+  // knockdown, never from the client, and each knockdown pays out once.
+  let bothDownFromKnockdown = false;
+  if (
+    command.type === "casualty" &&
+    command.side === side &&
+    command.cause === "block" &&
+    command.causerRosterId == null
+  ) {
+    const causer = await bothDownCauserOf(row.id, command.victimRosterId);
+    if (causer != null) {
+      bothDownFromKnockdown = true;
+      command.causerRosterId = causer;
+      command.bothDown = true;
+    }
+  }
+
   if (
     command.type === "endTurn" ||
     command.type === "td" ||
@@ -1805,7 +1887,7 @@ export async function POST(
       // `block`, and a caller who is NOT the active coach. Any other marker
       // combination (the active's defender record, an own-victim, a non-block
       // cause, or a missing causer) is REJECTED with no mutation.
-      if (command.bothDown === true) {
+      if (command.bothDown === true && !bothDownFromKnockdown) {
         const validBothDown =
           side !== current.activeSide &&
           command.side !== side &&
@@ -1821,14 +1903,14 @@ export async function POST(
         // with the causer already required below (the actor invariant validates
         // the causer resolves OPPOSITE the victim).
       }
-      if (command.side === side) {
+      if (command.side === side && !bothDownFromKnockdown) {
         if (command.cause !== "dodge" && command.cause !== "crowd") {
           return Response.json({ error: "Self-inflicted casualties are dodge/crowd only" }, { status: 409 });
         }
         if (command.causerRosterId != null) {
           return Response.json({ error: "Invalid actor side" }, { status: 409 });
         }
-      } else {
+      } else if (!bothDownFromKnockdown) {
         if (!CAUSE_REQUIRES_CAUSER.has(command.cause)) {
           return Response.json({ error: "Caused casualties require a causer cause" }, { status: 409 });
         }
@@ -1974,6 +2056,12 @@ export async function POST(
       next = recordCasualty(current, command, now, casualtyStamp);
     } catch {
       return Response.json({ error: "Invalid casualty roll" }, { status: 409 });
+    }
+  } else if (command.type === "knockdown") {
+    try {
+      next = applyKnockdown(current, command, now);
+    } catch {
+      return Response.json({ error: "Invalid transition" }, { status: 409 });
     }
   } else if (command.type === "foul") {
     next = recordFoul(current, command, now);

@@ -85,9 +85,7 @@ export function isDisplayEvent(kind: string): boolean {
     case "landedSafe":
     case "casualty":
     // T17 (S10.2): the standalone «Derribo» entry of the combat chain must
-    // reach the acta's game-turn cards. Additive deliberate filter change (same
-    // class as the LM-13/S2 additions): the production server never emits this
-    // kind — the demo's guided block chain records it.
+    // reach the acta's game-turn cards (deliberate, like the LM-13/S2 kinds).
     case "knockdown":
     case "foul":
     case "endHalf":
@@ -831,6 +829,55 @@ export function applyRequestTurn(
         half: state.half,
         turnNumber: state.turnNumber,
         payload: {},
+        at: now,
+      },
+    ],
+  };
+}
+
+/**
+ * The «Derribo» row of a block: appended without touching turn, clock or score.
+ * `side` is the tackler's; `armourBroken` follows "over AV breaks".
+ */
+export function applyKnockdown(
+  state: LiveMatchState,
+  cmd: {
+    side: TeamSide;
+    causerRosterId: string;
+    victimRosterId: string;
+    blockDice: string[];
+    face: string;
+    armourRoll?: number;
+    victimAv?: number;
+  },
+  now: number,
+): LiveMatchState {
+  if (cmd.side !== state.activeSide) throwInvalid("out-of-turn");
+  if (state.status !== "live") throwInvalid("match not live");
+  const armour =
+    typeof cmd.armourRoll !== "number"
+      ? {}
+      : typeof cmd.victimAv !== "number"
+        ? { armourRoll: cmd.armourRoll }
+        : { armourRoll: cmd.armourRoll, victimAv: cmd.victimAv, armourBroken: cmd.armourRoll > cmd.victimAv };
+  return {
+    ...state,
+    events: [
+      ...state.events,
+      {
+        seq: state.seq + 1,
+        kind: "knockdown",
+        side: cmd.side,
+        playerRosterId: cmd.causerRosterId,
+        half: state.half,
+        turnNumber: state.turnNumber,
+        payload: {
+          causerRosterId: cmd.causerRosterId,
+          victimRosterId: cmd.victimRosterId,
+          blockDice: cmd.blockDice,
+          face: cmd.face,
+          ...armour,
+        },
         at: now,
       },
     ],

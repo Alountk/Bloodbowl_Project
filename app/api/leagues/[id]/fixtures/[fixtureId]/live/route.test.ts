@@ -1776,6 +1776,92 @@ describe("POST .../live — LM-12 foul/casualty actor invariants + LM-6 payloads
     });
   }
 
+  const post = (body: unknown) =>
+    POST(req(body), { params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }) } as never);
+  const knockdown = {
+    type: "knockdown",
+    side: "home",
+    causerRosterId: "p1",
+    victimRosterId: "p9",
+    blockDice: ["defenderDown", "push"],
+    face: "defenderDown",
+  };
+
+  it("persists a knockdown by the active coach, deriving whether the armour broke", async () => {
+    liveSetup("coach-home");
+    applyTransitionMock.mockResolvedValue({ seq: 4, view: liveView() });
+    const res = await post({ ...knockdown, armourRoll: 10, victimAv: 9, armourBroken: false });
+    expect(res.status).toBe(200);
+    const event = applyTransitionMock.mock.calls[0][0].next.events[0];
+    expect(event.kind).toBe("knockdown");
+    expect(event.side).toBe("home");
+    expect(event.playerRosterId).toBe("p1");
+    expect(event.payload).toEqual({
+      causerRosterId: "p1",
+      victimRosterId: "p9",
+      blockDice: ["defenderDown", "push"],
+      face: "defenderDown",
+      armourRoll: 10,
+      victimAv: 9,
+      armourBroken: true,
+    });
+  });
+
+  it.each([
+    ["a face that was not rolled", { face: "bothDown" }],
+    ["a push", { face: "push" }],
+    ["an unknown die face", { blockDice: ["nope"], face: "nope" }],
+    ["an armour roll outside 2D6", { armourRoll: 13 }],
+  ])("400 for a knockdown with %s", async (_, patch) => {
+    liveSetup("coach-home");
+    const res = await post({ ...knockdown, ...patch });
+    expect(res.status).toBe(400);
+    expect(applyTransitionMock).not.toHaveBeenCalled();
+  });
+
+  it("409 for a knockdown by the coach whose turn it is not", async () => {
+    liveSetup("coach-away");
+    const res = await post({ ...knockdown, side: "away", causerRosterId: "p9", victimRosterId: "p1" });
+    expect(res.status).toBe(409);
+    expect(applyTransitionMock).not.toHaveBeenCalled();
+  });
+
+  it("409 for a knockdown of an own-side player", async () => {
+    liveSetup("coach-home");
+    const res = await post({ ...knockdown, victimRosterId: "p2" });
+    expect(res.status).toBe(409);
+    expect(applyTransitionMock).not.toHaveBeenCalled();
+  });
+
+  // «Ambos caen»: the attacker's own injury has no causer in the command; the
+  // server takes it from the persisted knockdown (the defender earns the SPP).
+  const attackerInjury = { type: "casualty", side: "home", victimRosterId: "p1", cause: "block", roll16: 9, bothDown: true };
+  const bothDownRow = { seq: 3, kind: "knockdown", payload: { causerRosterId: "p1", victimRosterId: "p9", face: "bothDown" } };
+
+  it("records the attacker's both-down injury, crediting the defender from the knockdown", async () => {
+    liveSetup("coach-home");
+    prismaMock.liveEvent.findMany.mockResolvedValue([bothDownRow]);
+    applyTransitionMock.mockResolvedValue({ seq: 4, view: liveView() });
+    const res = await post(attackerInjury);
+    expect(res.status).toBe(200);
+    expect(applyTransitionMock.mock.calls[0][0].next.events[0].payload).toMatchObject({
+      victimRosterId: "p1",
+      causerRosterId: "p9",
+      cause: "block",
+    });
+  });
+
+  it.each([
+    ["no both-down knockdown exists", []],
+    ["that knockdown's injury was already recorded", [{ seq: 4, kind: "casualty", payload: { victimRosterId: "p1" } }, bothDownRow]],
+  ])("409 for an own-side block injury when %s", async (_, rows) => {
+    liveSetup("coach-home");
+    prismaMock.liveEvent.findMany.mockResolvedValue(rows);
+    const res = await post(attackerInjury);
+    expect(res.status).toBe(409);
+    expect(applyTransitionMock).not.toHaveBeenCalled();
+  });
+
   it("200 + persists a foul whose victim is on the OPPOSITE side, payload {victimRosterId} (LM-6)", async () => {
     liveSetup("coach-home");
     applyTransitionMock.mockResolvedValue({ seq: 4, view: liveView() });
