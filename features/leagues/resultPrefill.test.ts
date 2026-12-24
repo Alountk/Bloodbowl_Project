@@ -45,6 +45,23 @@ function finishedLive(): LiveMatchView {
 }
 
 describe("buildResultPrefill", () => {
+  it("does not credit a casualty to whoever fouled", () => {
+    const live = finishedLive();
+    const casualty = (seq: number, victim: string, causer: string, cause: string) => ({
+      seq, kind: "casualty", side: "away" as const, playerRosterId: victim, half: 1, turnNumber: 3, at: 2500,
+      payload: { victimRosterId: victim, causerRosterId: causer, cause, roll16: 9 },
+    });
+    const { home } = buildResultPrefill({
+      ...live,
+      events: [...live.events, casualty(10, "a1", "h-fouler", "foul"), casualty(11, "a2", "h-blocker", "block")],
+    });
+
+    expect(home.players["h-blocker"]?.casualties).toBe(1);
+    expect(home.players["h-fouler"]?.casualties ?? 0).toBe(0);
+    // Both wounds still happened.
+    expect(home.casualties.map((c) => c.rosterPlayerId)).toEqual(expect.arrayContaining(["a1", "a2"]));
+  });
+
   it("prefills home/away scores from the live scoreboard", () => {
     const { home, away } = buildResultPrefill(finishedLive());
     expect(home.score).toBe(2);

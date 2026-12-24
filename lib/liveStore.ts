@@ -23,6 +23,7 @@
  * pre-live). `seq` remains monotonically increasing (LM-6).
  */
 
+import { matchActivePrayersFromRolls } from "@/lib/rules/inducements";
 import { Prisma, type LiveMatch, type LiveEvent, type Player } from "@prisma/client";
 import {
   beginMatch,
@@ -2380,8 +2381,9 @@ export async function resolveLiveMatch(
 
     // PE: derived from the persisted events + the MJP grant (+4 upsert).
     const events = resolveEventsOf((row as { events?: unknown[] }).events ?? []);
-    const homeAwards = addMvpPe(deriveLivePeAwards(events).home, homeMvp);
-    const awayAwards = addMvpPe(deriveLivePeAwards(events).away, awayMvp);
+    const prayers = matchActivePrayersFromRolls(parsePrayerRolls(row.prayerRolls));
+    const homeAwards = addMvpPe(deriveLivePeAwards(events, prayers).home, homeMvp);
+    const awayAwards = addMvpPe(deriveLivePeAwards(events, prayers).away, awayMvp);
 
     // Casualties: the server-derived bands persisted at confirm, never re-rolled.
     const casualties = casualtyVictimsFromEvents(events);
@@ -2664,8 +2666,9 @@ async function runWizardClose(
 
   const winnings = parseWinningsJson(row.winnings) ?? { home: 0, away: 0 };
   const events = resolveEventsOf((row as { events?: unknown[] }).events ?? []);
-  const homeAwards = addMvpPe(deriveLivePeAwards(events).home, homeMvp);
-  const awayAwards = addMvpPe(deriveLivePeAwards(events).away, awayMvp);
+  const prayers = matchActivePrayersFromRolls(parsePrayerRolls(row.prayerRolls));
+  const homeAwards = addMvpPe(deriveLivePeAwards(events, prayers).home, homeMvp);
+  const awayAwards = addMvpPe(deriveLivePeAwards(events, prayers).away, awayMvp);
   const casualties = casualtyVictimsFromEvents(events);
 
   const pettyCash = computePettyCash(

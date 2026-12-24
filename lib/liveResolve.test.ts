@@ -87,6 +87,30 @@ describe("deriveLivePeAwards", () => {
     expect(away).toEqual([]);
   });
 
+  // Same rule as the live cards: ANY injury from a block or blitz pays 2,
+  // a foul or a crowd push pays nothing unless a prayer unlocks it.
+  const wound = (cause: string, band = "grave") =>
+    event({
+      kind: "casualty",
+      side: "home",
+      playerRosterId: "h1",
+      payload: { victimRosterId: "h1", causerRosterId: "a1", cause, band },
+    });
+
+  it("awards ★2 to the causer of a Badly Hurt from a block or a blitz", () => {
+    expect(deriveLivePeAwards([wound("block", "bruise")]).away).toEqual([{ rosterPlayerId: "a1", pe: PE_CASUALTY }]);
+    expect(deriveLivePeAwards([wound("blitz", "bruise")]).away).toEqual([{ rosterPlayerId: "a1", pe: PE_CASUALTY }]);
+  });
+
+  it.each(["foul", "crowd"])("awards nothing for a casualty caused by a %s", (cause) => {
+    expect(deriveLivePeAwards([wound(cause)]).away).toEqual([]);
+  });
+
+  it("pays a foul casualty when the causer's prayer unlocks it", () => {
+    const awards = deriveLivePeAwards([wound("foul")], { home: [], away: ["foul-and-frenzy"] });
+    expect(awards.away).toEqual([{ rosterPlayerId: "a1", pe: PE_CASUALTY }]);
+  });
+
   it("ignores null-side boundary events and unknown kinds", () => {
     const { home, away } = deriveLivePeAwards([
       event({ kind: "endMatch", side: null }),

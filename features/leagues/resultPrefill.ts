@@ -1,4 +1,6 @@
 import type { LiveMatchView, LiveMatchEventDto } from "./api";
+import { eventSpp } from "./liveEventLabels";
+import { matchActivePrayersFromRolls } from "@/lib/rules/inducements";
 import { resolveInjury, INJURY_OUTCOMES } from "@/lib/rules/injuries";
 
 /**
@@ -163,6 +165,7 @@ function casualtyRecords(events: readonly LiveMatchEventDto[]): ResultCasualtyDr
 function playersByAction(
   events: readonly LiveMatchEventDto[],
   side: "home" | "away",
+  prayers: ReturnType<typeof matchActivePrayersFromRolls>,
 ): Record<string, ResultPlayerDraft> {
   const players: Record<string, ResultPlayerDraft> = {};
   const bump = (rosterPlayerId: string, field: keyof ResultPlayerDraft) => {
@@ -174,11 +177,22 @@ function playersByAction(
     const field = COUNT_FIELD[event.kind as keyof typeof COUNT_FIELD];
     if (field != null) bump(event.playerRosterId, field);
   }
+  // A wound that pays no SPP (a foul, a crowd push) is not a player's casualty.
+  const unpaid = new Set<string>();
+  for (const event of events) {
+    if (event.kind !== "casualty" || event.side == null) continue;
+    const cause = event.payload.cause;
+    if (cause !== "foul" && cause !== "crowd") continue;
+    const earner = event.side === "home" ? "away" : "home";
+    if (eventSpp(event, prayers[earner]) === 0) {
+      unpaid.add(`${event.side}:${stringField(event.payload.victimRosterId) ?? event.playerRosterId}`);
+    }
+  }
   // Casualty counts credit the CAUSER (the opposite side of the victim event),
   // one per surviving wound record (bb2025-rules: a self-inflicted wound awards
   // no caused-casualty credit — `causerRosterPlayerId` absent → no count).
   for (const record of casualtyRecords(events)) {
-    if (record.causerRosterPlayerId == null) continue;
+    if (record.causerRosterPlayerId == null || unpaid.has(`${record.team}:${record.rosterPlayerId}`)) continue;
     const causerSide = record.team === "home" ? "away" : "home";
     if (causerSide !== side) continue;
     bump(record.causerRosterPlayerId, "casualties");
@@ -190,6 +204,7 @@ function teamDraft(
   side: "home" | "away",
   score: number,
   events: readonly LiveMatchEventDto[],
+  prayers: ReturnType<typeof matchActivePrayersFromRolls>,
 ): ResultTeamDraft {
   const casualties = casualtyRecords(events).filter((record) =>
     record.causerRosterPlayerId != null
@@ -201,7 +216,7 @@ function teamDraft(
   return {
     score,
     ballHeld: true,
-    players: playersByAction(events, side),
+    players: playersByAction(events, side, prayers),
     // MJP nominations and fans stay missing-data coach input (asked at closure).
     mvpNominations: [],
     casualties,
@@ -210,8 +225,9 @@ function teamDraft(
 
 /** Prefills the result modal draft from a finished live match (initial state only). */
 export function buildResultPrefill(live: LiveMatchView): { home: ResultTeamDraft; away: ResultTeamDraft } {
+  const prayers = matchActivePrayersFromRolls(live.prayerRolls);
   return {
-    home: teamDraft("home", live.homeScore, live.events),
-    away: teamDraft("away", live.awayScore, live.events),
+    home: teamDraft("home", live.homeScore, live.events, prayers),
+    away: teamDraft("away", live.awayScore, live.events, prayers),
   };
 }
