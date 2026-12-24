@@ -428,6 +428,14 @@ async function computeLiveWinnings(
   const homeScore = input.finalScore?.homeScore ?? input.next.homeScore;
   const awayScore = input.finalScore?.awayScore ?? input.next.awayScore;
 
+  // Rulebook p. 101 (conceding): the conceding team earns nothing; the rival
+  // earns the FULL attendance plus 10k per touchdown. `finalScore` is only ever
+  // passed by a concession, where the conceding side's score is 0.
+  if (input.finalScore) {
+    const full = (tds: number) => (tds > 0 ? (preHomeFf + preAwayFf + tds) * 10000 : 0);
+    return { home: full(homeScore), away: full(awayScore) };
+  }
+
   return {
     home: computeWinnings({
       ffHome: preHomeFf,
@@ -1469,8 +1477,9 @@ export async function acceptConcedeLiveMatch(
   }
   const isHome = input.side === "home";
   const winnerTeamId = isHome ? input.homeTeamId : input.awayTeamId;
-  const homeScore = isHome ? 2 : 0;
-  const awayScore = isHome ? 0 : 2;
+  // Rulebook p. 101: 2-0, or X-0 when the winner had already scored more.
+  const homeScore = isHome ? Math.max(2, current.homeScore) : 0;
+  const awayScore = isHome ? 0 : Math.max(2, current.awayScore);
   const nextSeq = await persistAndPublish(
     {
       liveMatchId: row.id,

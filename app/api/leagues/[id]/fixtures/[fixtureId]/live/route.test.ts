@@ -2198,10 +2198,30 @@ describe("POST .../live — RAU-49 end-of-match resolution (rollMvp + resolveMat
     });
   }
 
-  it("rejects BOTH resolution commands on a FINISHED league with 409 before any store call (RAU-40)", async () => {
+  // Conceding the season's last fixture finishes the league before any acta
+  // exists: the closing commands must still run for that fixture.
+  it("lets the closing commands through on a FINISHED league while the fixture has no report", async () => {
+    finishedSetup("coach-home");
+    prismaMock.fixture.findFirst.mockResolvedValue({
+      ...startedFixture("f-1", "lg-1"),
+      homeScore: 0,
+      awayScore: 2,
+      league: { ...(startedFixture("f-1", "lg-1").league as Record<string, unknown>), status: "finished" },
+    });
+    rollLiveMvpMock.mockResolvedValue({ mvp: { home: "p1", away: "p2" } });
+    resolveLiveMatchMock.mockResolvedValue({ view: {}, report: {} });
+    for (const body of [{ type: "rollMvp" }, { type: "resolveMatch" }]) {
+      await POST(req(body), { params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }) } as never);
+    }
+    expect(rollLiveMvpMock).toHaveBeenCalled();
+    expect(resolveLiveMatchMock).toHaveBeenCalled();
+  });
+
+  it("rejects BOTH resolution commands on a FINISHED league once the fixture is reported (RAU-40)", async () => {
     finishedSetup();
     prismaMock.fixture.findFirst.mockResolvedValue({
       ...startedFixture("f-1", "lg-1"),
+      result: { id: "mr-1" },
       league: { ...(startedFixture("f-1", "lg-1").league as Record<string, unknown>), status: "finished" },
     });
     for (const body of [{ type: "rollMvp" }, { type: "resolveMatch" }]) {
