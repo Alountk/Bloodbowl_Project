@@ -326,7 +326,7 @@ describe("MatchView — uniform sticky rulebook header across states", () => {
     // Concept B: scores are per-side under each acronym emblem column.
     expect(screen.getByTestId("score-home").textContent).toBe("-");
     expect(screen.getByTestId("score-away").textContent).toBe("-");
-    expect(screen.getByText(/Clima · Estándar/)).toBeTruthy();
+    expect(screen.getByText(/Clima · sin tirar/)).toBeTruthy();
     // Gating: no highlight, no "Turno {team}"/"Dar el turno" before live.
     const highlighted = screen
       .getAllByLabelText(/Turno \d/)
@@ -926,8 +926,8 @@ describe("MatchView — casi rulebook hero (Design 10)", () => {
     expect(screen.getByTestId("emblem-t2").textContent).toBe("D"); // Dwarves
 
     // The weather/stadium row: a live match has no weather yet → the neutral
-    // "Clima · Estándar" + the rulebook-neutral "Estadio · Reglamentario".
-    expect(screen.getByText(/Clima · Estándar/)).toBeTruthy();
+    // "Clima · sin tirar" + the rulebook-neutral "Estadio · Reglamentario".
+    expect(screen.getByText(/Clima · sin tirar/)).toBeTruthy();
     expect(screen.getByText(/Estadio · Reglamentario/)).toBeTruthy();
   });
 
@@ -987,6 +987,31 @@ describe("MatchView — two-phase consent / begin (LM-11, D16)", () => {
     // The consent-start panel renders for a scheduled fixture with no row.
     expect(await screen.findByText(/Partido programado/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Iniciar partido/i })).toBeTruthy();
+  });
+
+  const pendingView = (homeConsented: boolean, awayConsented: boolean) =>
+    ({
+      seq: 1, status: "pending", half: 1, turnNumber: 1, activeSide: "home",
+      homeConsented, awayConsented, viewerSide: "home", startedAt: null, elapsed: 0,
+      homeTurnMs: 0, awayTurnMs: 0, paused: false, homeScore: 0, awayScore: 0,
+      finishedAt: null, concedeProposedBy: null, events: [],
+    }) as unknown as NonNullable<MatchDetail["live"]>;
+
+  it("does not say a coach wants to start before anyone confirmed", async () => {
+    stubLiveEventSource();
+    stubMatch({ ...scheduledNoLive(), live: pendingView(false, false) });
+    renderPlayed();
+
+    await screen.findByRole("button", { name: /Iniciar partido/i });
+    expect(screen.queryByText(/quiere empezar/)).toBeNull();
+  });
+
+  it("asks for your confirmation when the rival already confirmed", async () => {
+    stubLiveEventSource();
+    stubMatch({ ...scheduledNoLive(), live: pendingView(false, true) });
+    renderPlayed();
+
+    expect(await screen.findByText(/quiere empezar\. Falta tu confirmación\./)).toBeTruthy();
   });
 
   it("shows a pending 'listo, esperando al rival' state after the first consent", async () => {
@@ -3245,5 +3270,22 @@ describe("MatchView — MVT-12/S3: activePrayers threading into the feed's ★SP
       expect(container.querySelectorAll("[data-testid='live-event-row']").length).toBeGreaterThan(0),
     );
     expect(sppTab(container)).toBe("★2");
+  });
+});
+
+describe("MatchView — header weather", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("names the weather rolled before kick-off", async () => {
+    stubLiveEventSource();
+    const detail = liveDetail();
+    detail.live = {
+      ...detail.live!,
+      preMatch: { weatherDice: { home: 1, away: 1 }, kickDice: { home: null, away: null }, kicking: null },
+    };
+    stubMatch(detail);
+    renderPlayed();
+
+    expect(await screen.findByText(/Clima · Calor asfixiante/)).toBeTruthy();
   });
 });

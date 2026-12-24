@@ -180,6 +180,7 @@ export function WatchMatchView({ token }: { token: string }) {
             awayTeam={awayTeam}
           />
           <LiveEventCardsActa
+            recorderIsCauser
             events={live.events}
             startedAt={live.startedAt}
             homeTeam={homeTeam}

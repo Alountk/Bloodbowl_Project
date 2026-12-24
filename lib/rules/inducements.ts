@@ -15,8 +15,7 @@
  * shown BEFORE purchase — see STAR_PLAYERS) and §D's «Caja menor» money is
  * computed by `fundsForSide`. Deferred (follow-ups): the full rulebook star
  * roster and «Juega por» eligibility enforcement; the per-race `wizard` type
- * variants and the definitive `no-apothecary` race set (IND-5 verification
- * debt — see NO_APOTHECARY_RACES); the mercenaries dynamic purchase.
+ * variants; the mercenaries dynamic purchase.
  */
 
 import { getRaceById } from "@/features/teams/data/races";
@@ -294,12 +293,14 @@ export const RACE_SPECIAL_RULES: Readonly<Record<string, readonly RuleId[]>> = {
   "necromantic-horror": ["masters-of-undeath"],
 };
 
-/** Races whose roster cannot include an apothecary → the WANDERING apothecary
- * inducement is ineligible for them (IND-5: "eligible unless no-apothecary").
- * IND-5 VERIFICATION DEBT: the definitive BB2025 set is PENDING rules
- * confirmation — empty today (every race eligible), MUST be finalised before
- * the purchase UI ships. */
-export const NO_APOTHECARY_RACES: ReadonlySet<string> = new Set<string>();
+/** Races whose team list reads «Apotecario: NO» → the WANDERING apothecary
+ * inducement is ineligible for them (IND-5: "eligible unless no-apothecary"). */
+export const NO_APOTHECARY_RACES: ReadonlySet<string> = new Set([
+  "shambling-undead",
+  "necromantic-horror",
+  "nurgle",
+  "tomb-kings",
+]);
 
 /** The special rules a race carries (IND-5); an unknown/rule-less race yields
  * an empty list. Implicit rules (apothecary-eligible / wizard-type) are NOT in

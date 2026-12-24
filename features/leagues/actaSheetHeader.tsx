@@ -207,7 +207,7 @@ function TeamBlock({ team, tone }: { team: ActaTeamLine; tone: "navy" | "red" })
         </span>
         {team.inducements != null && team.inducements.length > 0 ? (
           <span className="block truncate text-[10px] text-slate-strong nocturno:text-[11px] nocturno:text-slate">
-            Inducements: {team.inducements.map(inducementLineLabel).join(", ")}
+            Incentivos: {team.inducements.map(inducementLineLabel).join(", ")}
           </span>
         ) : null}
         {team.fanFactor != null ? (
@@ -341,7 +341,7 @@ export function ActaSheetHeader({
       >
         <span className="flex min-w-0 items-center gap-2">
           <ActaIcon name="emblem" className="h-5 w-5 shrink-0" />
-          <h1 className="min-w-0 truncate font-display text-lg uppercase tracking-wider nocturno:text-base nocturno:tracking-wide">
+          <h1 className="min-w-0 line-clamp-2 leading-tight font-display text-lg uppercase tracking-wider nocturno:text-base nocturno:tracking-wide">
             {home.name} {home.score} - {away.score} {away.name}
           </h1>
         </span>

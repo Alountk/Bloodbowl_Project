@@ -452,6 +452,13 @@ describe("TeamDetailViewV2", () => {
   });
 });
 
+describe("TeamDetailViewV2 — dedicated fans line", () => {
+  it("says the first dedicated fan comes with the team", () => {
+    render(<TeamDetailViewV2 team={baseTeam} race={humanRace} />);
+    expect(screen.getByTestId("ui-v2-coaching").textContent).toContain("empieza en 1");
+  });
+});
+
 describe("TeamDetailViewV2 — permanent injuries", () => {
   it("lowers the characteristic a permanent injury reduced", () => {
     const progression = progressionFor3();

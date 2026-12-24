@@ -29,6 +29,12 @@ const esT: TFunc = (key, params) => translate(DEFAULT_LOCALE, key, params);
 export const ROLL16_VALUES = Array.from({ length: 16 }, (_, i) => i + 1);
 export const ROLL6_VALUES = Array.from({ length: 6 }, (_, i) => i + 1);
 
+/** Each band's 1D16 range, derived from the rulebook mirror. */
+const BAND_RANGES = [...new Set(ROLL16_VALUES.map((n) => resolveInjury(n).kind))].map((kind) => {
+  const rolls = ROLL16_VALUES.filter((n) => resolveInjury(n).kind === kind);
+  return { kind, range: `${rolls[0]}-${rolls[rolls.length - 1]}` };
+});
+
 /**
  * LM-27: the 1D16 severity chip styling per injury band — SAME `resolveInjury`
  * mapping that drives the label. `chip` fills the option background so each band
@@ -119,6 +125,11 @@ export function RollStepper({ roll16, roll6, onRoll16, onRoll6, fn }: RollSteppe
           );
         })}
       </div>
+      {/* The chips show raw numbers; the legend names each band without
+          relying on the severity colour. */}
+      <p data-testid="roll-legend-16" className="text-[11px] leading-snug text-slate">
+        {BAND_RANGES.map(({ kind, range }) => `${range} ${casualtyBandLabel(kind, resolve)}`).join(" · ")}
+      </p>
       {needsRoll6 ? (
         <div
           aria-label="1D6"

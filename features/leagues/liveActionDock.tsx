@@ -191,8 +191,8 @@ const ACTA_FEEDBACK: Record<Flow, { text: string; tone: "navy" | "red" }> = {
   landedSafe: { text: "Evento Registrado", tone: "navy" },
   weather: { text: "Evento Registrado", tone: "navy" },
   eventChoice: { text: "Evento Registrado", tone: "navy" },
-  selfInflicted: { text: "+2 SPP (Baja)", tone: "navy" },
-  bothDown: { text: "+2 SPP (Baja)", tone: "navy" },
+  selfInflicted: { text: "Evento Registrado", tone: "navy" },
+  bothDown: { text: "Evento Registrado", tone: "navy" },
   block: { text: "Evento Registrado", tone: "navy" },
   passTurn: { text: "Cambio de Turno", tone: "red" },
 };

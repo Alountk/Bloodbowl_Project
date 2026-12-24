@@ -1,5 +1,8 @@
 "use client";
 
+import { weatherLabel } from "./matchSummary";
+import type { PersistedPreMatch } from "@/lib/rules/preMatch";
+import { weatherFromRoll } from "@/lib/rules/weather";
 import { JourneymenNotice, prayerRollsOf, usePreMatchReady, type PrayerRollsState } from "./preMatchReady";
 import { JourneymanLinemanChoice, type JourneymanChoice } from "./JourneymanLinemanChoice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -410,9 +413,14 @@ function LiveConsentPanel({
         <p className="mt-3 text-xs font-bold uppercase tracking-wide text-navy">
           {scheduled ? t("match.consent.scheduled") : t("match.consent.unscheduled")}
         </p>
-        <p className="mt-2 text-sm text-slate-700">
-          {t("match.consent.sideWants", { team: names[side], rival: side === "home" ? names.away : names.home })}
-        </p>
+        {(meConsented || (side === "home" ? state?.awayConsented : state?.homeConsented)) && (
+          <p className="mt-2 text-sm text-slate-700">
+            {t(meConsented ? "match.consent.sideWants" : "match.consent.rivalWants", {
+              team: names[side],
+              rival: side === "home" ? names.away : names.home,
+            })}
+          </p>
+        )}
         <div className="mt-4 flex flex-wrap justify-center gap-3">
           {meConsented ? (
             <button
@@ -723,13 +731,22 @@ function MiniStatsFeedStrip({
 /** The weather/stadium row (v7): weather is omit/neutral when a live match has
  * none yet; the stadium has no data source → the rulebook-neutral
  * "Reglamentario" always renders. Inline SVG icons flank the two meta labels. */
-function LiveMetaRow() {
+function LiveMetaRow({ events, preMatch }: { events: LiveMatchView["events"]; preMatch?: PersistedPreMatch | null }) {
   const { t } = useI18n();
+  // The latest change in play wins over the pre-match 2D6.
+  const changed = events.findLast((event) => event.kind === "weather")?.payload.value;
+  const dice = preMatch?.weatherDice;
+  const kind =
+    typeof changed === "string"
+      ? changed
+      : dice?.home != null && dice.away != null
+        ? weatherFromRoll(dice.home + dice.away).kind
+        : null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border bg-background px-3.5 py-1.5 text-[11px] text-slate-500">
       <span className="flex items-center gap-1.5">
         <Icon name="weather" className="h-[15px] w-[15px] text-navy" />
-        {t("match.clima")}
+        {t("match.clima", { weather: kind ? weatherLabel(kind, t) : t("match.clima.unrolled") })}
       </span>
       <span className="flex items-center gap-1.5">
         {t("match.estadio")}
@@ -791,7 +808,7 @@ function RulebookHeader({
         leagueId={leagueId}
         concedeControls={concedeControls}
       />
-      <LiveMetaRow />
+      <LiveMetaRow events={events} preMatch={state.preMatch} />
       <MatchTimelineBar
         events={events}
         startedAt={state.startedAt}
@@ -1093,6 +1110,7 @@ function LiveActiveMatch({
               event rows (never the sticky header). Null when no pill is shown. */}
           <MiniStatsFeedStrip events={events} activePrayers={activePrayers} />
           <LiveEventCardsActa
+            recorderIsCauser
             events={events}
             startedAt={state.startedAt}
             homeTeam={homeTeam}
@@ -1168,6 +1186,7 @@ function FinishedLiveTimeline({
       {/* MVT-10: the finished feed's per-team mini-strip sits above the rows. */}
       <MiniStatsFeedStrip events={live.events} activePrayers={activePrayers} />
       <LiveEventCardsActa
+        recorderIsCauser
         events={live.events}
         startedAt={live.startedAt}
         homeTeam={homeTeam}
@@ -1240,7 +1259,7 @@ function SummaryFeedRowView({ row, names }: { row: SummaryFeedRow; names: { home
                 legacy fallback row (single home pettyCash) has cards: [] → no
                 chips, exactly like the pre-S4 rendering. */}
             <span className="block text-[11px] font-semibold text-slate-600 tabular-nums">
-              {names[row.team]}: {formatCoins(row.budget)}
+              {names[row.team]}: {t("match.incentives.pot", { amount: formatCoins(row.budget) })}
             </span>
           </span>
           {row.cards.length > 0 ? (

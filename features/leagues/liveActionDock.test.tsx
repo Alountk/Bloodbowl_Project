@@ -1001,3 +1001,16 @@ describe("Acta + Evento sheet title", () => {
     expect(modal).not.toContain("Elige al jugador");
   });
 });
+
+describe("LiveActionDock — acta feedback never announces SPP nobody earns", () => {
+  it("says «Evento Registrado» after an own casualty, not «+2 SPP»", () => {
+    renderActaDock({ activeSide: "away" });
+    fireEvent.click(actaAction("Baja propia"));
+    fireEvent.click(within(screen.getByTestId("dock-pool-own")).getByRole("button", { name: /#1/i }));
+    fireEvent.click(within(screen.getByTestId("dock-cause-pool")).getByRole("button", { name: /Esquivando/ }));
+    fireEvent.click(within(screen.getByTestId("roll-stepper-16")).getByTestId("roll-option-9"));
+
+    expect(actaDock().textContent).not.toContain("SPP");
+    expect(actaDock().textContent).toContain("Evento Registrado");
+  });
+});

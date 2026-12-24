@@ -243,12 +243,13 @@ describe("isEligible (IND-5)", () => {
     }
   });
 
-  it("models apothecary-eligible as eligible unless the race carries no-apothecary", () => {
-    // The definitive NO_APOTHECARY_RACES set is verification debt (IND-5): it
-    // is EMPTY today, so the wandering apothecary is eligible for every race.
+  it("offers no wandering apothecary to the teams whose list says «Apotecario: NO»", () => {
     const apothecary = getInducement("wandering-apothecary")!;
-    for (const race of ["orc", "human", "shambling-undead", "necromantic-horror"]) {
-      expect(isEligible(apothecary, race)).toBe(true);
+    for (const race of ["shambling-undead", "necromantic-horror", "nurgle", "tomb-kings"]) {
+      expect(isEligible(apothecary, race), race).toBe(false);
+    }
+    for (const race of ["orc", "human", "dwarf", "snotling"]) {
+      expect(isEligible(apothecary, race), race).toBe(true);
     }
   });
 });

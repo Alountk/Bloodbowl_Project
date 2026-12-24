@@ -192,3 +192,16 @@ describe("rollStepper 1D16 severity bands (LM-27)", () => {
     }
   });
 });
+
+describe("RollStepper — visible band legend", () => {
+  // The chips show only numbers; the band must not depend on colour alone.
+  it("names the 1D16 range of every band", () => {
+    render(<RollStepper roll16="" roll6="" onRoll16={() => {}} onRoll6={() => {}} />);
+    const legend = screen.getByTestId("roll-legend-16").textContent;
+    expect(legend).toContain("1-8 Magullado");
+    expect(legend).toContain("9-10 Apaleado");
+    expect(legend).toContain("11-12 Herida grave");
+    expect(legend).toContain("13-14 Permanente");
+    expect(legend).toContain("15-16 Muerto");
+  });
+});

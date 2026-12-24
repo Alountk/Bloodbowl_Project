@@ -8,6 +8,7 @@ import {
   computeCoachingCost,
   computeSpendableBalance,
   APOTHECARY_COST,
+  DEDICATED_FANS_START,
 } from "@/features/teams/roster";
 import { formatRulebookCost } from "@/features/teams/format";
 import type { TeamDetailViewProps } from "./TeamDetailView";
@@ -284,7 +285,9 @@ export function TeamDetailViewV2({
                   {formatRulebookCost(item.total)}
                 </dd>
                 <dd className="text-[11px] text-slate">
-                  {item.quantity} × {formatRulebookCost(item.unitCost)}
+                  {item.key === "dedicatedFans"
+                    ? `${item.quantity} · ${t("coaching.startsWith", { min: DEDICATED_FANS_START, cost: formatRulebookCost(item.unitCost) })}`
+                    : `${item.quantity} × ${formatRulebookCost(item.unitCost)}`}
                 </dd>
               </div>
             ))}
