@@ -301,3 +301,24 @@ jobs:
             ${{ steps.meta.outputs.image }}:migrate
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Tells Komodo to redeploy the `bloodbowl` stack once :latest and :migrate
+  # are published. The request is signed like a GitHub webhook (HMAC SHA-256).
+  deploy:
+    name: Deploy (Komodo)
+    needs: [docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Komodo deploy
+        env:
+          SECRET: ${{ secrets.KOMODO_WEBHOOK_SECRET }}
+        run: |
+          body='{"ref":"refs/heads/main"}'
+          sig="sha256=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $NF}')"
+          curl -fsS --retry 3 -X POST \
+            https://komodo-hooks.androemda-surf.uk/listener/github/stack/bloodbowl/deploy \
+            -H "Content-Type: application/json" \
+            -H "X-GitHub-Event: push" \
+            -H "X-Hub-Signature-256: $sig" \
+            --data "$body"

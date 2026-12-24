@@ -90,10 +90,11 @@ pnpm docker:build        # Construir imatge local
 pnpm playground          # migrate + seed + dev (playground)
 ```
 
-### 3. Desplegament (Docker / Arcane)
+### 3. Desplegament (Docker / Komodo)
 
 Consulta [docs/auth.md](./docs/auth.md) per al detall complet. Resum:
 
+- Producció s'executa a **Komodo** (stack `bloodbowl`, imatges `:latest` i `:migrate`); després de publicar a GHCR, el job `deploy` de la CI avisa Komodo amb un webhook signat.
 - La imatge es construeix i es publica a **GHCR** des de GitHub Actions (push a `main`); la CI publica tags amb versió per data i un workflow setmanal neteja les 10 imatges més antigues.
 - `docker-compose.yml`: servei `web` (imatge `ghcr.io/<org>/bloodbowl_project:latest`) + servei one-shot `migrate` (tag `:migrate`) + `postgres` en xarxa compartida.
 - El servei `migrate` aplica `prisma migrate deploy` abans d'arrencar `web` (`depends_on`); l'runner ja no porta el CLI de Prisma.
@@ -184,7 +185,7 @@ pnpm dev:docker:down          # conserva el volum de Postgres
 
 ## Documentació
 
-- [docs/auth.md](./docs/auth.md) — Auth, PostgreSQL, migracions, e2e auth, desplegament a Arcane.
+- [docs/auth.md](./docs/auth.md) — Auth, PostgreSQL, migracions, e2e auth, desplegament amb Komodo.
 - [ROADMAP.md](./ROADMAP.md) — Històric de features/bugs i roadmap pendent.
 - [CONTRIBUTING.md](./CONTRIBUTING.md) — Com contribuir (branques, commits, PRs, tests).
 
