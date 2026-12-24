@@ -4,11 +4,13 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/devGuard";
 import { maybeCloseLeague } from "@/lib/standings";
+import { dedicatedFansUpdate } from "@/features/teams/roster";
 import {
   preMatchFanFactor,
   rollPostMatchFanFactor,
   resolveInjury,
   computeWinnings,
+  recordedAttendanceFf,
   MIN_ATTENDANCE_FAN_FACTOR,
   MAX_ATTENDANCE_FAN_FACTOR,
   type MatchOutcome,
@@ -89,12 +91,6 @@ function attendanceFfOrNull(value: unknown): number | null {
   const ff = numberOrNull(value);
   if (ff === null) return null;
   return ff >= MIN_ATTENDANCE_FAN_FACTOR && ff <= MAX_ATTENDANCE_FAN_FACTOR ? ff : null;
-}
-
-/** One side's total from a recorded `fan_factor` event payload, else null. */
-function recordedAttendanceFf(payload: unknown, side: "home" | "away"): number | null {
-  const sides = payload as Partial<Record<typeof side, { total?: unknown }>> | null | undefined;
-  return attendanceFfOrNull(sides?.[side]?.total);
 }
 
 /**
@@ -700,11 +696,11 @@ export async function POST(
       // exactly like the live resolution (mirrors `resolutionFanRoll`).
       await tx.team.updateMany({
         where: { id: homeTeamId },
-        data: { coaching: { ...coachingOf(fixture.homeTeam), dedicatedFans: homeFan.after } as never },
+        data: dedicatedFansUpdate(coachingOf(fixture.homeTeam), homeFan.after) as never,
       });
       await tx.team.updateMany({
         where: { id: awayTeamId },
-        data: { coaching: { ...coachingOf(fixture.awayTeam), dedicatedFans: awayFan.after } as never },
+        data: dedicatedFansUpdate(coachingOf(fixture.awayTeam), awayFan.after) as never,
       });
       for (const award of homeAwards) {
         await tx.player.updateMany({

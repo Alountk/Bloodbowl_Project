@@ -442,7 +442,11 @@ describe("resolveLiveMatch", () => {
       .filter((call) => call.data.coaching != null);
     expect(coachingUpdates).toContainEqual({
       where: { id: "home-t" },
-      data: { coaching: { rerolls: 2, dedicatedFans: 3, assistantCoaches: 0, cheerleaders: 0, apothecary: false } },
+      // A won fan is free: the delta cancels the 5k it adds to the staff cost.
+      data: {
+        coaching: { rerolls: 2, dedicatedFans: 3, assistantCoaches: 0, cheerleaders: 0, apothecary: false },
+        treasury: { increment: 5000 },
+      },
     });
     expect(coachingUpdates).toContainEqual({
       where: { id: "away-t" },
@@ -589,7 +593,11 @@ describe("resolveLiveMatch", () => {
       .filter((call) => call.data.coaching != null);
     expect(coachingUpdates).toContainEqual({
       where: { id: "home-t" },
-      data: { coaching: { rerolls: 2, dedicatedFans: 3, assistantCoaches: 0, cheerleaders: 0, apothecary: false } },
+      // A won fan is free: the delta cancels the 5k it adds to the staff cost.
+      data: {
+        coaching: { rerolls: 2, dedicatedFans: 3, assistantCoaches: 0, cheerleaders: 0, apothecary: false },
+        treasury: { increment: 5000 },
+      },
     });
   });
 

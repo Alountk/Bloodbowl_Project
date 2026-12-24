@@ -73,6 +73,7 @@ function makeDeps(updateCount: number, rollD3?: () => number): {
   liveMatchCreate: ReturnType<typeof vi.fn>;
   liveMatchFindFirst: ReturnType<typeof vi.fn>;
   liveMatchFindUnique: ReturnType<typeof vi.fn>;
+  liveEventFindFirst: ReturnType<typeof vi.fn>;
   liveMatchDeleteMany: ReturnType<typeof vi.fn>;
   liveMatchFindMany: ReturnType<typeof vi.fn>;
   teamUpdateMany: ReturnType<typeof vi.fn>;
@@ -86,6 +87,7 @@ function makeDeps(updateCount: number, rollD3?: () => number): {
 } {
   const updateMany = vi.fn().mockResolvedValue({ count: updateCount });
   const liveEventCreate = vi.fn().mockResolvedValue({ id: "ev-1" });
+  const liveEventFindFirst = vi.fn().mockResolvedValue(null);
   const liveMatchCreate = vi.fn();
   const liveMatchFindFirst = vi.fn().mockResolvedValue(null);
   // RAU-44 default finish-tx reads: no persisted winnings yet, a known fixture,
@@ -106,7 +108,7 @@ function makeDeps(updateCount: number, rollD3?: () => number): {
   const publish = vi.fn();
   const tx = {
     liveMatch: { updateMany, create: liveMatchCreate, findUnique: liveMatchFindUnique, deleteMany: liveMatchDeleteMany },
-    liveEvent: { create: liveEventCreate },
+    liveEvent: { create: liveEventCreate, findFirst: liveEventFindFirst },
     team: { updateMany: teamUpdateMany, findMany: teamFindMany },
     fixture: { update: fixtureUpdate, findMany: fixtureFindMany, findUnique: fixtureFindUnique },
     league: { findUnique: leagueFindUnique, update: leagueUpdate },
@@ -127,6 +129,7 @@ function makeDeps(updateCount: number, rollD3?: () => number): {
     deps,
     updateMany,
     liveEventCreate,
+    liveEventFindFirst,
     liveMatchCreate,
     liveMatchFindFirst,
     liveMatchFindUnique,
@@ -1756,6 +1759,22 @@ describe("RAU-44 — finish-time live winnings persisted by persistAndPublish", 
         data: expect.objectContaining({ seq: 9, status: "finished", winnings: { home: 30000, away: 50000 } }),
       }),
     );
+  });
+
+  // The attendance is the one rolled at kickoff (the feed shows it and the acta
+  // reports it): re-rolling 1D3 here announced a different figure.
+  it("uses the recorded kickoff attendance instead of rolling a new one", async () => {
+    const { deps, updateMany, liveEventFindFirst } = makeDeps(1);
+    liveEventFindFirst.mockResolvedValue({ payload: { home: { total: 3 }, away: { total: 2 } } });
+
+    await applyTransition(
+      { liveMatchId: "lm-1", fixtureId: "f-1", current: fakeRow(), next: finishedNext(), now: 2000 },
+      { ...deps, rollD3: () => 3 },
+    );
+
+    const { winnings } = updateMany.mock.calls[0][0].data;
+    const { homeScore, awayScore } = finishedNext();
+    expect(winnings).toEqual({ home: (2.5 + homeScore) * 10000, away: (2.5 + awayScore) * 10000 });
   });
 
   it("does NOT recompute or overwrite already-persisted winnings (idempotent)", async () => {

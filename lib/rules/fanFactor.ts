@@ -85,3 +85,14 @@ export function preMatchFanFactor(input: PreMatchFanFactorInput): number {
   return input.roll3 + input.dedicatedFans;
 }
 
+/**
+ * One side's total from a recorded `fan_factor` event payload, else null. A
+ * value outside the attendance range (1D3 + dedicated fans) is treated as
+ * absent, never trusted.
+ */
+export function recordedAttendanceFf(payload: unknown, side: "home" | "away"): number | null {
+  const sides = payload as Partial<Record<"home" | "away", { total?: unknown }>> | null | undefined;
+  const total = sides?.[side]?.total;
+  if (typeof total !== "number" || !Number.isFinite(total)) return null;
+  return total >= MIN_ATTENDANCE_FAN_FACTOR && total <= MAX_ATTENDANCE_FAN_FACTOR ? total : null;
+}
