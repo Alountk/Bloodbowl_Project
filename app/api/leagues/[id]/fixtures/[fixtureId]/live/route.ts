@@ -221,6 +221,22 @@ async function loadFixtureGate(
   };
 }
 
+/** The post-match commands that build the acta. Each store operation requires a
+ * finished live match and refuses an already reported fixture. */
+const CLOSING_COMMANDS = new Set<string>([
+  "nominateMvp",
+  "drawMvp",
+  "rollMvp",
+  "resolveMatch",
+  "resolutionWinningsSeen",
+  "resolutionFanRoll",
+  "resolutionAdvance",
+  "resolutionMvpConfirm",
+  "resolutionMvpReveal",
+  "resolutionCasualtiesDone",
+  "resolutionJourneymenDone",
+]);
+
 /** The team's dedicated-fans characteristic (coaching.dedicatedFans), used as
  * the fan-factor `base` (D4, LM-22). Result-route `dedicatedFansOf` precedent. */
 function dedicatedFansOf(coaching: unknown): number {
@@ -1008,7 +1024,10 @@ export async function POST(
   // decision, which for the season's LAST fixture happens AFTER the resolve
   // finished the league atomically. The hire mutates only the team roster /
   // treasury and the persisted journeymen list, never the league or the result.
-  if (ctx.league.status === "finished" && command.type !== "hireJourneyman") {
+  // EXCEPTION: conceding the season's last fixture finishes the league BEFORE
+  // the acta exists; its closing commands stay open until it is reported.
+  const closingUnreported = ctx.result == null && CLOSING_COMMANDS.has(command.type);
+  if (ctx.league.status === "finished" && command.type !== "hireJourneyman" && !closingUnreported) {
     return Response.json({ error: "League is finished" }, { status: 409 });
   }
 

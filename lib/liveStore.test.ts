@@ -1341,6 +1341,38 @@ describe("acceptConcedeLiveMatch — finishes the match and awards the victory i
     });
   });
 
+  // Rulebook p. 101: the conceding team earns nothing; the rival earns the FULL
+  // attendance (both fan factors, not halved) plus 10k per touchdown.
+  it("pays the winner the full attendance plus TDs and the conceding team nothing", async () => {
+    const { deps, liveMatchFindFirst, updateMany } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(pendingRow);
+
+    await acceptConcedeLiveMatch(
+      { liveMatchId: "lm-1", fixtureId: "f-1", side: "away", homeTeamId: "home-t", awayTeamId: "away-t", leagueId: "l-1", now: 2000 },
+      { ...deps, rollD3: () => 2 },
+    );
+
+    // FF home 2+2, away 2+1 → 7 attendance + 2 walkover TDs.
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ winnings: { home: 0, away: 90000 } }) }),
+    );
+  });
+
+  it("keeps the winner's own touchdowns when it had already scored more than two", async () => {
+    const { deps, liveMatchFindFirst, fixtureUpdate } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue({ ...pendingRow, homeScore: 1, awayScore: 3 });
+
+    await acceptConcedeLiveMatch(
+      { liveMatchId: "lm-1", fixtureId: "f-1", side: "away", homeTeamId: "home-t", awayTeamId: "away-t", leagueId: "l-1", now: 2000 },
+      deps,
+    );
+
+    expect(fixtureUpdate).toHaveBeenCalledWith({
+      where: { id: "f-1" },
+      data: { winnerId: "away-t", homeScore: 0, awayScore: 3 },
+    });
+  });
+
   it("closes the season when the conceded fixture is the LAST one (RAU-40)", async () => {
     const { deps, liveMatchFindFirst, fixtureFindMany, leagueFindUnique, leagueUpdate } = makeDeps(1);
     liveMatchFindFirst.mockResolvedValue(pendingRow);
@@ -1748,12 +1780,12 @@ describe("RAU-44 — finish-time live winnings persisted by persistAndPublish", 
 
     // home FF = 2 + 2 = 4; away FF = 1 + 1 = 2. AWAY accepts → AWAY wins the
     // walkover 0-2, and the walkover scoreboard drives the winnings even though
-    // the live state's own scoreboard stays 0-0 on a concede:
-    // away = ((2+4)/2 + 2 + 0) × 10k = 50k; home = ((4+2)/2 + 0 + 0) × 10k = 30k.
+    // the live state's own scoreboard stays 0-0 on a concede (p. 101):
+    // away = (4 + 2 + 2) × 10k = 80k; the conceding home team earns nothing.
     expect(updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "lm-1", seq: 8 },
-        data: expect.objectContaining({ seq: 9, status: "finished", winnings: { home: 30000, away: 50000 } }),
+        data: expect.objectContaining({ seq: 9, status: "finished", winnings: { home: 0, away: 80000 } }),
       }),
     );
   });
