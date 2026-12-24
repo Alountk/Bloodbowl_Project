@@ -1726,6 +1726,7 @@ describe("RAU-44 — finish-time live winnings persisted by persistAndPublish", 
         coaching: true,
         // RAU-14: the shared select now reads the treasury too (hire balance).
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -2016,7 +2017,7 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
       data: { inducements: { home: [{ id: "bribes", count: 2 }], away: [] }, prayerRolls: Prisma.JsonNull, seq: 6 },
     });
     // Over its own treasury is still rejected.
-    teamFindMany.mockResolvedValue([{ ...orcTeam, treasury: 50_000 }, goblinTeam]);
+    teamFindMany.mockResolvedValue([{ ...orcTeam, startingTreasury: 8 * 50_000, treasury: 50_000 }, goblinTeam]);
     await expect(
       purchaseInducements({ ...baseInput, side: "home", items: [{ id: "bribes", count: 1 }] }, deps),
     ).rejects.toMatchObject({ status: 400 });
@@ -2227,8 +2228,8 @@ describe("confirmInducements — the side's «done choosing» (p. 94 order)", ()
   const zeroCoaching = { rerolls: 0, dedicatedFans: 1, assistantCoaches: 0, cheerleaders: 0, apothecary: false };
   const linemen = (prefix: string, n: number) =>
     Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, name: `${prefix}${i}`, positionalKey: "lineman" }));
-  const high = { id: "home-t", raceId: "human", roster: linemen("h", 11), coaching: zeroCoaching, treasury: 500_000, players: [] };
-  const low = { id: "away-t", raceId: "human", roster: linemen("a", 11).slice(0, 8), coaching: zeroCoaching, treasury: 500_000, players: [] };
+  const high = { id: "home-t", raceId: "human", roster: linemen("h", 11), coaching: zeroCoaching, startingTreasury: 550_000, treasury: 500_000, players: [] };
+  const low = { id: "away-t", raceId: "human", roster: linemen("a", 11).slice(0, 8), coaching: zeroCoaching, startingTreasury: 400_000, treasury: 500_000, players: [] };
   const input = { fixtureId: "f-1", homeTeamId: "home-t", awayTeamId: "away-t", side: "home" as const, now: 2000 };
   const noJourneymen = { home: [], away: [] };
   const row = (seq: number, inducements: unknown = null) => ({ ...readyRow(seq, inducements), journeymen: noJourneymen });
@@ -2273,14 +2274,29 @@ describe("confirmInducements — the side's «done choosing» (p. 94 order)", ()
     liveMatchFindFirst.mockResolvedValue(row(5, { home: [{ id: "bribes", count: 2 }], away: [] }));
     teamFindMany.mockResolvedValue([high, low]);
     await confirmInducements(input, deps);
-    // Guarded: the decrement only applies while the treasury still covers it.
+    // Guarded: the decrement only applies if the treasury is unchanged since it
+    // was read (`treasury` is a signed delta, so it cannot be compared to a cost).
     expect(teamUpdateMany).toHaveBeenCalledWith({
-      where: { id: "home-t", treasury: { gte: 200_000 } },
+      where: { id: "home-t", treasury: 500_000 },
       data: { treasury: { decrement: 200_000 } },
     });
   });
 
-  it("409s (no flag, no publish) when the treasury no longer covers the cart", async () => {
+  it("a new team pays its cart out of the unspent starting treasury (delta 0)", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, teamUpdateMany } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(row(5, { home: [{ id: "bribes", count: 2 }], away: [] }));
+    teamFindMany.mockResolvedValue([
+      { ...high, startingTreasury: 1_000_000, treasury: 0 },
+      { ...low, startingTreasury: 1_000_000, treasury: 0 },
+    ]);
+    await confirmInducements(input, deps);
+    expect(teamUpdateMany).toHaveBeenCalledWith({
+      where: { id: "home-t", treasury: 0 },
+      data: { treasury: { decrement: 200_000 } },
+    });
+  });
+
+  it("409s (no flag, no publish) when the treasury changed since it was read", async () => {
     const { deps, liveMatchFindFirst, teamFindMany, teamUpdateMany, publish } = makeDeps(1);
     teamUpdateMany.mockResolvedValue({ count: 0 });
     liveMatchFindFirst.mockResolvedValue(row(5, { home: [{ id: "bribes", count: 2 }], away: [] }));
@@ -2302,7 +2318,7 @@ describe("confirmInducements — the side's «done choosing» (p. 94 order)", ()
     expect(cost).toBeGreaterThan(0);
     expect(cost).toBeLessThanOrEqual(50_000);
     expect(teamUpdateMany).toHaveBeenCalledWith({
-      where: { id: "away-t", treasury: { gte: cost } },
+      where: { id: "away-t", treasury: 500_000 },
       data: { treasury: { decrement: cost } },
     });
     // The amount is persisted so the fixture GET can add it back for display.

@@ -94,7 +94,15 @@ import {
   type PreMatchResult,
   preMatchWeather,
 } from "./rules/preMatch";
-import { currentTeamValue, fieldedJourneymenOf, inducementPlanOf, inducementTreasuryCost, matchBudgetOf } from "./teamValue";
+import {
+  currentTeamValue,
+  fieldedJourneymenOf,
+  inducementPlanOf,
+  inducementTreasuryCost,
+  matchBudgetOf,
+  matchTreasuryOf,
+  type TeamValueRow,
+} from "./teamValue";
 import {
   emptyPersistedInducements,
   inducementsConfirmed,
@@ -151,6 +159,7 @@ export interface StoreTx {
         /** RAU-14: the hire command reads the team's treasury for the balance
          * guard + the paid decrement. */
         treasury: true;
+        startingTreasury: true;
         players: {
           select: { rosterPlayerId: true; valueBonus: true; alive: true; missNextMatch: true };
         };
@@ -162,6 +171,7 @@ export interface StoreTx {
         roster: Prisma.JsonValue | null;
         coaching: Prisma.JsonValue | null;
         treasury: number;
+        startingTreasury?: number;
         players: { rosterPlayerId: string; valueBonus: number; alive: boolean; missNextMatch: boolean }[];
       }[]
     >;
@@ -410,6 +420,7 @@ async function computeLiveWinnings(
       roster: true,
       coaching: true,
       treasury: true,
+      startingTreasury: true,
       players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
     },
   });
@@ -1012,6 +1023,7 @@ export async function purchaseInducements(
         roster: true,
         coaching: true,
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -1025,7 +1037,7 @@ export async function purchaseInducements(
     // to 50.000 of its treasury. Everything is derived server-side from the
     // persisted rows and carts, never from client input (IND-2). Equal values →
     // nobody may spend treasury; a confirmed cart is locked.
-    const plan = inducementPlanOf(homeTeam, awayTeam, {
+    const plan = inducementPlanOf(withFunds(homeTeam), withFunds(awayTeam), {
       carts: current,
       done: { home: inducementsConfirmed(current, "home"), away: inducementsConfirmed(current, "away") },
       fielded: {
@@ -1108,6 +1120,11 @@ export interface ConfirmInducementsInput {
   now: number;
 }
 
+/** The row as the inducement plan reads it: `treasury` = the spendable gold. */
+function withFunds<T extends TeamValueRow & { treasury: number; startingTreasury?: number }>(team: T): T {
+  return { ...team, treasury: matchTreasuryOf(team) };
+}
+
 /**
  * The side's «done choosing» for the ready-phase inducement purchase (p. 94
  * order). Locks that side's cart: the lower-value side's petty cash depends on
@@ -1141,6 +1158,7 @@ export async function confirmInducements(
         roster: true,
         coaching: true,
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -1153,7 +1171,7 @@ export async function confirmInducements(
       home: inducementsConfirmed(current, "home"),
       away: inducementsConfirmed(current, "away"),
     };
-    const plan = inducementPlanOf(homeTeam, awayTeam, {
+    const plan = inducementPlanOf(withFunds(homeTeam), withFunds(awayTeam), {
       carts: current,
       done,
       fielded: {
@@ -1172,7 +1190,7 @@ export async function confirmInducements(
     if (treasuryCost > 0) {
       const teamId = input.side === "home" ? input.homeTeamId : input.awayTeamId;
       const paid = await tx.team.updateMany({
-        where: { id: teamId, treasury: { gte: treasuryCost } },
+        where: { id: teamId, treasury: (input.side === "home" ? homeTeam : awayTeam).treasury },
         data: { treasury: { decrement: treasuryCost } },
       });
       if (paid.count === 0) {
@@ -2006,6 +2024,7 @@ async function assertValidSideNomination(
       roster: true,
       coaching: true,
       treasury: true,
+      startingTreasury: true,
       players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
     },
   });
@@ -2079,6 +2098,7 @@ export async function rollLiveMvp(
         roster: true,
         coaching: true,
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -2269,6 +2289,7 @@ export async function resolveLiveMatch(
         roster: true,
         coaching: true,
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -2568,6 +2589,7 @@ async function runWizardClose(
       roster: true,
       coaching: true,
       treasury: true,
+      startingTreasury: true,
       players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
     },
   });
@@ -2922,6 +2944,7 @@ export async function hireJourneymanLiveMatch(
         roster: true,
         coaching: true,
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -2938,7 +2961,7 @@ export async function hireJourneymanLiveMatch(
     // RAU-52: the hire is PAID in CASH from the treasury (after the match
     // winnings were collected at resolve) — the guard is the affordability of
     // the lineman cost against the treasury itself.
-    if (lineman.cost > team.treasury) {
+    if (lineman.cost > matchTreasuryOf(team)) {
       throw Object.assign(new Error("not enough treasury"), { status: 409 });
     }
 
@@ -3186,6 +3209,7 @@ export async function resolutionFanRoll(
         roster: true,
         coaching: true,
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });

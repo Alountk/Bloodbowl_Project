@@ -671,7 +671,7 @@ describe("POST .../live — consent/retract/begin command handling", () => {
     const roster10 = roster11.slice(0, 10);
     prismaMock.team.findMany.mockResolvedValue([
       { id: "home-t", treasury: 234000, coaching: { dedicatedFans: 2 }, raceId: "human", roster: roster10 },
-      { id: "away-t", treasury: 500000, coaching: { dedicatedFans: 1 }, raceId: "human", roster: roster11 },
+      { id: "away-t", startingTreasury: 550_000, treasury: 500000, coaching: { dedicatedFans: 1 }, raceId: "human", roster: roster11 },
     ]);
     prismaMock.player.findMany.mockResolvedValue(
       roster10.map((e) => ({
@@ -707,6 +707,27 @@ describe("POST .../live — consent/retract/begin command handling", () => {
     expect(kickoff.journeymen.away).toBeUndefined();
   });
 
+  // Expensive Mistakes rolls against the gold the team really holds, which for
+  // a new team is its unspent starting treasury (the delta column is 0).
+  it("hands the spendable treasury to the kickoff, not the raw delta", async () => {
+    beginLiveMatchMock.mockResolvedValue({ seq: 3, view: liveView({ status: "live", viewerSide: "home" }) });
+    prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
+    prismaMock.liveMatch.findFirst.mockResolvedValue(readyRow(2));
+    rollD6Mock.mockReturnValue(1);
+    rollD3Mock.mockReturnValue(1);
+    prismaMock.team.findMany.mockResolvedValue([
+      { id: "home-t", startingTreasury: 1_000_000, treasury: 0, coaching: null, raceId: "human", roster: roster11 },
+      { id: "away-t", startingTreasury: 1_000_000, treasury: 25_000, coaching: null, raceId: "human", roster: roster11 },
+    ]);
+    prismaMock.player.findMany.mockResolvedValue([]);
+
+    await POST(req({ type: "begin" }), { params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }) } as never);
+
+    const kickoff = beginLiveMatchMock.mock.calls[0][0].kickoff;
+    expect(kickoff.home.treasury).toBe(450_000);
+    expect(kickoff.away.treasury).toBe(475_000);
+  });
+
   it("persists the fielded journeymen (id + name) on the begin input (RAU-14)", async () => {
     beginLiveMatchMock.mockResolvedValue({ seq: 3, view: liveView({ status: "live", viewerSide: "home" }) });
     prismaMock.fixture.findFirst.mockResolvedValue(startedFixture("f-1", "lg-1"));
@@ -716,7 +737,7 @@ describe("POST .../live — consent/retract/begin command handling", () => {
     const roster10 = roster11.slice(0, 10);
     prismaMock.team.findMany.mockResolvedValue([
       { id: "home-t", treasury: 234000, coaching: { dedicatedFans: 2 }, raceId: "human", roster: roster10 },
-      { id: "away-t", treasury: 500000, coaching: { dedicatedFans: 1 }, raceId: "human", roster: roster11 },
+      { id: "away-t", startingTreasury: 550_000, treasury: 500000, coaching: { dedicatedFans: 1 }, raceId: "human", roster: roster11 },
     ]);
     prismaMock.player.findMany.mockResolvedValue(
       roster10.map((e) => ({
@@ -996,8 +1017,8 @@ describe("POST .../live — consent/retract/begin command handling", () => {
     // Begin materializes both teams (idempotent) to build the kickoff input.
     // The roster rows also feed the served-rosters journeyman derivation.
     prismaMock.team.findMany.mockResolvedValue([
-      { id: "home-t", treasury: 234000, coaching: { dedicatedFans: 2 }, raceId: "human", roster: roster11 },
-      { id: "away-t", treasury: 500000, coaching: { dedicatedFans: 1 }, raceId: "human", roster: roster11 },
+      { id: "home-t", startingTreasury: 550_000, treasury: 234000, coaching: { dedicatedFans: 2 }, raceId: "human", roster: roster11 },
+      { id: "away-t", startingTreasury: 550_000, treasury: 500000, coaching: { dedicatedFans: 1 }, raceId: "human", roster: roster11 },
     ]);
     prismaMock.player.findMany.mockResolvedValue([]);
     const res = await POST(req({ type: "begin" }), {
@@ -1037,8 +1058,8 @@ describe("POST .../live — consent/retract/begin command handling", () => {
       .mockReturnValueOnce(1); // away fan
     rollD3Mock.mockReturnValueOnce(2).mockReturnValueOnce(3); // home d3, away d3
     prismaMock.team.findMany.mockResolvedValue([
-      { id: "home-t", treasury: 234000, coaching: { dedicatedFans: 2 }, raceId: "human", roster: roster11 },
-      { id: "away-t", treasury: 500000, coaching: { dedicatedFans: 1 }, raceId: "human", roster: roster11 },
+      { id: "home-t", startingTreasury: 550_000, treasury: 234000, coaching: { dedicatedFans: 2 }, raceId: "human", roster: roster11 },
+      { id: "away-t", startingTreasury: 550_000, treasury: 500000, coaching: { dedicatedFans: 1 }, raceId: "human", roster: roster11 },
     ]);
     prismaMock.player.findMany.mockResolvedValue([]);
     // The client body fabricates completely different dice.
@@ -1075,8 +1096,8 @@ describe("POST .../live — consent/retract/begin command handling", () => {
     rollD6Mock.mockReturnValue(1);
     rollD3Mock.mockReturnValue(1);
     prismaMock.team.findMany.mockResolvedValue([
-      { id: "home-t", treasury: 234000, coaching: { dedicatedFans: 2 }, raceId: "human", roster: roster11 },
-      { id: "away-t", treasury: 500000, coaching: { dedicatedFans: 1 }, raceId: "human", roster: roster11 },
+      { id: "home-t", startingTreasury: 550_000, treasury: 234000, coaching: { dedicatedFans: 2 }, raceId: "human", roster: roster11 },
+      { id: "away-t", startingTreasury: 550_000, treasury: 500000, coaching: { dedicatedFans: 1 }, raceId: "human", roster: roster11 },
     ]);
     prismaMock.player.findMany.mockResolvedValue([]);
     const res = await POST(req({ type: "begin" }), {

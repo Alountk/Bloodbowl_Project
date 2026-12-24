@@ -1,3 +1,4 @@
+import { getRaceById } from "@/features/teams/data/races";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const authMock = vi.hoisted(() => vi.fn());
@@ -706,14 +707,14 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
     };
     const teams = {
       homeTeam: {
-        id: "t1", name: "Reavers", raceId: "human", userId: "user-1", treasury: 200_000,
+        id: "t1", name: "Reavers", raceId: "human", userId: "user-1", startingTreasury: 50_000, treasury: 200_000,
         user: { id: "user-1", name: "Coach A", email: "a@x", avatar: null },
         roster: [{ id: "p1", name: "L1", positionalKey: "lineman" }],
         coaching: { rerolls: 0, dedicatedFans: 1, assistantCoaches: 0, cheerleaders: 0, apothecary: false },
         players: [{ rosterPlayerId: "p1", name: "L1", positionalKey: "lineman", pe: 0, skills: [], injuries: [], alive: true, valueBonus: 0 }],
       },
       awayTeam: {
-        id: "t2", name: "Dwarves", raceId: "dwarf", userId: "user-2", treasury: 900_000,
+        id: "t2", name: "Dwarves", raceId: "dwarf", userId: "user-2", startingTreasury: getRaceById("dwarf")!.positionals.find((p) => p.key === "blitzer")!.cost, treasury: 900_000,
         user: { id: "user-2", name: "Coach B", email: "b@x", avatar: null },
         roster: [{ id: "p2", name: "B1", positionalKey: "blitzer" }],
         coaching: { rerolls: 0, dedicatedFans: 1, assistantCoaches: 0, cheerleaders: 0, apothecary: false },
@@ -756,6 +757,37 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
     expect(body.live.inducementPlan.funds).toMatchObject({ kind: "mayor", potencial: 900_000 });
   });
 
+  it("funds a new team from its unspent starting treasury (delta column 0)", async () => {
+    const side = (id: string, userId: string, players: number) => ({
+      id, name: id, raceId: "human", userId, startingTreasury: 1_000_000, treasury: 0,
+      user: { id: userId, name: id, email: `${id}@x`, avatar: null },
+      roster: Array.from({ length: players }, (_, i) => ({ id: `${id}-${i}`, name: "L", positionalKey: "lineman" })),
+      coaching: null,
+      players: [],
+    });
+    const live = {
+      id: "lm-1", fixtureId: "f1", status: "ready", half: 1, turnNumber: 1, activeSide: "home",
+      homeConsented: true, awayConsented: true, startedAt: null, homeTurnMs: 0, awayTurnMs: 0,
+      homeScore: 0, awayScore: 0, seq: 2, paused: false, clockStartedAt: null, finishedAt: null,
+      journeymen: { home: [], away: [] }, inducements: null, events: [],
+    };
+    authMock.mockResolvedValue({ user: { id: "user-1" } });
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      buildFixture({
+        homeScore: null, awayScore: null, liveMatch: live,
+        league: { ownerId: "user-admin", teams: [{ userId: "user-1" }, { userId: "user-2" }] },
+        homeTeam: side("t1", "user-1", 13), awayTeam: side("t2", "user-2", 11),
+      } as never),
+    );
+
+    const body = await (await callGet()).json();
+
+    // Home is the higher side: 1,000,000 − 13 × 50,000 to spend.
+    expect(body.live.inducementPlan).toMatchObject({ higher: "home", funds: { potencial: 350_000 } });
+    expect(body.homeTeam.treasury).toBeUndefined();
+    expect(body.homeTeam.startingTreasury).toBeUndefined();
+  });
+
   it("a confirmed cart already left the treasury: the served funds add the persisted `paid` back", async () => {
     const live = {
       id: "lm-1", fixtureId: "f1", status: "ready", half: 1, turnNumber: 1, activeSide: "home",
@@ -768,6 +800,7 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
     };
     const side = (id: string, userId: string, raceId: string, key: string, treasury: number) => ({
       id, name: id, raceId, userId, treasury,
+      startingTreasury: getRaceById(raceId)!.positionals.find((p) => p.key === key)!.cost,
       user: { id: userId, name: id, email: `${id}@x`, avatar: null },
       roster: [{ id: `${id}-p`, name: "P", positionalKey: key }],
       coaching: { rerolls: 0, dedicatedFans: 1, assistantCoaches: 0, cheerleaders: 0, apothecary: false },
