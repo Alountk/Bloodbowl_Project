@@ -26,7 +26,7 @@ import type { KnockdownCommand } from "./liveActionEntry";
  * Pure demo state machine behind the dual-view match demo ("Flujo
  * interactivo" + `/demo/partido`). It backs the interactive sandbox only —
  * product flows keep using `useLiveMatch` + `sendLiveCommand`. Deterministic by
- * design: no `Date.now()`, no `Math.random()`, so Chromatic snapshots stay
+ * design: no `Date.now()`, no `Math.random()`, so rendered snapshots stay
  * stable.
  *
  * The reducer STAMPS every appended event itself (seq, half, turnNumber, at)
