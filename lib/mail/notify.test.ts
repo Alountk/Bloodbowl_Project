@@ -18,6 +18,7 @@ vi.mock("@/lib/logger", () => ({ logError: logErrorMock, logger: loggerMock }));
 import {
   notifyDateProposed,
   notifyEmailVerification,
+  notifyPasswordReset,
   type NotifyDateProposedParams,
 } from "./notify";
 
@@ -277,5 +278,41 @@ describe("notifyEmailVerification", () => {
       expect.anything(),
     );
     expect(loggerMock.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("notifyPasswordReset", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["es", "Restablece tu contraseña", "1 hora"],
+    ["en", "Reset your password", "1 hour"],
+  ])("mails a working link in %s", async (locale, subject, expiry) => {
+    vi.stubEnv("APP_URL", "https://bb.example.com/");
+    sendMailMock.mockReset().mockResolvedValue("delivered");
+
+    const outcome = await notifyPasswordReset({
+      userId: "user-1",
+      email: "coach+a@example.com",
+      locale,
+      token: "a_b-c",
+    });
+
+    expect(outcome).toBe("delivered");
+    const mail = sendMailMock.mock.calls[0][0];
+    expect(mail.to).toBe("coach+a@example.com");
+    expect(mail.subject).toBe(subject);
+    expect(mail.text).toContain(
+      "https://bb.example.com/reset-password?token=a_b-c&email=coach%2Ba%40example.com",
+    );
+    expect(mail.text).toContain(expiry);
+    expect(mail.html).toContain("reset-password?token=a_b-c&amp;email=coach%2Ba%40example.com");
+  });
+
+  it("reports a failure instead of throwing", async () => {
+    sendMailMock.mockReset().mockRejectedValue(new Error("down"));
+    await expect(
+      notifyPasswordReset({ userId: "u", email: "c@example.com", locale: "es", token: "t" }),
+    ).resolves.toBe("failed");
   });
 });

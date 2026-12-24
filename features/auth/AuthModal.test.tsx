@@ -390,7 +390,7 @@ describe("AuthModal", () => {
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
-  async function askForLink(response: { ok: boolean; status?: number }) {
+  async function askForLink(response: { ok: boolean; status?: number; headers?: Headers }) {
     const fetchMock = vi.fn(async () => response);
     vi.stubGlobal("fetch", fetchMock);
     renderModal();
@@ -416,12 +416,14 @@ describe("AuthModal", () => {
     expect(screen.queryByLabelText("Contraseña")).toBeNull();
   });
 
-  it("says so when the link could not be requested", async () => {
-    await askForLink({ ok: false, status: 429 });
-    await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toBe(
-        "No se pudo enviar el enlace. Espera un minuto e inténtalo de nuevo.",
-      ),
-    );
+  it.each([
+    [400, undefined, "Escribe un correo electrónico válido."],
+    [429, "1800", "Demasiadas peticiones. Inténtalo de nuevo en 30 min."],
+    [429, "40", "Demasiadas peticiones. Inténtalo de nuevo en 1 min."],
+    [500, undefined, "No se pudo enviar el enlace. Inténtalo de nuevo."],
+  ])("explains a %s answer (retry-after %s)", async (status, retryAfter, message) => {
+    const headers = new Headers(retryAfter ? { "retry-after": retryAfter } : {});
+    await askForLink({ ok: false, status, headers });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(message));
   });
 });

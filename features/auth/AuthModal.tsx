@@ -37,7 +37,10 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [linkState, setLinkState] = useState<"idle" | "sent" | "failed">("idle");
+  const [linkState, setLinkState] = useState<"idle" | "sent" | "invalid" | "throttled" | "failed">(
+    "idle",
+  );
+  const [retryMinutes, setRetryMinutes] = useState(1);
   const [isRequesting, setIsRequesting] = useState(false);
   // Two-step signup (#197): after a successful signup POST the panel switches
   // to the "check your email" code screen instead of navigating home.
@@ -186,7 +189,13 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email }),
       });
-      setLinkState(response.ok ? "sent" : "failed");
+      if (response.ok) return setLinkState("sent");
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get("retry-after")) || 60;
+        setRetryMinutes(Math.max(1, Math.ceil(seconds / 60)));
+        return setLinkState("throttled");
+      }
+      setLinkState(response.status === 400 ? "invalid" : "failed");
     } catch {
       setLinkState("failed");
     } finally {
@@ -359,9 +368,9 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
                 {t("auth.forgot.sent", { email })}
               </p>
             ) : null}
-            {linkState === "failed" ? (
+            {linkState === "invalid" || linkState === "throttled" || linkState === "failed" ? (
               <p role="alert" className="text-sm text-red">
-                {t("auth.forgot.failed")}
+                {t(`auth.forgot.${linkState}`, { minutes: retryMinutes })}
               </p>
             ) : null}
             <button

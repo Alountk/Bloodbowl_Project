@@ -206,7 +206,9 @@ export interface NotifyPasswordResetParams {
  * Sends the reset link. Best-effort like the other notifications: it never
  * throws, and its log lines carry `userId` only.
  */
-export async function notifyPasswordReset(params: NotifyPasswordResetParams): Promise<void> {
+export async function notifyPasswordReset(
+  params: NotifyPasswordResetParams,
+): Promise<MailOutcome> {
   try {
     const base = (process.env.APP_URL ?? "").replace(/\/+$/, "");
     const query = `token=${encodeURIComponent(params.token)}&email=${encodeURIComponent(params.email)}`;
@@ -218,7 +220,9 @@ export async function notifyPasswordReset(params: NotifyPasswordResetParams): Pr
       }),
     );
     logMailOutcome("mail.passwordReset", outcome, { userId: params.userId });
+    return outcome;
   } catch (error) {
     logError("mail.passwordReset.failed", error, { userId: params.userId });
+    return "failed";
   }
 }

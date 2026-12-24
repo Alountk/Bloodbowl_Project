@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { compare } from "bcryptjs";
 
+// `after` needs a request scope; here it queues the work so a test can tell
+// what happens before the response from what happens after it.
+const deferred = vi.hoisted(() => [] as Array<() => Promise<void>>);
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => Promise<void>) => void deferred.push(task),
+}));
+
 const prismaMock = vi.hoisted(() => ({
   user: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
 }));
@@ -9,7 +17,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 const notifyMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/mail/notify", () => ({ notifyPasswordReset: notifyMock }));
 
-import { POST as forgot } from "./forgot/route";
+import { POST as forgotRoute } from "./forgot/route";
 import { POST as reset } from "./reset/route";
 import { hashVerificationValue } from "@/lib/verification";
 import { AUTH_RATE_LIMITS, rateLimit, resetRateLimits } from "@/lib/rateLimit";
@@ -37,15 +45,27 @@ function post(path: string, body: unknown) {
   });
 }
 
+async function runDeferred() {
+  for (const task of deferred.splice(0)) await task();
+}
+
+/** The request plus the work it leaves for after the response. */
+async function forgot(req: Request) {
+  const res = await forgotRoute(req);
+  await runDeferred();
+  return res;
+}
+
 const resetBody = { email: EMAIL, token: TOKEN, password: PASSWORD };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  deferred.length = 0;
   resetRateLimits();
   prismaMock.user.findUnique.mockResolvedValue(row());
   prismaMock.user.update.mockResolvedValue({});
   prismaMock.user.updateMany.mockResolvedValue({ count: 1 });
-  notifyMock.mockResolvedValue(undefined);
+  notifyMock.mockResolvedValue("delivered");
 });
 
 describe("POST /api/auth/password/forgot", () => {
@@ -86,6 +106,43 @@ describe("POST /api/auth/password/forgot", () => {
     }
     expect((await forgot(post("forgot", { email: "z@example.com" }))).status).toBe(429);
     expect(notifyMock).toHaveBeenCalledTimes(AUTH_RATE_LIMITS.forgotIp.limit);
+  });
+
+  it("answers before storing or mailing, so timing does not reveal the account", async () => {
+    const res = await forgotRoute(post("forgot", { email: EMAIL }));
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+    expect(notifyMock).not.toHaveBeenCalled();
+    await runDeferred();
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not use up an address's slot when the caller is already over budget", async () => {
+    for (let i = 0; i < AUTH_RATE_LIMITS.forgotIp.limit; i++) {
+      await forgot(post("forgot", { email: `b${i}@example.com` }));
+    }
+    expect((await forgot(post("forgot", { email: EMAIL }))).status).toBe(429);
+
+    const owner = post("forgot", { email: EMAIL });
+    owner.headers.set("x-forwarded-for", "203.0.113.9");
+    expect((await forgot(owner)).status).toBe(200);
+  });
+
+  it("keeps the previous link alive when the mail cannot be sent", async () => {
+    const previous = row();
+    prismaMock.user.findUnique.mockResolvedValue(previous);
+    notifyMock.mockResolvedValue("failed");
+    await forgot(post("forgot", { email: EMAIL }));
+
+    const written = prismaMock.user.update.mock.calls[0][0].data.passwordResetTokenHash;
+    expect(prismaMock.user.updateMany).toHaveBeenCalledWith({
+      where: { id: "user-1", passwordResetTokenHash: written },
+      data: {
+        passwordResetTokenHash: previous.passwordResetTokenHash,
+        passwordResetExpiresAt: previous.passwordResetExpiresAt,
+      },
+    });
   });
 
   it("rejects a malformed address without touching the database", async () => {
