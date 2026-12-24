@@ -38,6 +38,15 @@ describe("isApiPath / isPublicApiPath", () => {
 });
 
 describe("resolveAuthGate", () => {
+  it("opens exactly /api/health to anonymous callers", () => {
+    expect(resolveAuthGate({ auth: null, pathname: "/api/health", authEnabled: true })).toBe(
+      "allow",
+    );
+    for (const pathname of ["/api/healthz", "/api/health/db"]) {
+      expect(resolveAuthGate({ auth: null, pathname, authEnabled: true })).toBe("deny-api");
+    }
+  });
+
   it("allows every route when auth mode is disabled", () => {
     expect(resolveAuthGate({ auth: null, pathname: "/teams/create", authEnabled: false })).toBe(
       "allow",

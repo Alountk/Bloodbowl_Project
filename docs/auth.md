@@ -140,6 +140,10 @@ Production runs on **Komodo** (stack `bloodbowl`, images `:latest` and
 - Its `deploy` job then calls the Komodo webhook for the `bloodbowl` stack,
   signed like a GitHub webhook (HMAC SHA-256) with the
   `KOMODO_WEBHOOK_SECRET` repository secret.
+- The job then polls `GET /api/health` until it reports the published commit,
+  and fails if it does not. The endpoint is public and returns
+  `{ status, version, sha }`, where `version` is the `<YYYY.MM.DD>-<run number>`
+  image tag.
 - A manual redeploy from Komodo must run the full stack (equivalent to
   `docker compose pull && docker compose up -d` on a host), so `migrate` runs
   before `web`. A `web`-scoped update would skip migrations.
