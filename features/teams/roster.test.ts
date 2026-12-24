@@ -22,8 +22,7 @@ import {
   countPlayers,
   countPlayersFromEntries,
   summarizeRosterFromEntries,
-  countReadyToImprove,
-} from "./roster";
+  countReadyToImprove, dedicatedFansUpdate } from "./roster";
 import type { PlayerEntry, Team } from "./types";
 import { DEFAULT_COACHING } from "./types";
 
@@ -394,5 +393,24 @@ describe("roster helpers", () => {
       const unknown = [{ id: "p1", name: "A", positionalKey: "ghost" }];
       expect(computeSpendableBalance({ ...team, roster: unknown }, human)).toBe(1_000_000);
     });
+  });
+});
+
+describe("dedicatedFansUpdate — fans earned or lost after a match are free", () => {
+  const coaching = { rerolls: 2, dedicatedFans: 1, assistantCoaches: 0, cheerleaders: 0, apothecary: false };
+
+  it("writes the new value and cancels the staff cost a gained fan would add", () => {
+    expect(dedicatedFansUpdate(coaching, 2)).toEqual({
+      coaching: { ...coaching, dedicatedFans: 2 },
+      treasury: { increment: 5_000 },
+    });
+  });
+
+  it("takes back the credit when a paid-for level is lost", () => {
+    expect(dedicatedFansUpdate({ ...coaching, dedicatedFans: 3 }, 2).treasury).toEqual({ increment: -5_000 });
+  });
+
+  it("leaves the treasury alone when the cost does not change", () => {
+    expect(dedicatedFansUpdate(coaching, 1)).toEqual({ coaching });
   });
 });

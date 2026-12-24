@@ -52,6 +52,27 @@ export function computeCoachingCost(race: Race, coaching: CoachingStaff): number
   return staff + (coaching.apothecary ? APOTHECARY_COST : 0);
 }
 
+/** The gold a dedicated-fans value accounts for in the staff cost. */
+function dedicatedFansCost(fans: number): number {
+  return Math.max(0, fans - DEDICATED_FANS_START) * DEDICATED_FAN_IMPROVEMENT_COST;
+}
+
+/**
+ * The team write for a POST-MATCH dedicated-fans change (rulebook p. 103). Fans
+ * won or lost on the pitch are not bought, so the treasury delta offsets what
+ * the change does to the staff cost and the spendable gold stays put.
+ */
+export function dedicatedFansUpdate(
+  coaching: CoachingStaff,
+  dedicatedFans: number,
+): { coaching: CoachingStaff; treasury?: { increment: number } } {
+  const delta = dedicatedFansCost(dedicatedFans) - dedicatedFansCost(coaching.dedicatedFans);
+  return {
+    coaching: { ...coaching, dedicatedFans },
+    ...(delta !== 0 ? { treasury: { increment: delta } } : {}),
+  };
+}
+
 /** @deprecated Use computeRosterCostFromPlayers with PlayerEntry[] instead */
 export type Quantities = Record<string, number>;
 

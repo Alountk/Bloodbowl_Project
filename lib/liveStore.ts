@@ -53,7 +53,7 @@ import {
 import { eventAuthorSide, isAckableKind } from "./livePhase";
 import { buildKickoffEvents, type BuildKickoffEventsInput } from "./kickoff";
 import { maybeCloseLeague } from "./standings";
-import { computeWinnings, preMatchFanFactor, rollPostMatchFanFactor, type MatchOutcome, type FanFactorDirection } from "@/lib/rules";
+import { computeWinnings, recordedAttendanceFf, preMatchFanFactor, rollPostMatchFanFactor, type MatchOutcome, type FanFactorDirection } from "@/lib/rules";
 import { rollD3, rollD6 } from "@/lib/random";
 import { clearSuspensionUpdate, injurySuspensionUpdate, isLastingBand } from "@/lib/playerInjuries";
 import {
@@ -73,6 +73,7 @@ import {
   type SnapshotSideLike,
 } from "./liveResolve";
 import { DEFAULT_COACHING, isCoachingStaff, type PlayerEntry } from "@/features/teams/types";
+import { dedicatedFansUpdate } from "@/features/teams/roster";
 import { getRaceById } from "@/features/teams/data/races";
 import {
   MAX_PLAYERS,
@@ -131,6 +132,8 @@ export interface StoreTx {
     }): Promise<{ winnings: Prisma.JsonValue | null } | null>;
   };
   liveEvent: {
+    /** The kickoff `fan_factor` row, read by the finish-time winnings. */
+    findFirst(args: Prisma.LiveEventFindFirstArgs): Promise<LiveEvent | null>;
     create(args: Prisma.LiveEventCreateArgs): Promise<LiveEvent>;
     /** RAU-49: appends the home+away mvp events (LM-mvp parity) and resolves the
      * next event seq in the same transaction as the resolve write. */
@@ -426,12 +429,19 @@ async function computeLiveWinnings(
   });
   const byId = new Map(teams.map((team) => [team.id, team]));
 
+  // The attendance rolled at kickoff (p. 103) stands; a match without the
+  // recorded event rolls it here.
+  const recorded = await tx.liveEvent.findFirst({
+    where: { liveMatchId: input.liveMatchId, kind: "fan_factor" },
+    select: { payload: true },
+  });
+
   const roll = deps.rollD3 ?? rollD3;
-  const preHomeFf = preMatchFanFactor({
+  const preHomeFf = recordedAttendanceFf(recorded?.payload, "home") ?? preMatchFanFactor({
     roll3: roll(),
     dedicatedFans: dedicatedFansOf(byId.get(fixture.homeTeamId)?.coaching ?? null),
   });
-  const preAwayFf = preMatchFanFactor({
+  const preAwayFf = recordedAttendanceFf(recorded?.payload, "away") ?? preMatchFanFactor({
     roll3: roll(),
     dedicatedFans: dedicatedFansOf(byId.get(fixture.awayTeamId)?.coaching ?? null),
   });
@@ -2501,7 +2511,7 @@ export async function resolveLiveMatch(
       const current = isCoachingStaff(coaching) ? coaching : DEFAULT_COACHING;
       await tx.team.updateMany({
         where: { id: teamId },
-        data: { coaching: { ...current, dedicatedFans } as never },
+        data: dedicatedFansUpdate(current, dedicatedFans) as never,
       });
     };
     await applyDedicatedFans(input.homeTeamId, homeTeam.coaching, postHomeFf);
@@ -3248,7 +3258,7 @@ export async function resolutionFanRoll(
     const coaching = isCoachingStaff(team.coaching) ? team.coaching : DEFAULT_COACHING;
     await tx.team.updateMany({
       where: { id: input.teamId },
-      data: { coaching: { ...coaching, dedicatedFans: fans.after } as never },
+      data: dedicatedFansUpdate(coaching, fans.after) as never,
     });
 
     const next: ResolutionState = {
