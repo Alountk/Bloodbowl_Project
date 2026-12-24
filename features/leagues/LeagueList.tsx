@@ -63,7 +63,7 @@ export function LeagueCard({ league }: { league: League }) {
           <p className="mt-1 text-xs text-slate-400">{t("leagues.noDescription")}</p>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-x-2 border-t border-slate-100 pt-2 text-[11px] text-slate-400">
-          <span>{league.ownerName ?? t("leagues.noOwner")}</span>
+          <span>{league.ownerName ?? t("leagues.unnamedCoach")}</span>
           <span aria-hidden="true">·</span>
           <span>
             {t(league.memberCount === 1 ? "leagues.membersOne" : "leagues.membersMany", {

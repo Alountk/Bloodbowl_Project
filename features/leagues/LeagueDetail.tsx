@@ -199,7 +199,7 @@ export function LeagueDetail({ leagueId }: LeagueDetailProps) {
               {league?.description ?? t("leagues.noDescription")}
             </p>
             <p className="mt-1 text-[12px] text-border-subtle">
-              {league?.ownerName ?? t("leagues.noOwner")} ·{" "}
+              {league?.ownerName ?? t("leagues.unnamedCoach")} ·{" "}
               {t(memberCount === 1 ? "leagues.membersOne" : "leagues.membersMany", {
                 count: memberCount,
               })}

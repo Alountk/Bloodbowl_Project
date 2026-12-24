@@ -78,7 +78,7 @@ function teamLine(team: MatchTeamDetail): TeamLine {
   return {
     name: team.name,
     raceName: getRaceById(team.raceId)?.name ?? null,
-    coachName: team.user?.name ?? team.user?.email ?? null,
+    coachName: team.user?.name ?? null,
   };
 }
 

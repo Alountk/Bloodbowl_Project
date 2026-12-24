@@ -38,15 +38,6 @@ export function deriveFixtureStatus(fixture: FixtureStatusInput): FixtureStatus 
   return "pending";
 }
 
-/** Pure: owner display name falls back to the email when no name is set. */
-function ownerNameOf(user?: {
-  name?: string | null;
-  email?: string | null;
-} | null): string | null {
-  if (!user) return null;
-  return user?.name ?? user?.email ?? null;
-}
-
 /** A raw Prisma fixture with the nested data the detail GET needs to enrich. */
 interface FixtureWithMatchday {
   id: string;
@@ -60,8 +51,8 @@ interface FixtureWithMatchday {
   homeScore?: number | null;
   awayScore?: number | null;
   result?: unknown;
-  homeTeam?: { user?: { id: string; name: string | null; email: string | null; avatar?: string | null } | null } | null;
-  awayTeam?: { user?: { id: string; name: string | null; email: string | null; avatar?: string | null } | null } | null;
+  homeTeam?: { user?: { id: string; name: string | null; avatar?: string | null } | null } | null;
+  awayTeam?: { user?: { id: string; name: string | null; avatar?: string | null } | null } | null;
   proposals?: unknown[];
   /** The nested LiveMatch row (card-lite select) when the fixture has one. */
   liveMatch?: FixtureLiveLite | null;
@@ -96,10 +87,10 @@ export function enrichFixture(fixture: FixtureWithMatchday): FixtureWithMatchday
     ...fixture,
     status: deriveFixtureStatus(fixture),
     homeOwner: homeUser
-      ? { id: homeUser.id, name: ownerNameOf(homeUser), avatar: homeUser.avatar ?? null }
+      ? { id: homeUser.id, name: homeUser.name, avatar: homeUser.avatar ?? null }
       : null,
     awayOwner: awayUser
-      ? { id: awayUser.id, name: ownerNameOf(awayUser), avatar: awayUser.avatar ?? null }
+      ? { id: awayUser.id, name: awayUser.name, avatar: awayUser.avatar ?? null }
       : null,
     proposals: Array.isArray(fixture.proposals) ? fixture.proposals : [],
     // The card-lite live snapshot (MV-5): null when the fixture has no LiveMatch.
@@ -176,7 +167,7 @@ export async function GET(
   const league = await prisma.league.findFirst({
     where: { id },
     include: {
-      owner: { select: { id: true, email: true, name: true } },
+      owner: { select: { id: true, name: true } },
       // RAU-52/56: the league's FULL ruleset — the badge uses the name, and the
       // create-team-on-join wizard needs races/treasury/min-max/TV cap to
       // preconfigure the form (the server still enforces them on POST).
@@ -221,8 +212,8 @@ export async function GET(
           where: { leagueId: id },
           orderBy: [{ round: "asc" }, { createdAt: "asc" }],
           include: {
-            homeTeam: { select: { id: true, user: { select: { id: true, name: true, email: true, avatar: true } } } },
-            awayTeam: { select: { id: true, user: { select: { id: true, name: true, email: true, avatar: true } } } },
+            homeTeam: { select: { id: true, user: { select: { id: true, name: true, avatar: true } } } },
+            awayTeam: { select: { id: true, user: { select: { id: true, name: true, avatar: true } } } },
             proposals: { orderBy: { createdAt: "desc" } },
             // Card-lite live snapshot (LM-lite): the Jornadas EN VIVO badge + live
             // score need only these fields (the full DTO is served by the fixture GET).
@@ -238,7 +229,7 @@ export async function GET(
   return NextResponse.json({
     ...rest,
     status: rest.status,
-    ownerName: owner?.name ?? owner?.email ?? null,
+    ownerName: owner?.name ?? null,
     rulesetName: ruleset?.name ?? null,
     ruleset: ruleset ? rulesetToDto(ruleset) : null,
     teams: teamsWithPe,

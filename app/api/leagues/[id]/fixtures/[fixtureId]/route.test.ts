@@ -118,6 +118,20 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
     expect(await res.json()).toEqual({ error: "Not found" });
   });
 
+  it("never reads a coach's email", async () => {
+    authMock.mockResolvedValue({ user: { id: "user-1" } });
+    prismaMock.fixture.findFirst.mockResolvedValue(buildFixture());
+
+    await callGet();
+
+    const { include, select } = prismaMock.fixture.findFirst.mock.calls[0][0];
+    for (const side of ["homeTeam", "awayTeam"] as const) {
+      expect((include ?? select)[side].select.user).toEqual({
+        select: { id: true, name: true, avatar: true },
+      });
+    }
+  });
+
   it("returns 404 for a fixture not in the requested league (findFirst scoped by leagueId)", async () => {
     authMock.mockResolvedValue({ user: { id: "user-admin" } });
     prismaMock.fixture.findFirst.mockResolvedValue(null);

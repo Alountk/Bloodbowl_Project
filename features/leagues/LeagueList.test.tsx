@@ -417,3 +417,22 @@ describe("LeagueList — LAC-5 owner-equivalent split", () => {
     expect(screen.queryByText("Foreign Started Cup")).toBeNull();
   });
 });
+
+describe("LeagueList — owner without a display name", () => {
+  it("labels the owner as a coach instead of showing nothing about them", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve([{ ...leaguesResponse[0], ownerName: null }]),
+        }),
+      ),
+    );
+    render(<LeagueList />);
+
+    await waitFor(() => expect(screen.getByText("North Reikland")).toBeTruthy());
+    expect(screen.getByText("Entrenador")).toBeTruthy();
+  });
+});

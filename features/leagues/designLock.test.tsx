@@ -184,7 +184,7 @@ const homeTeam: MatchTeamDetail = {
   id: "t1",
   name: "Reavers",
   raceId: "human",
-  user: { id: "u1", name: "Coach A", email: null },
+  user: { id: "u1", name: "Coach A" },
   players: [player("p1", "Blitzer A"), player("p4", "Arnau", "thrower")],
 };
 
@@ -192,7 +192,7 @@ const awayTeam: MatchTeamDetail = {
   id: "t2",
   name: "Dwarves",
   raceId: "dwarf",
-  user: { id: "u2", name: "Coach B", email: null },
+  user: { id: "u2", name: "Coach B" },
   players: [player("p2", "Blitzer B"), player("p8", "Trash", "blocker")],
 };
 

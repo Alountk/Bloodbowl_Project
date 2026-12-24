@@ -81,7 +81,8 @@ describe("GET /api/leagues", () => {
     // Each item carries the resolved owner name and the server-computed count.
     expect(body[0].ownerName).toBe("Other Coach");
     expect(body[0].memberCount).toBe(3);
-    expect(body[1].ownerName).toBe("me@test.local"); // falls back to email when name is null
+    expect(body[1].ownerName).toBeNull(); // never falls back to the email
+    expect(JSON.stringify(body)).not.toContain("@test.local");
     expect(body[1].memberCount).toBe(2);
     // Neither league has a member team for the session user.
     expect(body.every((league: { isMember: boolean }) => league.isMember === false)).toBe(true);
@@ -100,7 +101,7 @@ describe("GET /api/leagues", () => {
         },
         include: expect.objectContaining({
           owner: expect.objectContaining({
-            select: expect.objectContaining({ email: true }),
+            select: { id: true, name: true },
           }),
           _count: expect.objectContaining({
             select: expect.objectContaining({

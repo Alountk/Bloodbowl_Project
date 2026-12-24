@@ -169,7 +169,8 @@ describe("GET /api/leagues/[id]", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.status).toBe("started");
-    expect(body.ownerName).toBe("owner@test.local"); // falls back to email
+    expect(body.ownerName).toBeNull(); // never falls back to the email
+    expect(JSON.stringify(body)).not.toContain("owner@test.local");
     expect(body.teams).toHaveLength(1);
     expect(body.fixtures).toHaveLength(2);
     expect(body.fixtures[0].round).toBe(1);
@@ -435,8 +436,8 @@ describe("matchday fixture enrichment (pure functions)", () => {
     // `avatar` (adapter-issued value, null when absent so MatchCard shows
     // nothing beside the name fallback).
     expect(enriched.homeOwner).toEqual({ id: "user-1", name: "Coach A", avatar: null });
-    // Owner name falls back to email when no display name.
-    expect(enriched.awayOwner).toEqual({ id: "user-2", name: "b@x", avatar: null });
+    // No display name stays null: the email is never used as a name.
+    expect(enriched.awayOwner).toEqual({ id: "user-2", name: null, avatar: null });
     expect(enriched.proposals).toHaveLength(1);
     expect(enriched.winnerId).toBeNull();
   });
@@ -461,7 +462,7 @@ describe("matchday fixture enrichment (pure functions)", () => {
       name: "Coach A",
       avatar: "/uploads/avatars/u-1.webp",
     });
-    expect(enriched.awayOwner).toEqual({ id: "user-2", name: "b@x", avatar: null });
+    expect(enriched.awayOwner).toEqual({ id: "user-2", name: null, avatar: null });
   });
 
   it("maps a nested liveMatch row to the card-lite `live` snapshot, null when absent", () => {
@@ -616,7 +617,7 @@ describe("GET /api/leagues/[id] matchday enrichment", () => {
           homeTeam: {
             select: {
               id: true,
-              user: { select: { id: true, name: true, email: true, avatar: true } },
+              user: { select: { id: true, name: true, avatar: true } },
             },
           },
           liveMatch: {
