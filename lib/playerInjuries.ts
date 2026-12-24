@@ -36,3 +36,8 @@ export function injurySuspensionUpdate(
     alive: band === "dead" ? false : alive,
   };
 }
+
+/** Niggling injuries: only a serious injury (`grave`) leaves one. */
+export function nigglingCount(injuries: readonly string[] | undefined): number {
+  return injuries?.filter((kind) => kind === "grave").length ?? 0;
+}
