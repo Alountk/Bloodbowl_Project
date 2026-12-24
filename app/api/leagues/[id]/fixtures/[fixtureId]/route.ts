@@ -19,7 +19,7 @@ import {
   type SideFunds,
 } from "@/lib/rules/inducements";
 import { parsePreMatch, type PersistedPreMatch } from "@/lib/rules/preMatch";
-import { fieldedJourneymenOf, inducementPlanOf, matchBudgetOf, type TeamValueRow } from "@/lib/teamValue";
+import { fieldedJourneymenOf, inducementPlanOf, matchBudgetOf, matchTreasuryOf, type TeamValueRow } from "@/lib/teamValue";
 
 /** A persisted live event, serialized for the timeline (LM-10). */
 interface LiveEventDto {
@@ -321,6 +321,11 @@ interface MatchPlayerRow {
   valueBonus: number;
 }
 
+/** A team row carrying the gold it can spend, as the inducement plan reads it. */
+function fundsRow(team: TeamValueRow, startingTreasury: number | undefined, delta: number) {
+  return { ...team, treasury: matchTreasuryOf({ ...team, startingTreasury, treasury: delta }) };
+}
+
 /**
  * GET /api/leagues/[id]/fixtures/[fixtureId]
  * Returns a single fixture together with its persisted `MatchResult` snapshot
@@ -383,6 +388,7 @@ export async function GET(
           // Inducement plan (p. 94): read server-side only and STRIPPED from the
           // served team below — a team's treasury is never exposed here.
           treasury: true,
+          startingTreasury: true,
           user: { select: { id: true, name: true, email: true, avatar: true } },
           roster: true,
           // IND-2: the coaching JSON feeds the team-value derivation the
@@ -416,6 +422,7 @@ export async function GET(
           // Inducement plan (p. 94): read server-side only and STRIPPED from the
           // served team below — a team's treasury is never exposed here.
           treasury: true,
+          startingTreasury: true,
           user: { select: { id: true, name: true, email: true, avatar: true } },
           roster: true,
           // IND-2: the coaching JSON feeds the team-value derivation the
@@ -468,8 +475,9 @@ export async function GET(
   // The nested `liveMatch` is also stripped from `fixture` and surfaced as the
   // shared `live` DTO (D8/D13).
   const enriched = enrichFixture(fixture as never);
-  const { treasury: homeTreasury, ...homeTeam } = fixture.homeTeam as typeof fixture.homeTeam & { treasury?: number };
-  const { treasury: awayTreasury, ...awayTeam } = fixture.awayTeam as typeof fixture.awayTeam & { treasury?: number };
+  type Gold = { treasury?: number; startingTreasury?: number };
+  const { treasury: homeTreasury, startingTreasury: homeStart, ...homeTeam } = fixture.homeTeam as typeof fixture.homeTeam & Gold;
+  const { treasury: awayTreasury, startingTreasury: awayStart, ...awayTeam } = fixture.awayTeam as typeof fixture.awayTeam & Gold;
   const {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     homeTeam: _strippedHome,
@@ -515,8 +523,8 @@ export async function GET(
     const plan = inducementPlanOf(
       // A confirmed cart already left the treasury: add it back so the funds
       // shown are the ones the cart was bought with.
-      { ...(homeBudgetTeam as TeamValueRow), treasury: (homeTreasury ?? 0) + (carts.paid?.home ?? 0) },
-      { ...(awayBudgetTeam as TeamValueRow), treasury: (awayTreasury ?? 0) + (carts.paid?.away ?? 0) },
+      fundsRow(homeBudgetTeam as TeamValueRow, homeStart, (homeTreasury ?? 0) + (carts.paid?.home ?? 0)),
+      fundsRow(awayBudgetTeam as TeamValueRow, awayStart, (awayTreasury ?? 0) + (carts.paid?.away ?? 0)),
       {
         carts,
         done: { home: inducementsConfirmed(carts, "home"), away: inducementsConfirmed(carts, "away") },

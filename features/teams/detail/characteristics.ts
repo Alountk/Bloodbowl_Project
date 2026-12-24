@@ -9,7 +9,7 @@ function parseTarget(value: BaseAttributeValue): number | null {
 }
 
 /**
- * Renders an attribute value after `increases` increments. MA/ST and AV targets
+ * Renders an attribute value after `increases` increments (negative: points lost). MA/ST and AV targets
  * rise with an increase (6→7, 8+→9+); AG/PA targets drop (3+→2+). An
  * unincrementable base ("—") passes through unchanged.
  */
@@ -18,7 +18,7 @@ export function applyAttributeIncreases(
   base: BaseAttributeValue,
   increases: number,
 ): string {
-  if (increases <= 0) return String(base);
+  if (increases === 0) return String(base);
   const baseNum = parseTarget(base);
   if (baseNum === null) return String(base);
   if (attribute === "ma" || attribute === "st") return String(baseNum + increases);

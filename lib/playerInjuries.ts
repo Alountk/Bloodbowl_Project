@@ -1,3 +1,4 @@
+import type { PlayerAttribute } from "./rules/improvements";
 /**
  * RAU-12 next-match availability rules (BB2025): a player who suffers a
  * LASTING injury (apaleado, grave, permanent) in a match is unavailable for
@@ -35,4 +36,35 @@ export function injurySuspensionUpdate(
     missNextMatch: isLastingBand(band),
     alive: band === "dead" ? false : alive,
   };
+}
+
+/** Niggling injuries: only a serious injury (`grave`) leaves one. */
+export function nigglingCount(injuries: readonly string[] | undefined): number {
+  return injuries?.filter((kind) => kind === "grave").length ?? 0;
+}
+
+/**
+ * A persisted `Player.injuries` entry is `{ kind, attribute? }` (older data may
+ * hold the bare kind). `attribute` is the characteristic a permanent injury cut.
+ */
+type InjuryEntry = string | { kind?: unknown; attribute?: unknown } | null;
+
+export function injuryKinds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as InjuryEntry[])
+    .map((entry) => (typeof entry === "string" ? entry : entry?.kind))
+    .filter((kind): kind is string => typeof kind === "string");
+}
+
+const REDUCED_ATTRIBUTE: Record<string, PlayerAttribute> = { ar: "av", mv: "ma", ps: "pa", ag: "ag", st: "st" };
+
+/** How many points each characteristic has lost to permanent injuries. */
+export function attributeDecreases(raw: unknown): Partial<Record<PlayerAttribute, number>> {
+  const lost: Partial<Record<PlayerAttribute, number>> = {};
+  if (!Array.isArray(raw)) return lost;
+  for (const entry of raw as InjuryEntry[]) {
+    const attr = typeof entry === "object" ? REDUCED_ATTRIBUTE[String(entry?.attribute)] : undefined;
+    if (attr) lost[attr] = (lost[attr] ?? 0) + 1;
+  }
+  return lost;
 }

@@ -23,6 +23,7 @@
  * pre-live). `seq` remains monotonically increasing (LM-6).
  */
 
+import { matchActivePrayersFromRolls } from "@/lib/rules/inducements";
 import { Prisma, type LiveMatch, type LiveEvent, type Player } from "@prisma/client";
 import {
   beginMatch,
@@ -53,7 +54,7 @@ import {
 import { eventAuthorSide, isAckableKind } from "./livePhase";
 import { buildKickoffEvents, type BuildKickoffEventsInput } from "./kickoff";
 import { maybeCloseLeague } from "./standings";
-import { computeWinnings, preMatchFanFactor, rollPostMatchFanFactor, type MatchOutcome, type FanFactorDirection } from "@/lib/rules";
+import { computeWinnings, recordedAttendanceFf, preMatchFanFactor, rollPostMatchFanFactor, type MatchOutcome, type FanFactorDirection } from "@/lib/rules";
 import { rollD3, rollD6 } from "@/lib/random";
 import { clearSuspensionUpdate, injurySuspensionUpdate, isLastingBand } from "@/lib/playerInjuries";
 import {
@@ -73,6 +74,7 @@ import {
   type SnapshotSideLike,
 } from "./liveResolve";
 import { DEFAULT_COACHING, isCoachingStaff, type PlayerEntry } from "@/features/teams/types";
+import { dedicatedFansUpdate } from "@/features/teams/roster";
 import { getRaceById } from "@/features/teams/data/races";
 import {
   MAX_PLAYERS,
@@ -94,7 +96,15 @@ import {
   type PreMatchResult,
   preMatchWeather,
 } from "./rules/preMatch";
-import { currentTeamValue, fieldedJourneymenOf, inducementPlanOf, inducementTreasuryCost, matchBudgetOf } from "./teamValue";
+import {
+  currentTeamValue,
+  fieldedJourneymenOf,
+  inducementPlanOf,
+  inducementTreasuryCost,
+  matchBudgetOf,
+  matchTreasuryOf,
+  type TeamValueRow,
+} from "./teamValue";
 import {
   emptyPersistedInducements,
   inducementsConfirmed,
@@ -123,6 +133,8 @@ export interface StoreTx {
     }): Promise<{ winnings: Prisma.JsonValue | null } | null>;
   };
   liveEvent: {
+    /** The kickoff `fan_factor` row, read by the finish-time winnings. */
+    findFirst(args: Prisma.LiveEventFindFirstArgs): Promise<LiveEvent | null>;
     create(args: Prisma.LiveEventCreateArgs): Promise<LiveEvent>;
     /** RAU-49: appends the home+away mvp events (LM-mvp parity) and resolves the
      * next event seq in the same transaction as the resolve write. */
@@ -151,6 +163,7 @@ export interface StoreTx {
         /** RAU-14: the hire command reads the team's treasury for the balance
          * guard + the paid decrement. */
         treasury: true;
+        startingTreasury: true;
         players: {
           select: { rosterPlayerId: true; valueBonus: true; alive: true; missNextMatch: true };
         };
@@ -162,6 +175,7 @@ export interface StoreTx {
         roster: Prisma.JsonValue | null;
         coaching: Prisma.JsonValue | null;
         treasury: number;
+        startingTreasury?: number;
         players: { rosterPlayerId: string; valueBonus: number; alive: boolean; missNextMatch: boolean }[];
       }[]
     >;
@@ -410,23 +424,39 @@ async function computeLiveWinnings(
       roster: true,
       coaching: true,
       treasury: true,
+      startingTreasury: true,
       players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
     },
   });
   const byId = new Map(teams.map((team) => [team.id, team]));
 
+  // The attendance rolled at kickoff (p. 103) stands; a match without the
+  // recorded event rolls it here.
+  const recorded = await tx.liveEvent.findFirst({
+    where: { liveMatchId: input.liveMatchId, kind: "fan_factor" },
+    select: { payload: true },
+  });
+
   const roll = deps.rollD3 ?? rollD3;
-  const preHomeFf = preMatchFanFactor({
+  const preHomeFf = recordedAttendanceFf(recorded?.payload, "home") ?? preMatchFanFactor({
     roll3: roll(),
     dedicatedFans: dedicatedFansOf(byId.get(fixture.homeTeamId)?.coaching ?? null),
   });
-  const preAwayFf = preMatchFanFactor({
+  const preAwayFf = recordedAttendanceFf(recorded?.payload, "away") ?? preMatchFanFactor({
     roll3: roll(),
     dedicatedFans: dedicatedFansOf(byId.get(fixture.awayTeamId)?.coaching ?? null),
   });
 
   const homeScore = input.finalScore?.homeScore ?? input.next.homeScore;
   const awayScore = input.finalScore?.awayScore ?? input.next.awayScore;
+
+  // Rulebook p. 101 (conceding): the conceding team earns nothing; the rival
+  // earns the FULL attendance plus 10k per touchdown. `finalScore` is only ever
+  // passed by a concession, where the conceding side's score is 0.
+  if (input.finalScore) {
+    const full = (tds: number) => (tds > 0 ? (preHomeFf + preAwayFf + tds) * 10000 : 0);
+    return { home: full(homeScore), away: full(awayScore) };
+  }
 
   return {
     home: computeWinnings({
@@ -1004,6 +1034,7 @@ export async function purchaseInducements(
         roster: true,
         coaching: true,
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -1017,7 +1048,7 @@ export async function purchaseInducements(
     // to 50.000 of its treasury. Everything is derived server-side from the
     // persisted rows and carts, never from client input (IND-2). Equal values →
     // nobody may spend treasury; a confirmed cart is locked.
-    const plan = inducementPlanOf(homeTeam, awayTeam, {
+    const plan = inducementPlanOf(withFunds(homeTeam), withFunds(awayTeam), {
       carts: current,
       done: { home: inducementsConfirmed(current, "home"), away: inducementsConfirmed(current, "away") },
       fielded: {
@@ -1100,6 +1131,11 @@ export interface ConfirmInducementsInput {
   now: number;
 }
 
+/** The row as the inducement plan reads it: `treasury` = the spendable gold. */
+function withFunds<T extends TeamValueRow & { treasury: number; startingTreasury?: number }>(team: T): T {
+  return { ...team, treasury: matchTreasuryOf(team) };
+}
+
 /**
  * The side's «done choosing» for the ready-phase inducement purchase (p. 94
  * order). Locks that side's cart: the lower-value side's petty cash depends on
@@ -1133,6 +1169,7 @@ export async function confirmInducements(
         roster: true,
         coaching: true,
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -1145,7 +1182,7 @@ export async function confirmInducements(
       home: inducementsConfirmed(current, "home"),
       away: inducementsConfirmed(current, "away"),
     };
-    const plan = inducementPlanOf(homeTeam, awayTeam, {
+    const plan = inducementPlanOf(withFunds(homeTeam), withFunds(awayTeam), {
       carts: current,
       done,
       fielded: {
@@ -1164,7 +1201,7 @@ export async function confirmInducements(
     if (treasuryCost > 0) {
       const teamId = input.side === "home" ? input.homeTeamId : input.awayTeamId;
       const paid = await tx.team.updateMany({
-        where: { id: teamId, treasury: { gte: treasuryCost } },
+        where: { id: teamId, treasury: (input.side === "home" ? homeTeam : awayTeam).treasury },
         data: { treasury: { decrement: treasuryCost } },
       });
       if (paid.count === 0) {
@@ -1469,8 +1506,9 @@ export async function acceptConcedeLiveMatch(
   }
   const isHome = input.side === "home";
   const winnerTeamId = isHome ? input.homeTeamId : input.awayTeamId;
-  const homeScore = isHome ? 2 : 0;
-  const awayScore = isHome ? 0 : 2;
+  // Rulebook p. 101: 2-0, or X-0 when the winner had already scored more.
+  const homeScore = isHome ? Math.max(2, current.homeScore) : 0;
+  const awayScore = isHome ? 0 : Math.max(2, current.awayScore);
   const nextSeq = await persistAndPublish(
     {
       liveMatchId: row.id,
@@ -1997,6 +2035,7 @@ async function assertValidSideNomination(
       roster: true,
       coaching: true,
       treasury: true,
+      startingTreasury: true,
       players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
     },
   });
@@ -2070,6 +2109,7 @@ export async function rollLiveMvp(
         roster: true,
         coaching: true,
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -2260,6 +2300,7 @@ export async function resolveLiveMatch(
         roster: true,
         coaching: true,
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -2340,8 +2381,9 @@ export async function resolveLiveMatch(
 
     // PE: derived from the persisted events + the MJP grant (+4 upsert).
     const events = resolveEventsOf((row as { events?: unknown[] }).events ?? []);
-    const homeAwards = addMvpPe(deriveLivePeAwards(events).home, homeMvp);
-    const awayAwards = addMvpPe(deriveLivePeAwards(events).away, awayMvp);
+    const prayers = matchActivePrayersFromRolls(parsePrayerRolls(row.prayerRolls));
+    const homeAwards = addMvpPe(deriveLivePeAwards(events, prayers).home, homeMvp);
+    const awayAwards = addMvpPe(deriveLivePeAwards(events, prayers).away, awayMvp);
 
     // Casualties: the server-derived bands persisted at confirm, never re-rolled.
     const casualties = casualtyVictimsFromEvents(events);
@@ -2471,7 +2513,7 @@ export async function resolveLiveMatch(
       const current = isCoachingStaff(coaching) ? coaching : DEFAULT_COACHING;
       await tx.team.updateMany({
         where: { id: teamId },
-        data: { coaching: { ...current, dedicatedFans } as never },
+        data: dedicatedFansUpdate(current, dedicatedFans) as never,
       });
     };
     await applyDedicatedFans(input.homeTeamId, homeTeam.coaching, postHomeFf);
@@ -2559,6 +2601,7 @@ async function runWizardClose(
       roster: true,
       coaching: true,
       treasury: true,
+      startingTreasury: true,
       players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
     },
   });
@@ -2623,8 +2666,9 @@ async function runWizardClose(
 
   const winnings = parseWinningsJson(row.winnings) ?? { home: 0, away: 0 };
   const events = resolveEventsOf((row as { events?: unknown[] }).events ?? []);
-  const homeAwards = addMvpPe(deriveLivePeAwards(events).home, homeMvp);
-  const awayAwards = addMvpPe(deriveLivePeAwards(events).away, awayMvp);
+  const prayers = matchActivePrayersFromRolls(parsePrayerRolls(row.prayerRolls));
+  const homeAwards = addMvpPe(deriveLivePeAwards(events, prayers).home, homeMvp);
+  const awayAwards = addMvpPe(deriveLivePeAwards(events, prayers).away, awayMvp);
   const casualties = casualtyVictimsFromEvents(events);
 
   const pettyCash = computePettyCash(
@@ -2790,7 +2834,7 @@ async function persistResolveCasualties(
     await tx.player.updateMany({
       where: { teamId, rosterPlayerId: c.rosterPlayerId },
       data: {
-        injuries: [...injuries, { kind: c.band }] as never,
+        injuries: [...injuries, { kind: c.band, ...(c.attribute ? { attribute: c.attribute } : {}) }] as never,
         ...injurySuspensionUpdate(c.band, row.alive),
       },
     });
@@ -2913,6 +2957,7 @@ export async function hireJourneymanLiveMatch(
         roster: true,
         coaching: true,
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -2929,7 +2974,7 @@ export async function hireJourneymanLiveMatch(
     // RAU-52: the hire is PAID in CASH from the treasury (after the match
     // winnings were collected at resolve) — the guard is the affordability of
     // the lineman cost against the treasury itself.
-    if (lineman.cost > team.treasury) {
+    if (lineman.cost > matchTreasuryOf(team)) {
       throw Object.assign(new Error("not enough treasury"), { status: 409 });
     }
 
@@ -3177,6 +3222,7 @@ export async function resolutionFanRoll(
         roster: true,
         coaching: true,
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -3215,7 +3261,7 @@ export async function resolutionFanRoll(
     const coaching = isCoachingStaff(team.coaching) ? team.coaching : DEFAULT_COACHING;
     await tx.team.updateMany({
       where: { id: input.teamId },
-      data: { coaching: { ...coaching, dedicatedFans: fans.after } as never },
+      data: dedicatedFansUpdate(coaching, fans.after) as never,
     });
 
     const next: ResolutionState = {
@@ -3411,7 +3457,7 @@ async function persistSideCasualtyOutcomes(
     await tx.player.updateMany({
       where: { teamId, rosterPlayerId: c.rosterPlayerId },
       data: {
-        injuries: [...injuries, { kind: c.band }] as never,
+        injuries: [...injuries, { kind: c.band, ...(c.attribute ? { attribute: c.attribute } : {}) }] as never,
         ...injurySuspensionUpdate(c.band, row.alive),
       },
     });

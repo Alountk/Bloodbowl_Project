@@ -1,5 +1,6 @@
 "use client";
 
+import { nigglingCount } from "@/lib/playerInjuries";
 import { Fragment, useMemo, useState } from "react";
 import type { PlayerEntry, PlayerProgressionCore, Race, Team } from "../types";
 import { translateRole } from "../roster-table/RosterTable";
@@ -199,7 +200,8 @@ export function TeamRosterTable({
               const baseCost = positional?.cost ?? 0;
               const bonus = core?.valueBonus ?? 0;
               const dead = core != null && !core.alive;
-              const injured = (core?.injuries?.length ?? 0) > 0 && !dead;
+              // A Badly Hurt (`bruise`) leaves nothing behind.
+              const injured = (core?.injuries?.some((kind) => kind !== "bruise") ?? false) && !dead;
               // RAU-12: a lasting-band casualty keeps the player out of the NEXT
               // match — distinct from the dead row (they WILL come back).
               const missNext = core?.missNextMatch ?? false;
@@ -303,7 +305,7 @@ export function TeamRosterTable({
                       const base = positional
                         ? { ma: positional.ma, st: positional.st, ag: positional.ag, pa: positional.pa, av: positional.av }[attr]
                         : "—";
-                      const display = applyAttributeIncreases(attr, base, core?.attributeIncreases?.[attr] ?? 0);
+                      const display = applyAttributeIncreases(attr, base, (core?.attributeIncreases?.[attr] ?? 0) - (core?.attributeDecreases?.[attr] ?? 0));
                       const better = display !== String(base) && isAttributeBetter(attr, base, display);
                       const worse = display !== String(base) && !better;
                       return (
@@ -345,9 +347,9 @@ export function TeamRosterTable({
                     )}
                   </td>
                   <td className="px-2 py-1.5 text-center" data-testid={`ni-${entry.id}`}>
-                    {(core?.injuries?.length ?? 0) > 0 ? (
+                    {nigglingCount(core?.injuries) > 0 ? (
                       <span className="font-extrabold text-warning-deep" title={t("detail.tbl.injured")}>
-                        🩹x{core?.injuries?.length ?? 0}
+                        🩹x{nigglingCount(core?.injuries)}
                       </span>
                     ) : (
                       <span>·</span>

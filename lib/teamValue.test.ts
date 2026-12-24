@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getRaceById } from "@/features/teams/data/races";
-import { currentTeamValue, inducementPlanOf, inducementsPending, inducementTreasuryCost, matchBudgetOf, type TeamValueRow } from "./teamValue";
+import { currentTeamValue, inducementPlanOf, matchTreasuryOf, inducementsPending, inducementTreasuryCost, matchBudgetOf, type TeamValueRow } from "./teamValue";
 
 function roster(raceId: string, positionalKey: string, count: number) {
   return Array.from({ length: count }, (_, i) => ({ id: `${raceId}-${i}`, name: `P${i}`, positionalKey }));
@@ -143,5 +143,21 @@ describe("inducementTreasuryCost — what a confirmed cart takes from the treasu
 
   it("equal values: nothing is paid", () => {
     expect(inducementTreasuryCost({ kind: "empate", potencial: 0, spent: 0, restante: 0 })).toBe(0);
+  });
+});
+
+describe("matchTreasuryOf — the gold a team can actually spend", () => {
+  const entries = roster("human", "lineman", 11);
+  const cost = 11 * lineman("human", "lineman");
+
+  // `treasury` is the accumulated delta, 0 on a brand-new team.
+  it("is the unspent starting treasury plus the accumulated delta", () => {
+    const row = { ...team("human", entries), startingTreasury: 1_000_000, treasury: 0 };
+    expect(matchTreasuryOf(row)).toBe(1_000_000 - cost);
+    expect(matchTreasuryOf({ ...row, treasury: -20_000 })).toBe(1_000_000 - cost - 20_000);
+  });
+
+  it("never goes below zero", () => {
+    expect(matchTreasuryOf({ ...team("human", entries), startingTreasury: 0, treasury: 0 })).toBe(0);
   });
 });
