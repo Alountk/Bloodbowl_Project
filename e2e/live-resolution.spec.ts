@@ -966,13 +966,13 @@ test("RAU-13: a <11 lineup gets Journeymen (notice + selectable FAB + earned PE 
     const progBody = (await prog.json()) as {
       rosterPlayerId: string;
       pe: number;
-      injuries: { kind: string }[];
+      injuries: string[];
       missNextMatch: boolean;
     }[];
     const hiredRow = progBody.find((p) => p.rosterPlayerId === hiredEntry.id);
     expect(hiredRow).toBeDefined();
     expect(hiredRow!.pe).toBe(3);
-    expect(hiredRow!.injuries.some((i) => i.kind === "apaleado")).toBe(true);
+    expect(hiredRow!.injuries).toContain("apaleado");
     expect(hiredRow!.missNextMatch).toBe(true);
     // The let-go journeyman never became a Player row and no synthetic id ever
     // does (the hired one carries the NEW roster id).
