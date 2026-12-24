@@ -425,3 +425,10 @@ describe("TeamDetailViewV2", () => {
     expect(sources).toContain(path.join("v2", "RosterV2.tsx"));
   });
 });
+
+describe("TeamDetailViewV2 — dedicated fans line", () => {
+  it("says the first dedicated fan comes with the team", () => {
+    render(<TeamDetailViewV2 team={baseTeam} race={humanRace} />);
+    expect(screen.getByTestId("ui-v2-coaching").textContent).toContain("empieza en 1");
+  });
+});
