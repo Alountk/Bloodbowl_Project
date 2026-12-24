@@ -1,3 +1,5 @@
+import { formatRulebookCost } from "@/features/teams/format";
+import { computeRosterCostFromPlayers, computeCoachingCost } from "@/features/teams/roster";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync, readdirSync } from "node:fs";
@@ -60,7 +62,7 @@ function progressionFor3(): Record<string, PlayerProgressionCore> {
       pe: 10,
       skills: ["block"],
       valueBonus: 20_000,
-      injuries: ["cabeza rota"],
+      injuries: ["grave"],
       attributeIncreases: { st: 1 },
       stats: { casualties: 2, mvp: 1 },
     },
@@ -112,6 +114,30 @@ describe("TeamDetailViewV2", () => {
       "North Reikland League",
     );
     expect(screen.getByTestId("ui-v2-ready-badge").textContent).toBe("Equipo listo");
+  });
+
+  // Team value is players + staff + skill value: gold in the bank is not value,
+  // and the figure has to match the team list.
+  it("shows the team value without the treasury", () => {
+    render(<TeamDetailViewV2 team={threePlayerTeam} race={humanRace} progression={progressionFor3()} />);
+
+    const value =
+      computeRosterCostFromPlayers(humanRace, threePlayerTeam.roster) +
+      computeCoachingCost(humanRace, threePlayerTeam.coaching) +
+      20_000; // p1's skill value bonus
+    expect(screen.getByTestId("ui-v2-tv").textContent).toBe(`TV: ${formatRulebookCost(value)}`);
+  });
+
+  // Only a serious injury leaves a niggling injury; a Badly Hurt has no
+  // lasting effect and a Seriously Hurt only costs the next match.
+  it("counts only niggling injuries in the NI column", () => {
+    const progression = progressionFor3();
+    progression.p1 = { ...progression.p1, injuries: ["bruise", "apaleado", "grave", "permanent"] };
+    progression.p2 = { ...progression.p2, injuries: ["bruise"] };
+    render(<TeamDetailViewV2 team={threePlayerTeam} race={humanRace} progression={progression} />);
+
+    expect(screen.getAllByTestId("ui-v2-ni-p1")[0].textContent).toContain("x1");
+    expect(screen.getAllByTestId("ui-v2-ni-p2")[0].textContent).not.toContain("🩹");
   });
 
   it("mounts every ui-v2-* section marker and no legacy testid at all", () => {
@@ -430,5 +456,16 @@ describe("TeamDetailViewV2 — dedicated fans line", () => {
   it("says the first dedicated fan comes with the team", () => {
     render(<TeamDetailViewV2 team={baseTeam} race={humanRace} />);
     expect(screen.getByTestId("ui-v2-coaching").textContent).toContain("empieza en 1");
+  });
+});
+
+describe("TeamDetailViewV2 — permanent injuries", () => {
+  it("lowers the characteristic a permanent injury reduced", () => {
+    const progression = progressionFor3();
+    const before = humanRace.positionals.find((p) => p.key === threePlayerTeam.roster[0].positionalKey)!.ma;
+    progression.p1 = { ...progression.p1, injuries: ["permanent"], attributeDecreases: { ma: 1 } };
+    render(<TeamDetailViewV2 team={threePlayerTeam} race={humanRace} progression={progression} />);
+
+    expect(screen.getAllByTestId("ui-v2-attr-p1-ma")[0].textContent).toBe(`↓${Number(before) - 1}`);
   });
 });

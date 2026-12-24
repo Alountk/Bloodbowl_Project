@@ -38,7 +38,7 @@ import {
 } from "@/lib/liveStore";
 import { inducementsConfirmed, parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
 import { parsePreMatch, preMatchComplete } from "@/lib/rules/preMatch";
-import { fieldedJourneymenOf, inducementPlanOf, inducementsPending } from "@/lib/teamValue";
+import { fieldedJourneymenOf, inducementPlanOf, inducementsPending, matchTreasuryOf } from "@/lib/teamValue";
 import {
   applyEndTurn,
   applyTD,
@@ -221,6 +221,22 @@ async function loadFixtureGate(
   };
 }
 
+/** The post-match commands that build the acta. Each store operation requires a
+ * finished live match and refuses an already reported fixture. */
+const CLOSING_COMMANDS = new Set<string>([
+  "nominateMvp",
+  "drawMvp",
+  "rollMvp",
+  "resolveMatch",
+  "resolutionWinningsSeen",
+  "resolutionFanRoll",
+  "resolutionAdvance",
+  "resolutionMvpConfirm",
+  "resolutionMvpReveal",
+  "resolutionCasualtiesDone",
+  "resolutionJourneymenDone",
+]);
+
 /** The team's dedicated-fans characteristic (coaching.dedicatedFans), used as
  * the fan-factor `base` (D4, LM-22). Result-route `dedicatedFansOf` precedent. */
 function dedicatedFansOf(coaching: unknown): number {
@@ -269,6 +285,7 @@ async function materializeTeamRosters(
     select: {
       id: true,
       treasury: true,
+      startingTreasury: true,
       coaching: true,
       roster: true,
       // The inducement gate (p. 94) derives each side's current value.
@@ -280,9 +297,10 @@ async function materializeTeamRosters(
     const roster = Array.isArray(team.roster) ? (team.roster as unknown as PlayerEntry[]) : [];
     await ensurePlayersForTeam(team.id, roster);
   }
-  return teams.map(({ id, treasury, coaching, raceId, roster, players }) => ({
+  return teams.map(({ id, treasury, startingTreasury, coaching, raceId, roster, players }) => ({
     id,
     treasury,
+    startingTreasury,
     coaching,
     raceId,
     roster,
@@ -1008,7 +1026,10 @@ export async function POST(
   // decision, which for the season's LAST fixture happens AFTER the resolve
   // finished the league atomically. The hire mutates only the team roster /
   // treasury and the persisted journeymen list, never the league or the result.
-  if (ctx.league.status === "finished" && command.type !== "hireJourneyman") {
+  // EXCEPTION: conceding the season's last fixture finishes the league BEFORE
+  // the acta exists; its closing commands stay open until it is reported.
+  const closingUnreported = ctx.result == null && CLOSING_COMMANDS.has(command.type);
+  if (ctx.league.status === "finished" && command.type !== "hireJourneyman" && !closingUnreported) {
     return Response.json({ error: "League is finished" }, { status: 409 });
   }
 
@@ -1137,13 +1158,13 @@ export async function POST(
         turnNumber: 1,
         home: {
           teamId: ctx.homeTeamId,
-          treasury: home?.treasury ?? 0,
+          treasury: home ? matchTreasuryOf(home) : 0,
           dedicatedFans: dedicatedFansOf(home?.coaching),
           playedBefore: homePlayed,
         },
         away: {
           teamId: ctx.awayTeamId,
-          treasury: away?.treasury ?? 0,
+          treasury: away ? matchTreasuryOf(away) : 0,
           dedicatedFans: dedicatedFansOf(away?.coaching),
           playedBefore: awayPlayed,
         },

@@ -73,6 +73,7 @@ function makeDeps(updateCount: number, rollD3?: () => number): {
   liveMatchCreate: ReturnType<typeof vi.fn>;
   liveMatchFindFirst: ReturnType<typeof vi.fn>;
   liveMatchFindUnique: ReturnType<typeof vi.fn>;
+  liveEventFindFirst: ReturnType<typeof vi.fn>;
   liveMatchDeleteMany: ReturnType<typeof vi.fn>;
   liveMatchFindMany: ReturnType<typeof vi.fn>;
   teamUpdateMany: ReturnType<typeof vi.fn>;
@@ -86,6 +87,7 @@ function makeDeps(updateCount: number, rollD3?: () => number): {
 } {
   const updateMany = vi.fn().mockResolvedValue({ count: updateCount });
   const liveEventCreate = vi.fn().mockResolvedValue({ id: "ev-1" });
+  const liveEventFindFirst = vi.fn().mockResolvedValue(null);
   const liveMatchCreate = vi.fn();
   const liveMatchFindFirst = vi.fn().mockResolvedValue(null);
   // RAU-44 default finish-tx reads: no persisted winnings yet, a known fixture,
@@ -106,7 +108,7 @@ function makeDeps(updateCount: number, rollD3?: () => number): {
   const publish = vi.fn();
   const tx = {
     liveMatch: { updateMany, create: liveMatchCreate, findUnique: liveMatchFindUnique, deleteMany: liveMatchDeleteMany },
-    liveEvent: { create: liveEventCreate },
+    liveEvent: { create: liveEventCreate, findFirst: liveEventFindFirst },
     team: { updateMany: teamUpdateMany, findMany: teamFindMany },
     fixture: { update: fixtureUpdate, findMany: fixtureFindMany, findUnique: fixtureFindUnique },
     league: { findUnique: leagueFindUnique, update: leagueUpdate },
@@ -127,6 +129,7 @@ function makeDeps(updateCount: number, rollD3?: () => number): {
     deps,
     updateMany,
     liveEventCreate,
+    liveEventFindFirst,
     liveMatchCreate,
     liveMatchFindFirst,
     liveMatchFindUnique,
@@ -1341,6 +1344,38 @@ describe("acceptConcedeLiveMatch — finishes the match and awards the victory i
     });
   });
 
+  // Rulebook p. 101: the conceding team earns nothing; the rival earns the FULL
+  // attendance (both fan factors, not halved) plus 10k per touchdown.
+  it("pays the winner the full attendance plus TDs and the conceding team nothing", async () => {
+    const { deps, liveMatchFindFirst, updateMany } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(pendingRow);
+
+    await acceptConcedeLiveMatch(
+      { liveMatchId: "lm-1", fixtureId: "f-1", side: "away", homeTeamId: "home-t", awayTeamId: "away-t", leagueId: "l-1", now: 2000 },
+      { ...deps, rollD3: () => 2 },
+    );
+
+    // FF home 2+2, away 2+1 → 7 attendance + 2 walkover TDs.
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ winnings: { home: 0, away: 90000 } }) }),
+    );
+  });
+
+  it("keeps the winner's own touchdowns when it had already scored more than two", async () => {
+    const { deps, liveMatchFindFirst, fixtureUpdate } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue({ ...pendingRow, homeScore: 1, awayScore: 3 });
+
+    await acceptConcedeLiveMatch(
+      { liveMatchId: "lm-1", fixtureId: "f-1", side: "away", homeTeamId: "home-t", awayTeamId: "away-t", leagueId: "l-1", now: 2000 },
+      deps,
+    );
+
+    expect(fixtureUpdate).toHaveBeenCalledWith({
+      where: { id: "f-1" },
+      data: { winnerId: "away-t", homeScore: 0, awayScore: 3 },
+    });
+  });
+
   it("closes the season when the conceded fixture is the LAST one (RAU-40)", async () => {
     const { deps, liveMatchFindFirst, fixtureFindMany, leagueFindUnique, leagueUpdate } = makeDeps(1);
     liveMatchFindFirst.mockResolvedValue(pendingRow);
@@ -1694,6 +1729,7 @@ describe("RAU-44 — finish-time live winnings persisted by persistAndPublish", 
         coaching: true,
         // RAU-14: the shared select now reads the treasury too (hire balance).
         treasury: true,
+        startingTreasury: true,
         players: { select: { rosterPlayerId: true, valueBonus: true, alive: true, missNextMatch: true } },
       },
     });
@@ -1748,14 +1784,30 @@ describe("RAU-44 — finish-time live winnings persisted by persistAndPublish", 
 
     // home FF = 2 + 2 = 4; away FF = 1 + 1 = 2. AWAY accepts → AWAY wins the
     // walkover 0-2, and the walkover scoreboard drives the winnings even though
-    // the live state's own scoreboard stays 0-0 on a concede:
-    // away = ((2+4)/2 + 2 + 0) × 10k = 50k; home = ((4+2)/2 + 0 + 0) × 10k = 30k.
+    // the live state's own scoreboard stays 0-0 on a concede (p. 101):
+    // away = (4 + 2 + 2) × 10k = 80k; the conceding home team earns nothing.
     expect(updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "lm-1", seq: 8 },
-        data: expect.objectContaining({ seq: 9, status: "finished", winnings: { home: 30000, away: 50000 } }),
+        data: expect.objectContaining({ seq: 9, status: "finished", winnings: { home: 0, away: 80000 } }),
       }),
     );
+  });
+
+  // The attendance is the one rolled at kickoff (the feed shows it and the acta
+  // reports it): re-rolling 1D3 here announced a different figure.
+  it("uses the recorded kickoff attendance instead of rolling a new one", async () => {
+    const { deps, updateMany, liveEventFindFirst } = makeDeps(1);
+    liveEventFindFirst.mockResolvedValue({ payload: { home: { total: 3 }, away: { total: 2 } } });
+
+    await applyTransition(
+      { liveMatchId: "lm-1", fixtureId: "f-1", current: fakeRow(), next: finishedNext(), now: 2000 },
+      { ...deps, rollD3: () => 3 },
+    );
+
+    const { winnings } = updateMany.mock.calls[0][0].data;
+    const { homeScore, awayScore } = finishedNext();
+    expect(winnings).toEqual({ home: (2.5 + homeScore) * 10000, away: (2.5 + awayScore) * 10000 });
   });
 
   it("does NOT recompute or overwrite already-persisted winnings (idempotent)", async () => {
@@ -1984,7 +2036,7 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
       data: { inducements: { home: [{ id: "bribes", count: 2 }], away: [] }, prayerRolls: Prisma.JsonNull, seq: 6 },
     });
     // Over its own treasury is still rejected.
-    teamFindMany.mockResolvedValue([{ ...orcTeam, treasury: 50_000 }, goblinTeam]);
+    teamFindMany.mockResolvedValue([{ ...orcTeam, startingTreasury: 8 * 50_000, treasury: 50_000 }, goblinTeam]);
     await expect(
       purchaseInducements({ ...baseInput, side: "home", items: [{ id: "bribes", count: 1 }] }, deps),
     ).rejects.toMatchObject({ status: 400 });
@@ -2195,8 +2247,8 @@ describe("confirmInducements — the side's «done choosing» (p. 94 order)", ()
   const zeroCoaching = { rerolls: 0, dedicatedFans: 1, assistantCoaches: 0, cheerleaders: 0, apothecary: false };
   const linemen = (prefix: string, n: number) =>
     Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, name: `${prefix}${i}`, positionalKey: "lineman" }));
-  const high = { id: "home-t", raceId: "human", roster: linemen("h", 11), coaching: zeroCoaching, treasury: 500_000, players: [] };
-  const low = { id: "away-t", raceId: "human", roster: linemen("a", 11).slice(0, 8), coaching: zeroCoaching, treasury: 500_000, players: [] };
+  const high = { id: "home-t", raceId: "human", roster: linemen("h", 11), coaching: zeroCoaching, startingTreasury: 550_000, treasury: 500_000, players: [] };
+  const low = { id: "away-t", raceId: "human", roster: linemen("a", 11).slice(0, 8), coaching: zeroCoaching, startingTreasury: 400_000, treasury: 500_000, players: [] };
   const input = { fixtureId: "f-1", homeTeamId: "home-t", awayTeamId: "away-t", side: "home" as const, now: 2000 };
   const noJourneymen = { home: [], away: [] };
   const row = (seq: number, inducements: unknown = null) => ({ ...readyRow(seq, inducements), journeymen: noJourneymen });
@@ -2241,14 +2293,29 @@ describe("confirmInducements — the side's «done choosing» (p. 94 order)", ()
     liveMatchFindFirst.mockResolvedValue(row(5, { home: [{ id: "bribes", count: 2 }], away: [] }));
     teamFindMany.mockResolvedValue([high, low]);
     await confirmInducements(input, deps);
-    // Guarded: the decrement only applies while the treasury still covers it.
+    // Guarded: the decrement only applies if the treasury is unchanged since it
+    // was read (`treasury` is a signed delta, so it cannot be compared to a cost).
     expect(teamUpdateMany).toHaveBeenCalledWith({
-      where: { id: "home-t", treasury: { gte: 200_000 } },
+      where: { id: "home-t", treasury: 500_000 },
       data: { treasury: { decrement: 200_000 } },
     });
   });
 
-  it("409s (no flag, no publish) when the treasury no longer covers the cart", async () => {
+  it("a new team pays its cart out of the unspent starting treasury (delta 0)", async () => {
+    const { deps, liveMatchFindFirst, teamFindMany, teamUpdateMany } = makeDeps(1);
+    liveMatchFindFirst.mockResolvedValue(row(5, { home: [{ id: "bribes", count: 2 }], away: [] }));
+    teamFindMany.mockResolvedValue([
+      { ...high, startingTreasury: 1_000_000, treasury: 0 },
+      { ...low, startingTreasury: 1_000_000, treasury: 0 },
+    ]);
+    await confirmInducements(input, deps);
+    expect(teamUpdateMany).toHaveBeenCalledWith({
+      where: { id: "home-t", treasury: 0 },
+      data: { treasury: { decrement: 200_000 } },
+    });
+  });
+
+  it("409s (no flag, no publish) when the treasury changed since it was read", async () => {
     const { deps, liveMatchFindFirst, teamFindMany, teamUpdateMany, publish } = makeDeps(1);
     teamUpdateMany.mockResolvedValue({ count: 0 });
     liveMatchFindFirst.mockResolvedValue(row(5, { home: [{ id: "bribes", count: 2 }], away: [] }));
@@ -2270,7 +2337,7 @@ describe("confirmInducements — the side's «done choosing» (p. 94 order)", ()
     expect(cost).toBeGreaterThan(0);
     expect(cost).toBeLessThanOrEqual(50_000);
     expect(teamUpdateMany).toHaveBeenCalledWith({
-      where: { id: "away-t", treasury: { gte: cost } },
+      where: { id: "away-t", treasury: 500_000 },
       data: { treasury: { decrement: cost } },
     });
     // The amount is persisted so the fixture GET can add it back for display.

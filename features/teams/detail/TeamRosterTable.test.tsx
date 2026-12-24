@@ -40,7 +40,7 @@ function progressionFor(overrides: Partial<PlayerProgressionCore> = {}): Record<
       valueBonus: 20_000,
       alive: true,
       missNextMatch: false,
-      injuries: ["cabeza rota"],
+      injuries: ["grave"],
       attributeIncreases: { st: 1 },
       stats: { casualties: 2, mvp: 1 },
       ...overrides,
@@ -143,7 +143,7 @@ describe("TeamRosterTable", () => {
       <TeamRosterTable
         team={baseTeam}
         race={humanRace}
-        progression={progressionFor({ injuries: ["cabeza rota", "grave"] })}
+        progression={progressionFor({ injuries: ["grave", "grave"] })}
       />,
     );
     expect(screen.getByTestId("ni-p1").textContent).toContain("🩹x2");

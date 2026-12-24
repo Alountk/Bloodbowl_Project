@@ -80,8 +80,12 @@ export function TeamDetailViewV2({
   const treasury = computeSpendableBalance(team, race);
   const coachingItems = computeCoachingCostItems(race, team.coaching);
   const leagueLabel = team.leagueId ? (leagueName ?? t("detail.sinLiga")) : t("detail.sinLiga");
-  // Team value badge: players + sideline staff + available gold.
-  const teamValue = rosterCost + coachingCost + treasury;
+  // Team value badge: players + sideline staff + skill value. Gold in the bank
+  // is not team value (same figure as the team list and the legacy card).
+  const teamValue =
+    rosterCost +
+    coachingCost +
+    team.roster.reduce((sum, entry) => sum + (progression?.[entry.id]?.valueBonus ?? 0), 0);
 
   // Progresión summary: plantilla PE (progression rows, or the served read-only
   // projection), dead count and miss-next-match count.
