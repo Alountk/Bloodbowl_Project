@@ -107,14 +107,14 @@ This runs `scripts/test-e2e-auth.sh`, which:
 
 The default `pnpm run test:e2e` is unchanged and stays anonymous (`local`).
 
-## Deployment (Dokploy)
+## Deployment (Komodo)
 
-Production runs on **Dokploy** from this repo's `docker-compose.yml`, public
-domain <https://bb.marchan.dev>:
+Production runs on **Komodo** (stack `bloodbowl`, images `:latest` and
+`:migrate`) from this repo's `docker-compose.yml`, public domain <https://bb.marchan.dev>:
 
 - Traefik routes the domain to the `web` container on port **3444** (the
   app's `PORT`). `docker-compose.yml` publishes no host port for `web`, so a
-  Dokploy domain must target `3444` — pointing it at the default `3000`
+  proxy route must target `3444` — pointing it at the default `3000`
   returns a 404.
 - The stack joins the external `dokploy-network`; `postgres` publishes only
   `127.0.0.1:${POSTGRES_PORT:-5433}` (the host-loopback leg the auth e2e
@@ -133,16 +133,16 @@ domain <https://bb.marchan.dev>:
   gates it via `service_completed_successfully`) — the runner entrypoint no
   longer runs migrations (see the Open Question in `design.md`).
 
-### Deploy automation (push → GHCR → Dokploy)
+### Deploy automation (push → GHCR → Komodo)
 
 - `.github/workflows/docker-publish.yml` fires on every push to `main` and
   publishes both image targets (`:latest` and `:migrate`) to GHCR.
-- Redeploying production = the Dokploy compose service's **Deploy** action
-  (equivalent to `docker compose pull && docker compose up -d` on a host: it
-  pulls the freshly published `:latest` and runs the full stack, so `migrate`
-  runs before `web`). A `web`-scoped update would skip migrations.
-- Optional: wire Dokploy's auto-deploy webhook (service deploy URL → GitHub
-  repo webhook on push to `main`) so merges redeploy without a manual click.
+- Its `deploy` job then calls the Komodo webhook for the `bloodbowl` stack,
+  signed like a GitHub webhook (HMAC SHA-256) with the
+  `KOMODO_WEBHOOK_SECRET` repository secret.
+- A manual redeploy from Komodo must run the full stack (equivalent to
+  `docker compose pull && docker compose up -d` on a host), so `migrate` runs
+  before `web`. A `web`-scoped update would skip migrations.
 - The pull step is **mandatory** on any path: a restart/`up -d` alone reuses
   the locally cached image, so a freshly published `latest` is missed until a
   pull. This caused a stale-image bug (old slug error kept running after the
@@ -150,9 +150,9 @@ domain <https://bb.marchan.dev>:
 - Image tags published by `.github/workflows/docker-publish.yml`:
   `latest` (mutable, used in production), `<YYYY.MM.DD>-<run number>`
   (e.g. `2026.08.11-3`, monotonic and human-readable), and `<git sha>`
-  (exact traceability). To pin Dokploy to a specific version instead of
+  (exact traceability). To pin production to a specific version instead of
   `latest`, reference `ghcr.io/alountk/bloodbowl_project:<YYYY.MM.DD>-<n>`
   in `docker-compose.yml`.
 - If a "fixed" bug still reproduces in production, first check the running
-  image is current (Dokploy **Deploy** pulls `latest`) and that `migrate`
+  image is current (a Komodo redeploy pulls `latest`) and that `migrate`
   ran for this rollout (a `web`-scoped command skips it).

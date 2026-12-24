@@ -64,7 +64,7 @@ jobs:
           # Newest first by created_at.
           versions.sort(key=lambda v: v.get("created_at", ""), reverse=True)
 
-          # 1. Never delete the version carrying `latest`: Arcane pulls it and a
+          # 1. Never delete the version carrying `latest`: Komodo pulls it and a
           #    rollback may temporarily point `latest` at an older version. It
           #    counts toward the KEEP cap.
           latest_ids = {v["id"] for v in versions if "latest" in tags_of(v)}
