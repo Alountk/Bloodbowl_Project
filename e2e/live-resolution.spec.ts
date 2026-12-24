@@ -979,10 +979,10 @@ test("RAU-13: a <11 lineup gets Journeymen (notice + selectable FAB + earned PE 
     expect(progBody.some((p) => p.rosterPlayerId.startsWith("journeyman-"))).toBe(false);
 
     // The team detail (owner) renders the hired Novato's row with the carried
-    // PE (★3) + the injury badge (🩹x1) — the hire decision survives a reload.
+    // PE (★3) and no niggling injury: an «apaleado» only costs the next match.
     await pivotPage.goto(`/teams/${pivotTeamId}`);
     await expect(pivotPage.getByTestId(`spp-pe-${hiredEntry.id}`)).toHaveText("★3");
-    await expect(pivotPage.getByTestId(`ni-${hiredEntry.id}`)).toContainText("🩹x1");
+    await expect(pivotPage.getByTestId(`ni-${hiredEntry.id}`)).not.toContainText("🩹");
     const leagueAgain = await admin.request.get(`/api/leagues/${leagueId}`);
     expect(leagueAgain.status()).toBe(200);
     const leagueBody = (await leagueAgain.json()) as { teams: { id: string; roster: unknown[] }[] };
