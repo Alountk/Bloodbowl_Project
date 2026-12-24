@@ -46,6 +46,12 @@ export function useLeagues() {
     }
   }, []);
 
+  const retry = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    await refresh();
+  }, [refresh]);
+
   const create = useCallback(
     async (name: string, description: string | null, rulesetId: string | null) => {
       const league = await createLeague(name, description, rulesetId);
@@ -55,5 +61,5 @@ export function useLeagues() {
     [refresh],
   );
 
-  return { leagues, loading, error, refresh, create };
+  return { leagues, loading, error, refresh, retry, create };
 }

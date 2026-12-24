@@ -10,6 +10,7 @@ import { TeamCard } from "./TeamCard";
 import { useLeagueNameMap } from "./useLeagueNameMap";
 import { ArchiveGuardError } from "./store/ApiTeamStore";
 import { useI18n } from "@/lib/i18n";
+import { TeamsPending } from "@/features/teams/TeamsPending";
 import type { Team } from "./types";
 
 /**
@@ -102,7 +103,9 @@ export function TeamsPage() {
     <div className="flex flex-col gap-8">
       <TeamSearch />
 
-      {!isHydrated ? null : visible.length === 0 ? (
+      {!isHydrated ? (
+        <TeamsPending />
+      ) : visible.length === 0 ? (
         teams.length === 0 ? (
           <div className="border border-slate-200 bg-panel p-8 text-center">
             <p className="text-sm text-slate-600">{t("teams.empty")}</p>

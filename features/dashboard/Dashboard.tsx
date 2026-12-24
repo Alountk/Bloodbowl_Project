@@ -12,6 +12,7 @@ import { computeSpendableBalance } from "@/features/teams/roster";
 import { formatRulebookCost } from "@/features/teams/format";
 import { formatMatchDate } from "@/features/leagues/MatchCard";
 import type { DashboardFixture } from "@/app/api/me/dashboard/route";
+import { TeamsPending } from "@/features/teams/TeamsPending";
 import { PendingAttention } from "./PendingAttention";
 import { useDashboardInbox } from "./useDashboardInbox";
 import { useCareerStats } from "./useCareerStats";
@@ -177,7 +178,7 @@ export function Dashboard({ authenticated, userName }: DashboardProps) {
       {inboxData?.nextMatch ? <NextMatchCard match={inboxData.nextMatch} /> : null}
 
       <section aria-label="Overview" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <StatCard value={teams.length} label="Teams" />
+        <StatCard value={isHydrated ? teams.length : "—"} label="Teams" />
         <StatCard value={myLeagues.length} label="Leagues" />
         {careerStats ? (
           <>
@@ -245,7 +246,9 @@ export function Dashboard({ authenticated, userName }: DashboardProps) {
             {formatRulebookCost(totalTreasury)} treasury · {readyToImprove} ready to improve
           </Link>
         </section>
-      ) : null}
+      ) : (
+        <TeamsPending />
+      )}
 
       <section aria-labelledby="dashboard-leagues-heading">
         <h2

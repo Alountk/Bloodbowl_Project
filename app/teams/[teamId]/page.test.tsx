@@ -686,3 +686,22 @@ describe("Team detail page — rival shield read-only (RAU-78)", () => {
     expect(screen.queryByRole("button", { name: "Quitar escudo" })).toBeNull();
   });
 });
+
+describe("Team detail page — failed load", () => {
+  it("says the teams could not be loaded and offers a retry", async () => {
+    const store = new InMemoryTeamStore([fixtureTeam]);
+    store.list = () => Promise.reject(new Error("boom"));
+    await act(async () => {
+      render(
+        <AppProvider store={store}>
+          {renderWithSuspense(<TeamDetailPage params={Promise.resolve({ teamId: "team-abc" })} />)}
+        </AppProvider>,
+      );
+    });
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "No se pudieron cargar los equipos.",
+    );
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+  });
+});

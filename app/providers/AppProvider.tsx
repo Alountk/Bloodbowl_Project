@@ -18,6 +18,10 @@ import { createId } from "@/features/teams/id";
 interface AppContextValue {
   teams: Team[];
   isHydrated: boolean;
+  /** True when the first list failed and there is nothing to show yet. */
+  loadFailed: boolean;
+  /** Tries the failed list again. */
+  retryLoad: () => void;
   addTeam: (values: CreateTeamValues) => Promise<void>;
   removeTeam: (id: string) => Promise<void>;
   /** Re-lists the store so server-side mutations (hire/fire, winnings) surface. */
@@ -51,13 +55,24 @@ export function AppProvider({
   const [teams, setTeams] = useState<Team[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    store.list().then((loaded) => {
-      setTeams(loaded);
-      setIsHydrated(true);
-    });
-  }, [store, reloadVersion]);
+    store.list().then(
+      (loaded) => {
+        setTeams(loaded);
+        setIsHydrated(true);
+        setLoadFailed(false);
+      },
+      () => setLoadFailed(true),
+    );
+  }, [store, reloadVersion, attempt]);
+
+  const retryLoad = useCallback(() => {
+    setLoadFailed(false);
+    setAttempt((current) => current + 1);
+  }, []);
 
   const addTeam = useCallback(
     async (values: CreateTeamValues) => {
@@ -97,6 +112,9 @@ export function AppProvider({
     () => ({
       teams,
       isHydrated,
+      // A failed re-list keeps the teams already on screen.
+      loadFailed: loadFailed && !isHydrated,
+      retryLoad,
       addTeam,
       removeTeam,
       refreshTeams,
@@ -105,7 +123,7 @@ export function AppProvider({
       authenticated,
       logout: onLogout,
     }),
-    [teams, isHydrated, addTeam, removeTeam, refreshTeams, searchQuery, authenticated, onLogout],
+    [teams, isHydrated, loadFailed, retryLoad, addTeam, removeTeam, refreshTeams, searchQuery, authenticated, onLogout],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
