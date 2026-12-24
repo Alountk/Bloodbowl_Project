@@ -451,3 +451,14 @@ describe("TeamDetailViewV2", () => {
     expect(sources).toContain(path.join("v2", "RosterV2.tsx"));
   });
 });
+
+describe("TeamDetailViewV2 — permanent injuries", () => {
+  it("lowers the characteristic a permanent injury reduced", () => {
+    const progression = progressionFor3();
+    const before = humanRace.positionals.find((p) => p.key === threePlayerTeam.roster[0].positionalKey)!.ma;
+    progression.p1 = { ...progression.p1, injuries: ["permanent"], attributeDecreases: { ma: 1 } };
+    render(<TeamDetailViewV2 team={threePlayerTeam} race={humanRace} progression={progression} />);
+
+    expect(screen.getAllByTestId("ui-v2-attr-p1-ma")[0].textContent).toBe(`↓${Number(before) - 1}`);
+  });
+});

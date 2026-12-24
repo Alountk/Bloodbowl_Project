@@ -305,7 +305,7 @@ export function TeamRosterTable({
                       const base = positional
                         ? { ma: positional.ma, st: positional.st, ag: positional.ag, pa: positional.pa, av: positional.av }[attr]
                         : "—";
-                      const display = applyAttributeIncreases(attr, base, core?.attributeIncreases?.[attr] ?? 0);
+                      const display = applyAttributeIncreases(attr, base, (core?.attributeIncreases?.[attr] ?? 0) - (core?.attributeDecreases?.[attr] ?? 0));
                       const better = display !== String(base) && isAttributeBetter(attr, base, display);
                       const worse = display !== String(base) && !better;
                       return (

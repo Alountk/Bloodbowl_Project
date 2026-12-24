@@ -146,6 +146,13 @@ describe("addMvpPe", () => {
 });
 
 describe("casualtyVictimsFromEvents", () => {
+  it("carries the reduced characteristic of a permanent injury", () => {
+    const victims = casualtyVictimsFromEvents([
+      event({ kind: "casualty", side: "home", playerRosterId: "h1", payload: { band: "permanent", permanentAttribute: "mv" } }),
+    ]);
+    expect(victims).toEqual([{ team: "home", rosterPlayerId: "h1", band: "permanent", attribute: "mv" }]);
+  });
+
   it("collects each casualty's victim side + rosterPlayerId + persisted band", () => {
     const victims = casualtyVictimsFromEvents([
       event({

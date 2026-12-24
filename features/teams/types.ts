@@ -92,6 +92,8 @@ export interface PlayerProgressionCore {
   injuries?: string[];
   /** Named attribute increases applied (e.g. `{ st: 1 }`), keyed by attribute. */
   attributeIncreases?: Partial<Record<PlayerAttribute, number>>;
+  /** Points lost to permanent injuries. */
+  attributeDecreases?: Partial<Record<PlayerAttribute, number>>;
   /** Career CAS/MVP aggregates from the team's MatchResult snapshots. */
   stats?: PlayerStats;
 }

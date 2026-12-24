@@ -115,6 +115,8 @@ export interface LiveCasualtyVictim {
   team: "home" | "away";
   rosterPlayerId: string;
   band: string;
+  /** The characteristic a permanent injury reduced. */
+  attribute?: string;
 }
 
 /** Collects the casualties from the live events (band already server-derived).
@@ -142,7 +144,13 @@ export function casualtyVictimsFromEvents(
     const key = `${event.side}:${event.playerRosterId}`;
     const prev = best.get(key);
     if (!prev || severityOf(band) > severityOf(prev.band)) {
-      best.set(key, { team: event.side, rosterPlayerId: event.playerRosterId, band });
+      const attribute = event.payload.permanentAttribute;
+      best.set(key, {
+        team: event.side,
+        rosterPlayerId: event.playerRosterId,
+        band,
+        ...(typeof attribute === "string" ? { attribute } : {}),
+      });
     }
   }
   return [...best.values()];

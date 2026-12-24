@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { attributeDecreases, injuryKinds } from "@/lib/playerInjuries";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { fallbackMvpId } from "@/features/leagues/matchSummary";
@@ -120,7 +121,8 @@ export async function GET(
     rosterPlayerId: p.rosterPlayerId,
     pe: p.pe,
     skills: Array.isArray(p.skills) ? (p.skills as string[]) : [],
-    injuries: Array.isArray(p.injuries) ? (p.injuries as string[]) : [],
+    injuries: injuryKinds(p.injuries),
+    attributeDecreases: attributeDecreases(p.injuries),
     attributeIncreases:
       typeof p.attributeIncreases === "object" && p.attributeIncreases !== null
         ? (p.attributeIncreases as Partial<Record<PlayerAttribute, number>>)

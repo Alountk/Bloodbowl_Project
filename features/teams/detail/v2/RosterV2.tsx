@@ -246,7 +246,7 @@ export function RosterV2({
         const display = applyAttributeIncreases(
           attr,
           base,
-          row.core?.attributeIncreases?.[attr] ?? 0,
+          (row.core?.attributeIncreases?.[attr] ?? 0) - (row.core?.attributeDecreases?.[attr] ?? 0),
         );
         const better = display !== String(base) && isAttributeBetter(attr, base, display);
         const worse = display !== String(base) && !better;
@@ -259,6 +259,7 @@ export function RosterV2({
               {ATTRIBUTE_LABELS[attr]}
             </b>
             <span
+              data-testid={`ui-v2-attr-${row.entry.id}-${attr}`}
               className={`text-[11.5px] font-bold tabular-nums ${
                 better ? "text-success" : worse ? "text-red" : "text-ink"
               }`}
