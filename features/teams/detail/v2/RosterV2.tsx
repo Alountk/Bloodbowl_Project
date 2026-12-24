@@ -1,5 +1,6 @@
 "use client";
 
+import { nigglingCount } from "@/lib/playerInjuries";
 import { Fragment, useMemo, useState } from "react";
 import type { PlayerProgressionCore, Race, Team } from "../../types";
 import { translateRole } from "../../roster-table/RosterTable";
@@ -135,8 +136,9 @@ export function RosterV2({
     const baseCost = positional?.cost ?? 0;
     const bonus = core?.valueBonus ?? 0;
     const dead = core != null && !core.alive;
-    const injuries = core?.injuries?.length ?? 0;
-    const injured = injuries > 0 && !dead;
+    const injuries = nigglingCount(core?.injuries);
+    // A Badly Hurt (`bruise`) leaves nothing behind.
+    const injured = (core?.injuries?.some((kind) => kind !== "bruise") ?? false) && !dead;
     const missNext = core?.missNextMatch ?? false;
     const refs = skillRefs(positional, core?.skills ?? []);
     const nextCost = nextImprovementCost(core?.improvements ?? 0);
@@ -244,7 +246,7 @@ export function RosterV2({
         const display = applyAttributeIncreases(
           attr,
           base,
-          row.core?.attributeIncreases?.[attr] ?? 0,
+          (row.core?.attributeIncreases?.[attr] ?? 0) - (row.core?.attributeDecreases?.[attr] ?? 0),
         );
         const better = display !== String(base) && isAttributeBetter(attr, base, display);
         const worse = display !== String(base) && !better;
@@ -257,6 +259,7 @@ export function RosterV2({
               {ATTRIBUTE_LABELS[attr]}
             </b>
             <span
+              data-testid={`ui-v2-attr-${row.entry.id}-${attr}`}
               className={`text-[11.5px] font-bold tabular-nums ${
                 better ? "text-success" : worse ? "text-red" : "text-ink"
               }`}

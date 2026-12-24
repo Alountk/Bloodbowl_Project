@@ -2831,7 +2831,7 @@ async function persistResolveCasualties(
     await tx.player.updateMany({
       where: { teamId, rosterPlayerId: c.rosterPlayerId },
       data: {
-        injuries: [...injuries, { kind: c.band }] as never,
+        injuries: [...injuries, { kind: c.band, ...(c.attribute ? { attribute: c.attribute } : {}) }] as never,
         ...injurySuspensionUpdate(c.band, row.alive),
       },
     });
@@ -3454,7 +3454,7 @@ async function persistSideCasualtyOutcomes(
     await tx.player.updateMany({
       where: { teamId, rosterPlayerId: c.rosterPlayerId },
       data: {
-        injuries: [...injuries, { kind: c.band }] as never,
+        injuries: [...injuries, { kind: c.band, ...(c.attribute ? { attribute: c.attribute } : {}) }] as never,
         ...injurySuspensionUpdate(c.band, row.alive),
       },
     });

@@ -21,7 +21,7 @@ describe("fetchTeamProgression", () => {
         rosterPlayerId: "pl1",
         pe: 6,
         skills: ["block"],
-        injuries: ["cabeza rota"],
+        injuries: ["grave"],
         valueBonus: 10000,
         alive: true,
         improvements: 1,

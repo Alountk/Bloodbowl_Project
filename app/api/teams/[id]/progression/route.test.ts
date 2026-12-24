@@ -54,6 +54,25 @@ beforeEach(() => {
 });
 
 describe("GET /api/teams/[teamId]/progression", () => {
+  it("serves persisted injury entries as kinds plus the characteristics they reduced", async () => {
+    authMock.mockResolvedValue({ user: { id: "u1" } });
+    prismaMock.team.findFirst.mockResolvedValue({ id: "t1" });
+    prismaMock.player.findMany.mockResolvedValue([
+      buildPlayer({
+        injuries: [{ kind: "grave" }, { kind: "permanent", attribute: "mv" }, { kind: "permanent", attribute: "ar" }],
+      }),
+    ]);
+    prismaMock.matchResult.findMany.mockResolvedValue([]);
+
+    const res = await GET(new Request("http://localhost/api/teams/t1/progression"), {
+      params: Promise.resolve({ id: "t1" }),
+    });
+    const [player] = await res.json();
+
+    expect(player.injuries).toEqual(["grave", "permanent", "permanent"]);
+    expect(player.attributeDecreases).toEqual({ ma: 1, av: 1 });
+  });
+
   it("returns the owner's Player progression rows with injuries, attributeIncreases and stats", async () => {
     authMock.mockResolvedValue({ user: { id: "user-1" } });
     prismaMock.team.findFirst.mockResolvedValue(buildTeam());
@@ -70,6 +89,7 @@ describe("GET /api/teams/[teamId]/progression", () => {
       skills: ["block"],
       injuries: ["cabeza rota"],
       attributeIncreases: { st: 1 },
+      attributeDecreases: {},
       valueBonus: 10000,
       alive: true,
       missNextMatch: false,
