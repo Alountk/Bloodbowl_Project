@@ -389,7 +389,7 @@ export async function GET(
           // served team below — a team's treasury is never exposed here.
           treasury: true,
           startingTreasury: true,
-          user: { select: { id: true, name: true, email: true, avatar: true } },
+          user: { select: { id: true, name: true, avatar: true } },
           roster: true,
           // IND-2: the coaching JSON feeds the team-value derivation the
           // ready-phase budget rides on (computeCoachingCost).
@@ -423,7 +423,7 @@ export async function GET(
           // served team below — a team's treasury is never exposed here.
           treasury: true,
           startingTreasury: true,
-          user: { select: { id: true, name: true, email: true, avatar: true } },
+          user: { select: { id: true, name: true, avatar: true } },
           roster: true,
           // IND-2: the coaching JSON feeds the team-value derivation the
           // ready-phase budget rides on (computeCoachingCost).

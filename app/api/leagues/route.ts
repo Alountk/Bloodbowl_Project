@@ -13,7 +13,7 @@ import { getDbRole } from "@/lib/leagueAccess";
  * A `leagues.manage` holder (developer/admin, DB role authoritative) is
  * owner-equivalent and receives EVERY league in every status: the scoping OR
  * filter is dropped entirely for them (LAC-3).
- * Each league is enriched with the owner's name (falls back to the email), a
+ * Each league is enriched with the owner's display name (never the email), a
  * server-computed member count (non-archived member teams), an `isMember`
  * flag derived from the user's own member teams, and a server-computed
  * `canManage` flag (owner or privileged) — all from the query, not a per-item
@@ -48,7 +48,7 @@ export async function GET() {
         },
     orderBy: { createdAt: "asc" },
     include: {
-      owner: { select: { id: true, email: true, name: true } },
+      owner: { select: { id: true, name: true } },
       // RAU-52: the league's chosen ruleset (name only — the create selector
       // resolves options via /api/rulesets).
       ruleset: { select: { id: true, name: true } },
@@ -62,7 +62,7 @@ export async function GET() {
   return NextResponse.json(
     leagues.map(({ owner, _count, teams, ruleset, ...league }) => ({
       ...league,
-      ownerName: owner?.name ?? owner?.email ?? null,
+      ownerName: owner?.name ?? null,
       memberCount: _count.teams,
       isMember: teams.length > 0,
       // Owner-equivalent management: the owner or a `leagues.manage` holder.

@@ -69,7 +69,7 @@ function pendingDetail(): MatchDetail {
       id: "t1",
       name: "Reavers",
       raceId: "human",
-      user: { id: "u1", name: "Coach A", email: "a@x", avatar: null },
+      user: { id: "u1", name: "Coach A", avatar: null },
       players: [
         {
           rosterPlayerId: "p1",
@@ -88,7 +88,7 @@ function pendingDetail(): MatchDetail {
       id: "t2",
       name: "Dwarves",
       raceId: "dwarf",
-      user: { id: "u2", name: "Coach B", email: "b@x", avatar: null },
+      user: { id: "u2", name: "Coach B", avatar: null },
       players: [
         {
           rosterPlayerId: "p3",

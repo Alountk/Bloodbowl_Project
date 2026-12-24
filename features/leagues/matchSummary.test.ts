@@ -61,7 +61,7 @@ function playedDetail(overrides: Partial<MatchDetail> = {}): MatchDetail {
       id: "t1",
       name: "Reavers",
       raceId: "human",
-      user: { id: "u1", name: "Coach A", email: "a@x", avatar: null },
+      user: { id: "u1", name: "Coach A", avatar: null },
       players: [
         { rosterPlayerId: "p1", name: "Blitzer A", positionalKey: "blitzer", pe: 7, skills: [], injuries: [], alive: true, missNextMatch: false, valueBonus: 0 },
         { rosterPlayerId: "p2", name: "Thrower A", positionalKey: "thrower", pe: 3, skills: [], injuries: [], alive: true, missNextMatch: false, valueBonus: 0 },
@@ -71,7 +71,7 @@ function playedDetail(overrides: Partial<MatchDetail> = {}): MatchDetail {
         id: "t2",
         name: "Dwarves",
         raceId: "dwarf",
-        user: { id: "u2", name: "Coach B", email: "b@x", avatar: null },
+        user: { id: "u2", name: "Coach B", avatar: null },
         players: [
           { rosterPlayerId: "p3", name: "Blitzer B", positionalKey: "blitzer", pe: 3, skills: [], injuries: [], alive: true, missNextMatch: false, valueBonus: 0 },
         ],

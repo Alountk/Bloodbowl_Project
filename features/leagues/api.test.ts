@@ -600,7 +600,7 @@ describe("getMatchDetail", () => {
         id: "t1",
         name: "Reavers",
         raceId: "human",
-        user: { id: "u1", name: "Coach A", email: "a@x", avatar: null },
+        user: { id: "u1", name: "Coach A", avatar: null },
         players: [
           { rosterPlayerId: "p1", name: "Blitzer", positionalKey: "blitzer", pe: 7, skills: [], injuries: [], alive: true, missNextMatch: false, valueBonus: 0 },
         ],
@@ -609,7 +609,7 @@ describe("getMatchDetail", () => {
         id: "t2",
         name: "Dwarves",
         raceId: "dwarf",
-        user: { id: "u2", name: "Coach B", email: "b@x", avatar: null },
+        user: { id: "u2", name: "Coach B", avatar: null },
         players: [],
       },
       live: null,

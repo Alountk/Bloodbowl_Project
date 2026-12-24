@@ -136,7 +136,7 @@ function playedDetail(): MatchDetail {
       id: "t1",
       name: "Reavers",
       raceId: "human",
-      user: { id: "u1", name: "Coach A", email: "a@x", avatar: null },
+      user: { id: "u1", name: "Coach A", avatar: null },
       players: [
         { rosterPlayerId: "p1", name: "Blitzer A", positionalKey: "blitzer", pe: 7, skills: [], injuries: [], alive: true, missNextMatch: false, valueBonus: 0 },
         { rosterPlayerId: "p2", name: "Thrower A", positionalKey: "thrower", pe: 3, skills: [], injuries: [], alive: true, missNextMatch: false, valueBonus: 0 },
@@ -146,7 +146,7 @@ function playedDetail(): MatchDetail {
       id: "t2",
       name: "Dwarves",
       raceId: "dwarf",
-      user: { id: "u2", name: "Coach B", email: "b@x", avatar: null },
+      user: { id: "u2", name: "Coach B", avatar: null },
       players: [
         { rosterPlayerId: "p3", name: "Blitzer B", positionalKey: "blitzer", pe: 3, skills: [], injuries: [], alive: true, missNextMatch: false, valueBonus: 0 },
       ],
@@ -1151,8 +1151,8 @@ describe("MatchView — ready-phase inducement purchase step (IND-2/3, LM-30/S2)
     const raw = scheduledDetail();
     return {
       ...raw,
-      homeTeam: { ...raw.homeTeam, user: { id: "u1", name: "Coach A", email: "a@x", avatar: null } },
-      awayTeam: { ...raw.awayTeam, user: { id: "u2", name: "Coach B", email: "b@x", avatar: null } },
+      homeTeam: { ...raw.homeTeam, user: { id: "u1", name: "Coach A", avatar: null } },
+      awayTeam: { ...raw.awayTeam, user: { id: "u2", name: "Coach B", avatar: null } },
       live: {
         seq: 2,
         status: "ready",
@@ -3012,8 +3012,8 @@ describe("MatchView — ready-phase prayer rolls capture (MVT-12/S2)", () => {
     const raw = scheduledDetail();
     return {
       ...raw,
-      homeTeam: { ...raw.homeTeam, user: { id: "u1", name: "Coach A", email: "a@x", avatar: null } },
-      awayTeam: { ...raw.awayTeam, user: { id: "u2", name: "Coach B", email: "b@x", avatar: null } },
+      homeTeam: { ...raw.homeTeam, user: { id: "u1", name: "Coach A", avatar: null } },
+      awayTeam: { ...raw.awayTeam, user: { id: "u2", name: "Coach B", avatar: null } },
       live: {
         seq: 2,
         status: "ready",

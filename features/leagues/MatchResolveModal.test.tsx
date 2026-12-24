@@ -86,14 +86,14 @@ function baseDetail(overrides: {
       id: "th",
       name: "Reavers",
       raceId: "human",
-      user: { id: "u1", name: "Coach A", email: "a@x", avatar: null },
+      user: { id: "u1", name: "Coach A", avatar: null },
       players: homePlayers,
     },
     awayTeam: {
       id: "ta",
       name: "Orcs",
       raceId: "orc",
-      user: { id: "u2", name: "Coach B", email: "b@x", avatar: null },
+      user: { id: "u2", name: "Coach B", avatar: null },
       players: sixRoster("a", "Aurora"),
     },
     live: {

@@ -89,7 +89,7 @@ export interface League {
   /** RAU-40: the season champion's team id when the league finished; null while
    * open/started or when no result was ever recorded. */
   championTeamId: string | null;
-  /** Resolved owner display name (falls back to the owner's email). */
+  /** Owner display name; null when the account has none. */
   ownerName: string | null;
   /** Number of non-archived member teams, computed server-side (no N+1). */
   memberCount: number;
@@ -566,7 +566,6 @@ export interface MatchTeamDetail {
   user: {
     id: string;
     name: string | null;
-    email: string | null;
     avatar?: string | null;
   } | null;
   players: MatchPlayer[];

@@ -34,7 +34,7 @@ const homeTeam: MatchTeamDetail = {
   id: "team-khemri",
   name: "Águilas de Khemri",
   raceId: "tomb-kings",
-  user: { id: "u1", name: "Entrenadora Susana", email: null },
+  user: { id: "u1", name: "Entrenadora Susana" },
   players: [
     player("k1", "Khalid el Impávido", "blitz-ra"),
     player("k2", "Ushtep el Mensajero", "thro-ra"),
@@ -46,7 +46,7 @@ const awayTeam: MatchTeamDetail = {
   id: "team-colmillos",
   name: "Colmillos del Caos",
   raceId: "orc",
-  user: { id: "u2", name: "Entrenador Iván", email: null },
+  user: { id: "u2", name: "Entrenador Iván" },
   players: [
     player("o1", "Grishnak Mordaz", "blitzer"),
     player("o2", "Durburz Puño de Hierro", "big-un-blocker"),

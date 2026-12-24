@@ -1048,3 +1048,13 @@ interface ResultPayloadTestShape {
     away: { budget: number; cards: unknown[] };
   };
 }
+
+describe("LeagueDetail — owner without a display name", () => {
+  it("labels the owner as a coach", async () => {
+    makeFetch({ ...ownOpenLeague, ownerName: null });
+    render(<LeagueDetail leagueId="l1" />);
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: "My Public League" })).toBeTruthy());
+    expect(screen.getByText(/^Entrenador ·/)).toBeTruthy();
+  });
+});
