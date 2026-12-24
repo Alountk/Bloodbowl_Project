@@ -309,6 +309,7 @@ jobs:
     needs: [docker]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Trigger Komodo deploy
         env:
@@ -322,3 +323,19 @@ jobs:
             -H "X-GitHub-Event: push" \
             -H "X-Hub-Signature-256: $sig" \
             --data "$body"
+
+      # The webhook only says Komodo accepted the request. Wait until the public
+      # site reports this commit, so a green job means production is updated.
+      - name: Wait for production to report this commit
+        run: |
+          for attempt in $(seq 1 60); do
+            got=$(curl -fsS --max-time 10 https://bb.marchan.dev/api/health | jq -r '.sha // empty') || got=""
+            if [ "$got" = "$GITHUB_SHA" ]; then
+              echo "Production is running $GITHUB_SHA"
+              exit 0
+            fi
+            echo "Attempt $attempt: production reports '${got:-no answer}'"
+            sleep 10
+          done
+          echo "::error::Production did not report $GITHUB_SHA after the deploy webhook"
+          exit 1
