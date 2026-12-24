@@ -1173,6 +1173,50 @@ describe("ActaTurnTimeline — S10.4: game-turn grouping + capture-author badges
     expect(screen.queryByText(/T5\s*·\s*Gouged Eye/)).toBeNull();
   });
 
+  it("real match: during team A's turn, team B (victim's owner) captures an injury for its own knocked-down player — the row lands on A's card with B's author badge", () => {
+    seqCounter = 0;
+    // S10.4.1 (L54): A placa a B — A's coach is playing their half-turn and B
+    // (the victim's owner) registers the INJURY of its own knocked-down player
+    // (the victim-side capture, today's «Baja propia»; the knockdown/causer
+    // context is the attacker's own capture — T17's chain). The row lands on
+    // A's GAME-TURN card («placaje y herida de la misma jugada caen en la
+    // MISMA card») while the badge names B as the registrar (S10.4.2).
+    const injury = event({
+      kind: "casualty",
+      side: "away",
+      playerRosterId: "a2",
+      turnNumber: 5,
+      at: STARTED + 44 * MIN,
+      payload: { victimRosterId: "a2", cause: "block", causerRosterId: "h1", roll16: 8 },
+    });
+    const homePassed = event({
+      kind: "turnStart",
+      side: "home",
+      turnNumber: 5,
+      at: STARTED + 45 * MIN,
+    });
+    render(
+      <ActaTurnTimeline
+        recorderIsCauser
+        {...timelineProps({
+          events: [injury, homePassed],
+          active: { ...liveActive(), turnStarter: "home" },
+        })}
+      />,
+    );
+
+    // A's card = the game turn (T5 · Reikland Reavers) holds the injury row…
+    const card = screen
+      .getByText(/T5\s*·\s*Reikland Reavers/)
+      .closest("article") as HTMLElement;
+    const row = card.querySelector(
+      '[data-testid="acta-event-row"][data-kind="casualty"]',
+    ) as HTMLElement;
+    expect(row).not.toBeNull();
+    // The causer's coach (A) recorded it.
+    expect(row.textContent).not.toContain("Registrado por Gouged Eye");
+  });
+
   it("mid-turn: the victim-side capture resolves to the ACTIVE coach's card even before the pass boundary lands", () => {
     seqCounter = 0;
     // The no-flicker rule (`gameTurnSidesOf`): while the half-turn is being

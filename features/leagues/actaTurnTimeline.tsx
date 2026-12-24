@@ -783,6 +783,7 @@ function victimBadgeLabel(event: LiveMatchEventDto, teams: TeamMap): string {
  */
 function EventBubble({
   event,
+  recorderIsCauser,
   teams,
   fresh,
   muted,
@@ -790,6 +791,7 @@ function EventBubble({
   startedAt,
 }: {
   event: LiveMatchEventDto;
+  recorderIsCauser?: boolean;
   teams: TeamMap;
   fresh: boolean;
   muted: boolean;
@@ -898,7 +900,7 @@ function EventBubble({
               </p>
               <p className="mt-1 text-xs text-slate">{voices.note}</p>
               <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-slate">
-                {victimBadgeLabel(event, teams)}
+                {recorderIsCauser ? authorBadgeLabel(event, teams) : victimBadgeLabel(event, teams)}
               </p>
             </div>
           ) : null}
@@ -1064,6 +1066,9 @@ export interface ActaTurnTimelineProps {
   /** T25 («Plegarias a Nuffle»): the per-side active-prayer sets (the
    * blessings rolled from each team's pre-match prayers-to-nuffle inducement).
    * Optional seam — absent = no blessings active (the T24 earn rule exactly). */
+  /** Real matches: the causer's coach captures the injury, so the victim
+   *  note names them. The demo lets the victim's owner inform it. */
+  recorderIsCauser?: boolean;
   activePrayers?: MatchActivePrayers;
 }
 
@@ -1085,6 +1090,7 @@ export function ActaTurnTimeline({
   viewerSide,
   onSubmit,
   activePrayers,
+  recorderIsCauser,
 }: ActaTurnTimelineProps) {
   const teams: TeamMap = { home: homeTeam, away: awayTeam };
   const cards = turnCardsOf(events, active);
@@ -1130,6 +1136,7 @@ export function ActaTurnTimeline({
               <EventBubble
                 key={event.seq}
                 event={event}
+                recorderIsCauser={recorderIsCauser}
                 teams={teams}
                 fresh={fresh.has(event.seq)}
                 muted={card.state === "closed"}

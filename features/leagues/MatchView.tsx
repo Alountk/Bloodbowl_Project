@@ -1093,6 +1093,7 @@ function LiveActiveMatch({
               event rows (never the sticky header). Null when no pill is shown. */}
           <MiniStatsFeedStrip events={events} activePrayers={activePrayers} />
           <LiveEventCardsActa
+            recorderIsCauser
             events={events}
             startedAt={state.startedAt}
             homeTeam={homeTeam}
@@ -1168,6 +1169,7 @@ function FinishedLiveTimeline({
       {/* MVT-10: the finished feed's per-team mini-strip sits above the rows. */}
       <MiniStatsFeedStrip events={live.events} activePrayers={activePrayers} />
       <LiveEventCardsActa
+        recorderIsCauser
         events={live.events}
         startedAt={live.startedAt}
         homeTeam={homeTeam}

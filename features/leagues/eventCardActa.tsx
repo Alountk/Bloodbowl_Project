@@ -403,7 +403,10 @@ export function LiveEventCardsActa({
   awayTeam,
   now,
   activePrayers,
+  recorderIsCauser,
 }: {
+  /** Real matches: the victim note names whoever captured the injury. */
+  recorderIsCauser?: boolean;
   events: LiveMatchView["events"];
   startedAt: number | null;
   homeTeam: MatchTeamDetail;
@@ -560,7 +563,11 @@ export function LiveEventCardsActa({
               victimNote = (
                 <VictimNote
                   recorder={
-                    event.side != null ? `Registrado por ${receiver}` : "Registro de sistema"
+                    recorderIsCauser
+                      ? authorLabel
+                      : event.side != null
+                        ? `Registrado por ${receiver}`
+                        : "Registro de sistema"
                   }
                   rows={noteRows}
                 />

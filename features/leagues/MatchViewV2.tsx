@@ -589,6 +589,7 @@ function ActiveMatchBody({
             <div data-testid="ui-v2-match-acta" className="bg-background">
               {/* MVA-3 timeline half + MVA-4: per-turn cards over the feed. */}
               <ActaTurnTimeline
+                recorderIsCauser
                 events={events}
                 homeTeam={detail.homeTeam}
                 awayTeam={detail.awayTeam}
@@ -736,6 +737,7 @@ function FinishedMatchBody({
         {/* MVA-3 timeline half + MVA-4: per-turn cards over the feed (the
             roll action stays live-only, so no command pathway here). */}
         <ActaTurnTimeline
+          recorderIsCauser
           events={live.events}
           homeTeam={detail.homeTeam}
           awayTeam={detail.awayTeam}
