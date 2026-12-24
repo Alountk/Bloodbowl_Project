@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { isAuthEnabled } from "@/lib/auth-mode";
 import { logError, logger } from "@/lib/logger";
 import { sendMail, type MailOutcome } from "./index";
-import { dateProposedMail, verificationMail } from "./templates";
+import { dateProposedMail, passwordResetMail, verificationMail } from "./templates";
 
 export interface NotifyDateProposedParams {
   leagueName: string;
@@ -191,5 +191,34 @@ export async function notifyEmailVerification(
     logMailOutcome("mail.verification", outcome, { userId: params.userId });
   } catch (error) {
     logError("mail.verification.failed", error, { userId: params.userId });
+  }
+}
+
+export interface NotifyPasswordResetParams {
+  userId: string;
+  email: string;
+  locale: string;
+  /** Plaintext reset token — only its hash is stored. */
+  token: string;
+}
+
+/**
+ * Sends the reset link. Best-effort like the other notifications: it never
+ * throws, and its log lines carry `userId` only.
+ */
+export async function notifyPasswordReset(params: NotifyPasswordResetParams): Promise<void> {
+  try {
+    const base = (process.env.APP_URL ?? "").replace(/\/+$/, "");
+    const query = `token=${encodeURIComponent(params.token)}&email=${encodeURIComponent(params.email)}`;
+    const outcome = await sendMail(
+      passwordResetMail({
+        to: params.email,
+        locale: params.locale,
+        url: `${base}/reset-password?${query}`,
+      }),
+    );
+    logMailOutcome("mail.passwordReset", outcome, { userId: params.userId });
+  } catch (error) {
+    logError("mail.passwordReset.failed", error, { userId: params.userId });
   }
 }
