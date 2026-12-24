@@ -646,7 +646,7 @@ describe("C. rulebook sticky header (MatchView)", () => {
     expect(screen.queryByRole("heading", { name: /Partido 1/ })).toBeNull();
     // Meta row + frozen PER-SIDE scores + half/turn note; the live mini-line is
     // absent (Concept B: no "En juego · Tiempo", no composed center score).
-    expect(screen.getByText("Clima · Estándar")).toBeTruthy();
+    expect(screen.getByText("Clima · sin tirar")).toBeTruthy();
     expect(screen.getByText("Estadio · Reglamentario")).toBeTruthy();
     expect(screen.getByTestId("score-home").textContent).toBe("2");
     expect(screen.getByTestId("score-away").textContent).toBe("1");
@@ -692,7 +692,7 @@ describe("C. rulebook sticky header (MatchView)", () => {
     expect(screen.queryByText(/En juego · Tiempo/)).toBeNull();
     // No composed "live-score" node survives — the score is per-side now.
     expect(screen.queryByTestId("live-score")).toBeNull();
-    expect(screen.getByText("Clima · Estándar")).toBeTruthy();
+    expect(screen.getByText("Clima · sin tirar")).toBeTruthy();
     // RAU-38: the live header turn zone still carries the concede control (it is
     // NOT a pass control — it stays in the header turn area per RAU-38).
     expect(screen.getByRole("button", { name: "Conceder" })).toBeTruthy();

@@ -171,9 +171,14 @@ function ConsentPanel({
         <p className="mt-3 text-xs font-bold uppercase tracking-wide text-navy">
           {scheduled ? t("match.consent.scheduled") : t("match.consent.unscheduled")}
         </p>
-        <p className="mt-2 text-sm text-slate-700">
-          {t("match.consent.sideWants", { team: names[side], rival: side === "home" ? names.away : names.home })}
-        </p>
+        {(meConsented || (side === "home" ? state.awayConsented : state.homeConsented)) && (
+          <p className="mt-2 text-sm text-slate-700">
+            {t(meConsented ? "match.consent.sideWants" : "match.consent.rivalWants", {
+              team: names[side],
+              rival: side === "home" ? names.away : names.home,
+            })}
+          </p>
+        )}
         <div className="mt-4 flex flex-wrap justify-center gap-3">
           {meConsented ? (
             <button

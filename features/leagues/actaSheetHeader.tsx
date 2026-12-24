@@ -207,7 +207,7 @@ function TeamBlock({ team, tone }: { team: ActaTeamLine; tone: "navy" | "red" })
         </span>
         {team.inducements != null && team.inducements.length > 0 ? (
           <span className="block truncate text-[10px] text-slate-strong nocturno:text-[11px] nocturno:text-slate">
-            Inducements: {team.inducements.map(inducementLineLabel).join(", ")}
+            Incentivos: {team.inducements.map(inducementLineLabel).join(", ")}
           </span>
         ) : null}
         {team.fanFactor != null ? (

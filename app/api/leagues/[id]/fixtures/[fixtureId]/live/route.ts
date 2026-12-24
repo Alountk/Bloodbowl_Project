@@ -1711,7 +1711,7 @@ export async function POST(
       orderBy: { seq: "desc" },
     });
     if (latest?.kind === "timeOut") {
-      return Response.json({ error: "Time out already recorded in this drive" }, { status: 409 });
+      return Response.json({ error: "Ya se ha usado el tiempo muerto en esta entrada" }, { status: 409 });
     }
   }
 
