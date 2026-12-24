@@ -4,18 +4,20 @@
  * The live resolve command (`resolveLiveMatch` in `lib/liveStore.ts`) closes a
  * finished live match the way the result route closes a reported one: it rolls
  * the MJP grantees, derives the PE awards from the persisted live events
- * (TD ★3, completion ★1, lasting casualty ★2, MVP ★4), validates the 6-per-team
+ * (TD ★3, completion ★1, caused casualty ★2, MVP ★4), validates the 6-per-team
  * MVP nominations, and mirrors the result-route snapshot shape. Everything here
  * is side-effect-free and deterministic so the server award and the client's
  * resolution summary can share the SAME derivation (D23).
  *
- * A casualty event's `side` is the VICTIM's side (LM-12/RAU-39); the LASTING
- * band awards its ★2 to the CAUSER (`payload.causerRosterId`, who plays on the
- * OPPOSITE side). Self-inflicted casualties (dodge/crowd) carry no causer → no
- * award, mirroring `deriveTeamStats`'s lasting-bucket rule.
+ * A casualty event's `side` is the VICTIM's side (LM-12/RAU-39); its ★ goes to
+ * the CAUSER (`payload.causerRosterId`, on the OPPOSITE side) by the SAME rule
+ * the live cards show (`eventSpp`): any injury from a block or blitz pays,
+ * a foul or a crowd push only under its prayer. No causer → no award.
  */
 
-import { PE_TD, PE_MVP, PE_CASUALTY, PE_COMPLETION } from "./rules/pe";
+import { eventSpp } from "@/features/leagues/liveEventLabels";
+import { matchActivePrayersFromRolls } from "@/lib/rules/inducements";
+import { PE_TD, PE_MVP, PE_COMPLETION } from "./rules/pe";
 import { INJURY_OUTCOMES, type InjuryOutcomeKind } from "./rules/injuries";
 
 /** One player's total PE for the match (rosterPlayerId + earned PE). */
@@ -44,7 +46,7 @@ export function isLastingBand(band: string): boolean {
  * Derives each team's per-player PE from the persisted live events, BEFORE the
  * MVP grant (the MJP +4 is added separately via `addMvpPe` so the same roll
  * stays authoritative). TD ★3 and completion ★1 go to the event's side; a
- * lasting casualty awards ★2 to its causer (the OPPOSITE side).
+ * casualty pays its causer (the OPPOSITE side).
  *
  * RAU-13: Journeymen earn PE like any match player — they play for the team
  * that match, so a Novato's TD/completion/lasting-casualty lands in the
@@ -54,6 +56,7 @@ export function isLastingBand(band: string): boolean {
  */
 export function deriveLivePeAwards(
   events: readonly ResolveEventLike[],
+  prayers: ReturnType<typeof matchActivePrayersFromRolls> = { home: [], away: [] },
 ): { home: PeAward[]; away: PeAward[] } {
   const home = new Map<string, number>();
   const away = new Map<string, number>();
@@ -72,14 +75,13 @@ export function deriveLivePeAwards(
         if (event.playerRosterId) add(event.side, event.playerRosterId, PE_COMPLETION);
         break;
       case "casualty": {
-        const band = event.payload.band;
-        if (typeof band === "string" && isLastingBand(band)) {
-          const causer = event.payload.causerRosterId;
-          // A journeyman CAUSER earns the ★2 too — they inflicted the injury
-          // for the team that match.
-          if (typeof causer === "string") {
-            add(event.side === "home" ? "away" : event.side === "away" ? "home" : null, causer, PE_CASUALTY);
-          }
+        // A journeyman CAUSER earns it too — they inflicted the injury for
+        // the team that match.
+        const causer = event.payload.causerRosterId;
+        const causerSide = event.side === "home" ? "away" : event.side === "away" ? "home" : null;
+        if (typeof causer === "string" && causerSide !== null) {
+          const pe = eventSpp({ kind: "casualty", payload: event.payload }, prayers[causerSide]);
+          if (pe > 0) add(causerSide, causer, pe);
         }
         break;
       }
@@ -244,8 +246,9 @@ export function journeymanMatchEarned(
   side: "home" | "away",
   mvp: { home: string | null; away: string | null } | null,
   journeymanId: string,
+  prayers?: ReturnType<typeof matchActivePrayersFromRolls>,
 ): { pe: number; injuries: string[] } {
-  const derived = deriveLivePeAwards(events)[side];
+  const derived = deriveLivePeAwards(events, prayers)[side];
   const earned = derived.find((a) => a.rosterPlayerId === journeymanId)?.pe ?? 0;
   const mvpPe = mvp?.[side] === journeymanId ? PE_MVP : 0;
   const injuries = casualtyVictimsFromEvents(events)

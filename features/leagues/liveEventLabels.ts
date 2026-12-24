@@ -458,7 +458,10 @@ export const SCORED_ACTION_LABELS: Record<string, string> = {
  * pays ★3 instead of ★2 and a TD ★2 instead of ★3 (nothing else moves). L87
  * closes the skill seam for Faltas: «para las faltas no hay una habilidad,
  * solo plegarias» — the three skills never unlock foul/crowd rows. */
-export function eventSpp(event: LiveEventLabelInput, activePrayers: ActivePrayers = []): number {
+export function eventSpp(
+  event: Pick<LiveEventLabelInput, "kind" | "payload">,
+  activePrayers: ActivePrayers = [],
+): number {
   switch (event.kind) {
     case "td":
       // T27 «Brutos Peleones» (L88): a Touchdown pays ★2 instead of ★3.
