@@ -8,7 +8,7 @@
  *     every Lineman's hiring cost counts 0; Ogres and Snotlings).
  */
 import { getRaceById } from "@/features/teams/data/races";
-import { computeCoachingCost, computeRosterCostFromPlayers } from "@/features/teams/roster";
+import { computeCoachingCost, computeRosterCostFromPlayers, computeSpendableBalance } from "@/features/teams/roster";
 import { DEFAULT_COACHING, isCoachingStaff, type PlayerEntry } from "@/features/teams/types";
 import {
   journeymenValue,
@@ -34,6 +34,28 @@ export interface TeamValueRow {
   roster: unknown;
   coaching: unknown;
   players: readonly (Partial<PlayerRowLike> & { valueBonus: number })[];
+}
+
+/**
+ * The gold a team can actually spend on a match (inducements, Expensive
+ * Mistakes, hiring): the unspent starting treasury plus the accumulated
+ * `Team.treasury` delta, which alone is 0 for a new team.
+ */
+export function matchTreasuryOf(
+  team: Pick<TeamValueRow, "raceId" | "roster" | "coaching"> & { treasury: number; startingTreasury?: number | null },
+): number {
+  const race = getRaceById(team.raceId);
+  if (!race) return team.treasury;
+  const balance = computeSpendableBalance(
+    {
+      startingTreasury: team.startingTreasury ?? undefined,
+      treasury: team.treasury,
+      roster: (Array.isArray(team.roster) ? team.roster : []) as PlayerEntry[],
+      coaching: isCoachingStaff(team.coaching) ? team.coaching : DEFAULT_COACHING,
+    },
+    race,
+  );
+  return Math.max(0, balance);
 }
 
 /** Journeymen already fixed for the match (persisted at begin): overrides the

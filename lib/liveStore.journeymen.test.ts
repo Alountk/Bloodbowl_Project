@@ -47,7 +47,7 @@ function linemanRoster(count: number) {
 function makeDeps(opts: {
   row?: Record<string, unknown> | null;
   matchResult?: { id: string; scores?: unknown } | null;
-  team?: { id: string; raceId: string; roster: unknown; coaching: unknown; treasury: number };
+  team?: { id: string; raceId: string; roster: unknown; coaching: unknown; treasury: number; startingTreasury?: number };
   updateCount?: number;
 } = {}): {
   deps: StoreDeps;
@@ -265,9 +265,20 @@ describe("hireJourneymanLiveMatch — HIRE", () => {
     expect(playerCreate).not.toHaveBeenCalled();
   });
 
+  // The delta column is 0 on a new team: its unspent starting treasury pays.
+  it("lets a team hire out of its unspent starting treasury", async () => {
+    const { deps, teamUpdate } = makeDeps({
+      team: { id: "home-t", raceId: "human", roster: linemanRoster(11), coaching: COACHING, startingTreasury: 1_000_000, treasury: 0 },
+    });
+    await hireJourneymanLiveMatch(
+      { fixtureId: "f-1", teamId: "home-t", side: "home", journeymanId: "journeyman-home-t-1", hire: true, now: 1000 },
+      deps,
+    );
+    expect(teamUpdate.mock.calls[0][0].data.treasury).toEqual({ decrement: 50_000 });
+  });
+
   it("409s when the treasury cannot cover the lineman cost (RAU-52 cash payment)", async () => {
-    // The team's treasury (0) cannot pay the 50.000 lineman cost — the hire is
-    // a CASH payment from the treasury, not a spendable-balance formula.
+    // Nothing left of the starting treasury and no accumulated delta.
     const roster = [
       ...linemanRoster(11),
       { id: "b1", name: "Blitzer 1", positionalKey: "blitzer" },
@@ -276,7 +287,7 @@ describe("hireJourneymanLiveMatch — HIRE", () => {
       { id: "c2", name: "Catcher 2", positionalKey: "catcher" },
     ];
     const { deps, teamUpdate, playerCreate } = makeDeps({
-      team: { id: "home-t", raceId: "human", roster, coaching: COACHING, treasury: 0 },
+      team: { id: "home-t", raceId: "human", roster, coaching: COACHING, startingTreasury: 0, treasury: 0 },
     });
     await expect(
       hireJourneymanLiveMatch(

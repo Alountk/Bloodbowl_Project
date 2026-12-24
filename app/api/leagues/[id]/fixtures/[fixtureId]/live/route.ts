@@ -38,7 +38,7 @@ import {
 } from "@/lib/liveStore";
 import { inducementsConfirmed, parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
 import { parsePreMatch, preMatchComplete } from "@/lib/rules/preMatch";
-import { fieldedJourneymenOf, inducementPlanOf, inducementsPending } from "@/lib/teamValue";
+import { fieldedJourneymenOf, inducementPlanOf, inducementsPending, matchTreasuryOf } from "@/lib/teamValue";
 import {
   applyEndTurn,
   applyTD,
@@ -269,6 +269,7 @@ async function materializeTeamRosters(
     select: {
       id: true,
       treasury: true,
+      startingTreasury: true,
       coaching: true,
       roster: true,
       // The inducement gate (p. 94) derives each side's current value.
@@ -280,9 +281,10 @@ async function materializeTeamRosters(
     const roster = Array.isArray(team.roster) ? (team.roster as unknown as PlayerEntry[]) : [];
     await ensurePlayersForTeam(team.id, roster);
   }
-  return teams.map(({ id, treasury, coaching, raceId, roster, players }) => ({
+  return teams.map(({ id, treasury, startingTreasury, coaching, raceId, roster, players }) => ({
     id,
     treasury,
+    startingTreasury,
     coaching,
     raceId,
     roster,
@@ -1137,13 +1139,13 @@ export async function POST(
         turnNumber: 1,
         home: {
           teamId: ctx.homeTeamId,
-          treasury: home?.treasury ?? 0,
+          treasury: home ? matchTreasuryOf(home) : 0,
           dedicatedFans: dedicatedFansOf(home?.coaching),
           playedBefore: homePlayed,
         },
         away: {
           teamId: ctx.awayTeamId,
-          treasury: away?.treasury ?? 0,
+          treasury: away ? matchTreasuryOf(away) : 0,
           dedicatedFans: dedicatedFansOf(away?.coaching),
           playedBefore: awayPlayed,
         },
