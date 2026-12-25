@@ -149,6 +149,12 @@ export const AUTH_RATE_LIMITS = {
     limit: envLimit("AUTH_RATE_LIMIT_RESEND_IP", 5),
     windowMs: 60 * 60 * 1000,
   },
+  /** Reset-link requests: 1 mail / minute / address, 5 / hour / IP. */
+  forgot: { limit: 1, windowMs: 60 * 1000 },
+  forgotIp: { limit: 5, windowMs: 60 * 60 * 1000 },
+  /** New-password submissions: 10 / 15 min / IP. Keyed by caller, not by
+   *  address, so nobody can lock another coach out of their own link. */
+  reset: { limit: 10, windowMs: 15 * 60 * 1000 },
 };
 
 /** 429 JSON with `Retry-After` in seconds (rounded up, min 1). */

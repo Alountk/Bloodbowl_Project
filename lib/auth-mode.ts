@@ -73,7 +73,9 @@ export function resolveAuthGate(params: {
   // exactly like the other public pages above (they stay MATCHED; only the
   // decision lives here — see proxy.ts).
   const isPublicVerify = params.pathname === "/verify";
-  const isPublic = isPublicLanding || isPublicShare || isPublicVerify;
+  // The mailed reset link: opened by a coach who cannot sign in.
+  const isPublicReset = params.pathname === "/reset-password";
+  const isPublic = isPublicLanding || isPublicShare || isPublicVerify || isPublicReset;
 
   // API paths: public prefixes (Auth.js/watch/logout) allow immediately;
   // every other /api/* path is either allowed (session present) or denied

@@ -174,3 +174,11 @@ describe("resolveAuthGate", () => {
     );
   });
 });
+
+describe("password reset page", () => {
+  it("is reachable without a session and with one", () => {
+    for (const auth of [null, { user: {} }]) {
+      expect(resolveAuthGate({ auth, pathname: "/reset-password", authEnabled: true })).toBe("allow");
+    }
+  });
+});

@@ -56,6 +56,10 @@ model User {
   /// expiring after 24h — it must OUTLIVE the typed code.
   emailVerificationTokenHash String?
   emailVerificationTokenExpiresAt DateTime?
+  /// Pending password-reset link: SHA-256 of `token + ":" + email`, one hour,
+  /// cleared on use (policy: lib/passwordReset.ts).
+  passwordResetTokenHash String?
+  passwordResetExpiresAt DateTime?
   teams             Team[]
   leagues           League[]
   scheduleProposals ScheduleProposal[]

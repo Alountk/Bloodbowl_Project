@@ -390,11 +390,40 @@ describe("AuthModal", () => {
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
-  it("shows the forgot-password note without closing", () => {
+  async function askForLink(response: { ok: boolean; status?: number; headers?: Headers }) {
+    const fetchMock = vi.fn(async () => response);
+    vi.stubGlobal("fetch", fetchMock);
     renderModal();
+    fireEvent.change(screen.getByLabelText("Correo electrónico"), {
+      target: { value: "coach@example.com" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /olvidaste tu contraseña/i }));
-    expect(screen.getByRole("status").textContent).toBe(
-      "El restablecimiento de contraseña aún no está disponible. Pide ayuda al administrador de tu liga.",
+    fireEvent.click(screen.getByRole("button", { name: "Enviar enlace" }));
+    return fetchMock;
+  }
+
+  it("asks for a reset link with the address already typed, without revealing accounts", async () => {
+    const fetchMock = await askForLink({ ok: true });
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        "Si hay una cuenta con coach@example.com, te llegará un enlace para cambiar la contraseña.",
+      ),
     );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/auth/password/forgot",
+      expect.objectContaining({ body: JSON.stringify({ email: "coach@example.com" }) }),
+    );
+    expect(screen.queryByLabelText("Contraseña")).toBeNull();
+  });
+
+  it.each([
+    [400, undefined, "Escribe un correo electrónico válido."],
+    [429, "1800", "Demasiadas peticiones. Inténtalo de nuevo en 30 min."],
+    [429, "40", "Demasiadas peticiones. Inténtalo de nuevo en 1 min."],
+    [500, undefined, "No se pudo enviar el enlace. Inténtalo de nuevo."],
+  ])("explains a %s answer (retry-after %s)", async (status, retryAfter, message) => {
+    const headers = new Headers(retryAfter ? { "retry-after": retryAfter } : {});
+    await askForLink({ ok: false, status, headers });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(message));
   });
 });

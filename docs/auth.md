@@ -44,6 +44,16 @@ are read at runtime (never committed):
 > Keep `.env` gitignored. `AUTH_SECRET` in production must be a long random
 > string, kept secret, and stable across restarts (rotating it logs everyone out).
 
+## Password recovery
+
+"Forgot your password?" in the sign-in dialog mails a link to `/reset-password`.
+The link works once, expires in 1 hour and needs the same mail setup as
+verification (`RESEND_API_KEY`, `MAIL_FROM`, `APP_URL`). Only its hash is
+stored. Saving a new password closes every open session, verifies a pending
+address and clears the login throttle. The request answers the same way whether
+or not the account exists, and is limited to 1 per minute per address and 5 per
+hour per IP.
+
 ## Starting PostgreSQL
 
 Postgres runs via Docker Compose (see `docker-compose.yml`):

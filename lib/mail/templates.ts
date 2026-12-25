@@ -164,3 +164,40 @@ export function verificationMail(params: VerificationMailParams): MailMessage {
 
   return { to: params.to, subject, html, text };
 }
+
+export interface PasswordResetMailParams {
+  to: string;
+  locale: string;
+  /** Absolute reset link, built by the caller from `APP_URL`. */
+  url: string;
+}
+
+/** The reset mail. "1 hour" mirrors RESET_TOKEN_TTL_MS. */
+export function passwordResetMail(params: PasswordResetMailParams): MailMessage {
+  const copy = isEnglish(params.locale)
+    ? {
+        subject: "Reset your password",
+        intro: "Someone asked to reset the password of your account.",
+        action: "Choose a new password",
+        expiry: "The link works once and expires in 1 hour.",
+        ignore: "If it was not you, ignore this message: your password stays the same.",
+      }
+    : {
+        subject: "Restablece tu contraseña",
+        intro: "Alguien ha pedido restablecer la contraseña de tu cuenta.",
+        action: "Elegir una contraseña nueva",
+        expiry: "El enlace sirve una sola vez y caduca en 1 hora.",
+        ignore: "Si no has sido tú, ignora este mensaje: tu contraseña no cambia.",
+      };
+  return {
+    to: params.to,
+    subject: copy.subject,
+    text: [copy.intro, "", `${copy.action}: ${params.url}`, copy.expiry, "", copy.ignore].join("\n"),
+    html: [
+      `<p>${copy.intro}</p>`,
+      `<p><a href="${escapeHtml(params.url)}">${copy.action}</a></p>`,
+      `<p>${copy.expiry}</p>`,
+      `<p>${copy.ignore}</p>`,
+    ].join("\n"),
+  };
+}
