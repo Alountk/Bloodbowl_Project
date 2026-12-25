@@ -58,6 +58,15 @@ export function AppNav({
   // never renders blank/"?" for accounts registered without a name.
   const displayName = session?.user?.name?.trim() || session?.user?.email || "?";
 
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawerOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
+
   const openAuth = () => {
     setAuthOpen(true);
     setDrawerOpen(false);
@@ -72,7 +81,7 @@ export function AppNav({
             aria-label={t("nav.openMenu")}
             aria-expanded={drawerOpen}
             onClick={() => setDrawerOpen(true)}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center bg-white/10 text-[20px] leading-none md:hidden"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center bg-white/10 text-[20px] leading-none xl:hidden"
           >
             ☰
           </button>
@@ -96,7 +105,7 @@ export function AppNav({
 
           <div className="flex-1" />
 
-          <div className="hidden items-center gap-2 md:flex">
+          <div className="hidden items-center gap-2 xl:flex">
             <ThemeSwitcher />
             <LocaleSwitcher />
           </div>
@@ -125,7 +134,7 @@ export function AppNav({
             aria-label={t("nav.closeMenu")}
             data-testid="drawer-scrim"
             onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 z-40 bg-slate-900/45 md:hidden"
+            className="fixed inset-0 z-40 bg-slate-900/45 xl:hidden"
           />
           <aside
             aria-label="Mobile navigation"
@@ -139,7 +148,8 @@ export function AppNav({
                 Teams
               </span>
             </p>
-            <nav className="flex flex-col gap-1">
+            {/* From md up the bar already shows these links. */}
+            <nav className="flex flex-col gap-1 md:hidden">
               {links.map((link) => (
                 <Link
                   key={`${link.href}:${link.label}`}
@@ -229,7 +239,7 @@ function UserMenu({ displayName, onLogout }: { displayName: string; onLogout?: (
         <span className="grid h-7 w-7 place-items-center rounded-full bg-red text-[12px] font-black text-white">
           {initial}
         </span>
-        <span className="hidden text-[13px] font-bold sm:inline">{displayName}</span>
+        <span className="hidden max-w-[16ch] truncate text-[13px] font-bold lg:inline">{displayName}</span>
       </button>
       {open ? (
         <div className="absolute right-0 top-full z-50 mt-2 w-44 border border-slate-200 bg-panel text-slate-900 shadow-lg">

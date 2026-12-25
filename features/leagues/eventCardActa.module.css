@@ -164,7 +164,10 @@
   transform: translateY(-3px);
 }
 .acta__row dd {
-  flex: 0 0 auto;
+  /* Long values wrap inside the card instead of widening the page. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   color: var(--color-slate-strong);
   text-align: right;

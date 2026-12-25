@@ -186,3 +186,14 @@ describe("AppNav theme switcher (AS-8)", () => {
     expect(within(drawer).getByRole("group", { name: "Idioma" })).toBeTruthy();
   });
 });
+
+describe("AppNav drawer keyboard", () => {
+  it("closes the drawer on Escape", () => {
+    renderPublic();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.queryByRole("complementary", { name: "Mobile navigation" })).toBeNull();
+  });
+});
