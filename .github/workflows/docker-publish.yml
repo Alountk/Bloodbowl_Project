@@ -6,12 +6,14 @@ on:
   push:
     branches: [main]
 
-# One in-flight run per ref: a newer push cancels the superseded run instead of
-# queueing behind it. With rapid iteration only the latest push is validated,
-# so the wait is bounded by one run, not the whole queue.
+# One in-flight run per ref. On a pull request a newer push cancels the
+# superseded run, so only the latest one is validated. On main the running
+# publish finishes and the next one waits: cancelling it could leave a merge
+# unpublished or half deployed. GitHub keeps a single pending run per group, so
+# of several quick merges only the newest waits, which already holds the others.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
