@@ -59,11 +59,11 @@ export function ThemeSwitcher() {
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-end gap-1">
         <div
           role="group"
           aria-label={t("nav.theme")}
-          className="flex items-center gap-1 rounded border border-slate-300 bg-white p-0.5"
+          className="flex flex-wrap items-center gap-1 rounded border border-slate-300 bg-white p-0.5"
         >
           {THEME_OPTIONS.map((option) => {
             const active = theme === option.value;
@@ -147,7 +147,7 @@ function UiFlagToggle({ t }: { t: (key: string, params?: Record<string, string |
       <div
         role="group"
         aria-label={t("nav.ui.title")}
-        className="flex items-center gap-1 rounded border border-slate-300 bg-white p-0.5"
+        className="flex flex-wrap items-center gap-1 rounded border border-slate-300 bg-white p-0.5"
       >
         <button
           type="button"
