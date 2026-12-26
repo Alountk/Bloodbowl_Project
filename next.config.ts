@@ -13,11 +13,12 @@ import type { NextConfig } from "next";
  *   break; when `APP_URL` (or `CSP_IMG_SRC`) is set it is appended to img-src
  *   so S3-backed emblems keep loading.
  *
- * `script-src` keeps `'unsafe-inline' 'unsafe-eval'` for Next's runtime
- * bootstrap (same tradeoff as every default Next deploy); tightening that is a
- * separate hardening follow-up, not a silent regression here.
+ * `script-src` keeps `'unsafe-inline'` for Next's runtime bootstrap (nonces are
+ * a separate follow-up). `'unsafe-eval'` is added only outside production,
+ * where `next dev` needs it.
  */
 const CSP_OFF = process.env.CSP === "off";
+const evalSrc = process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'";
 const appUrl = process.env.APP_URL ?? "";
 const isHttpsApp = appUrl.startsWith("https://");
 const extraImgSrc = process.env.CSP_IMG_SRC ?? (appUrl && !isHttpsApp ? "" : appUrl);
@@ -27,7 +28,7 @@ function csp(): string {
   const img = ["'self'", "blob:", "data:", extraImgSrc].filter(Boolean).join(" ");
   return [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+    `script-src 'self' 'unsafe-inline'${evalSrc}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src ${img}`,
     "font-src 'self'",
@@ -53,6 +54,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["111.111.111.100"],
   // Standalone output for the Docker image (minimal Node server, no node_modules).
   output: "standalone",
+  poweredByHeader: false,
   // Polling for Docker bind mounts (macOS has no inotify). Only in the dev
   // container; local dev keeps native file watching.
   watchOptions: process.env.DOCKER_DEV ? { pollIntervalMs: 300 } : undefined,
