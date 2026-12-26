@@ -71,8 +71,18 @@ export function resetRateLimits(key?: string): void {
   limiter.reset(key);
 }
 
-/** Best-effort client IP: first `x-forwarded-for` hop, else a stable fallback. */
+/**
+ * Best-effort client IP, used as a rate-limit key.
+ *
+ * Production sits behind Cloudflare, which sets `cf-connecting-ip` itself and
+ * overwrites any value the caller sent. `x-forwarded-for` is only a fallback for
+ * deployments without it: its first hop is whatever the caller claims. Neither
+ * header can be trusted if the server is reachable without going through the
+ * proxy.
+ */
 export function clientIp(req: Request): string {
+  const connecting = req.headers.get("cf-connecting-ip")?.trim();
+  if (connecting) return connecting;
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0]?.trim();
