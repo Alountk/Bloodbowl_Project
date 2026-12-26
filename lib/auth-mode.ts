@@ -22,8 +22,8 @@ export function isAuthEnabled(env: Record<string, string | undefined> = process.
 /**
  * API paths the proxy must never deny: Auth.js itself, the public
  * capability-token share reads, the logout cookie-clear helper, and the health
- * check. The first three are also left out of the `proxy.ts` matcher; the health
- * check is matched and allowed here.
+ * checks. The first three are also left out of the `proxy.ts` matcher; the health
+ * checks are matched and allowed here.
  */
 export function isPublicApiPath(pathname: string): boolean {
   return (
@@ -32,7 +32,8 @@ export function isPublicApiPath(pathname: string): boolean {
     pathname === "/api/watch" ||
     pathname.startsWith("/api/watch/") ||
     pathname === "/api/logout" ||
-    pathname === "/api/health"
+    pathname === "/api/health" ||
+    pathname === "/api/health/ready"
   );
 }
 

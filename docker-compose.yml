@@ -58,6 +58,19 @@ services:
     # is the durable path for real deployments).
     volumes:
       - web_uploads:/app/public/uploads
+    # Unhealthy when the app or its database does not answer. Compose only marks
+    # the container; it does not restart it. A proxy that reads Docker health
+    # (Traefik does) stops routing to it, hence the short interval.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - 'fetch(`http://127.0.0.1:$${process.env.PORT}/api/health/ready`).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     networks:
       - arcane_net
       - dokploy-network
