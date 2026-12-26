@@ -201,3 +201,37 @@ export function passwordResetMail(params: PasswordResetMailParams): MailMessage 
     ].join("\n"),
   };
 }
+
+export interface AccountExistsMailParams {
+  to: string;
+  locale: string;
+  /** Absolute login link, built by the caller from `APP_URL`. */
+  url: string;
+}
+
+/** Sent instead of a signup error, so the page never reveals who has an account. */
+export function accountExistsMail(params: AccountExistsMailParams): MailMessage {
+  const copy = isEnglish(params.locale)
+    ? {
+        subject: "You already have an account",
+        intro: "Someone tried to sign up with this address, which already has an account.",
+        action: "Sign in or reset your password",
+        ignore: "If it was not you, ignore this message: your account has not changed.",
+      }
+    : {
+        subject: "Ya tienes una cuenta",
+        intro: "Alguien ha intentado registrarse con esta dirección, que ya tiene una cuenta.",
+        action: "Iniciar sesión o recuperar la contraseña",
+        ignore: "Si no has sido tú, ignora este mensaje: tu cuenta no ha cambiado.",
+      };
+  return {
+    to: params.to,
+    subject: copy.subject,
+    text: [copy.intro, "", `${copy.action}: ${params.url}`, "", copy.ignore].join("\n"),
+    html: [
+      `<p>${copy.intro}</p>`,
+      `<p><a href="${escapeHtml(params.url)}">${copy.action}</a></p>`,
+      `<p>${copy.ignore}</p>`,
+    ].join("\n"),
+  };
+}

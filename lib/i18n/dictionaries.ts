@@ -223,11 +223,18 @@ const es: Dict = {
   "auth.verify.resendSent": "Hemos enviado un nuevo código a {email}.",
   "auth.verify.resendCooldown": "Espera {seconds} segundos antes de pedir otro código.",
   "auth.verify.resendFailed": "No se pudo reenviar el código. Inténtalo de nuevo.",
-  "auth.verify.linkPending": "Activando tu cuenta…",
   "auth.verify.linkOk": "Correo verificado. Ya puedes iniciar sesión.",
   "auth.verify.linkFailed":
     "Este enlace de activación no es válido o ha caducado. Inicia sesión para pedir un código nuevo.",
   "auth.verify.linkSignIn": "Iniciar sesión",
+  "auth.verify.linkPrompt": "Escribe tu contraseña para activar la cuenta.",
+  "auth.verify.linkPassword": "Tu contraseña",
+  "auth.verify.linkActivate": "Activar cuenta",
+  "auth.verify.linkRejected":
+    "No se ha podido activar. Revisa la contraseña; si el enlace ha caducado, inicia sesión para pedir un código nuevo.",
+  "auth.verify.linkThrottled": "Demasiados intentos. Espera unos minutos.",
+  "auth.verify.linkUnavailable":
+    "No se ha podido activar ahora. Inténtalo de nuevo en un momento.",
 
   "detail.plantilla": "Plantilla",
   "detail.equipoListo": "Equipo listo",
@@ -1211,11 +1218,17 @@ const en: Dict = {
   "auth.verify.resendSent": "We sent a new code to {email}.",
   "auth.verify.resendCooldown": "Wait {seconds} seconds before requesting another code.",
   "auth.verify.resendFailed": "We couldn't resend the code. Please try again.",
-  "auth.verify.linkPending": "Activating your account…",
   "auth.verify.linkOk": "Email verified. You can now sign in.",
   "auth.verify.linkFailed":
     "This activation link is not valid or has expired. Sign in to request a new code.",
   "auth.verify.linkSignIn": "Log in",
+  "auth.verify.linkPrompt": "Enter your password to activate the account.",
+  "auth.verify.linkPassword": "Your password",
+  "auth.verify.linkActivate": "Activate account",
+  "auth.verify.linkRejected":
+    "We couldn't activate it. Check your password; if the link has expired, log in to request a new code.",
+  "auth.verify.linkThrottled": "Too many attempts. Wait a few minutes.",
+  "auth.verify.linkUnavailable": "We couldn't activate it right now. Try again in a moment.",
 
   "detail.plantilla": "Roster",
   "detail.equipoListo": "Team ready",

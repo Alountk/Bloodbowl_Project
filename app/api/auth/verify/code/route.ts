@@ -4,6 +4,7 @@ import {
   invalidVerification,
   loadPendingVerification,
   markVerified,
+  passwordMatches,
   readEmail,
   secretMatches,
 } from "@/lib/verificationServer";
@@ -11,15 +12,16 @@ import {
 /**
  * POST /api/auth/verify/code — confirm the address with the 6-digit code from
  * the mail. SESSIONLESS by contract (the login gate is PR 2): the body is
- * `{ email, code }`, never a user id — the target comes from the email plus
- * the secret, so a caller can only act on an address whose mail they hold.
+ * `{ email, code, password }`, never a user id — the target comes from the email
+ * plus the secret, and the account password is required too (see
+ * `passwordMatches`).
  * Every failure answers with the identical `invalidVerification()` body
  * (malformed input, unknown email, wrong code, expired code) and attempts
  * share one per-address budget with the link endpoint; see
  * `lib/verificationServer.ts` for the no-oracle contract.
  */
 export async function POST(req: Request) {
-  let body: { email?: unknown; code?: unknown };
+  let body: { email?: unknown; code?: unknown; password?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -42,11 +44,15 @@ export async function POST(req: Request) {
       user.emailVerificationCodeExpiresAt,
       body.code,
       email,
-    )
+    ) ||
+    !(await passwordMatches(body.password, user.passwordHash))
   ) {
     return invalidVerification();
   }
 
-  await markVerified(user.id);
+  // `passwordMatches` already rejected a null hash.
+  if (!(await markVerified(user.id, user.passwordHash as string))) {
+    return invalidVerification();
+  }
   return NextResponse.json({ ok: true });
 }

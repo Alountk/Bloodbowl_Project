@@ -16,6 +16,7 @@ const loggerMock = vi.hoisted(() => ({
 vi.mock("@/lib/logger", () => ({ logError: logErrorMock, logger: loggerMock }));
 
 import {
+  notifyAccountExists,
   notifyDateProposed,
   notifyEmailVerification,
   notifyPasswordReset,
@@ -314,5 +315,35 @@ describe("notifyPasswordReset", () => {
     await expect(
       notifyPasswordReset({ userId: "u", email: "c@example.com", locale: "es", token: "t" }),
     ).resolves.toBe("failed");
+  });
+});
+
+describe("notifyAccountExists", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["es", "Ya tienes una cuenta"],
+    ["en", "You already have an account"],
+  ])("points the owner to the login page in %s", async (locale, subject) => {
+    vi.stubEnv("APP_URL", "https://bb.example.com/");
+    sendMailMock.mockReset().mockResolvedValue("delivered");
+
+    await notifyAccountExists({ userId: "user-1", email: "coach@example.com", locale });
+
+    const mail = sendMailMock.mock.calls[0][0];
+    expect(mail.to).toBe("coach@example.com");
+    expect(mail.subject).toBe(subject);
+    expect(mail.text).toContain("https://bb.example.com/login");
+    // Verified accounts only: it must not invite anyone to enter a new code.
+    expect(mail.text).not.toMatch(/c[oó]digo|code/i);
+    expect(mail.html).toContain('href="https://bb.example.com/login"');
+  });
+
+  it("never throws when the mail layer fails", async () => {
+    sendMailMock.mockReset().mockRejectedValue(new Error("provider down"));
+
+    await expect(
+      notifyAccountExists({ userId: "user-1", email: "coach@example.com", locale: "es" }),
+    ).resolves.toBeUndefined();
   });
 });

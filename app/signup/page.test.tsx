@@ -51,18 +51,18 @@ describe("Signup page (AuthModal fallback)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows the duplicate-email error when the API returns 409", async () => {
+  it("shows the API error message when signup is rejected", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
-      status: 409,
-      json: async () => ({ error: "An account with this email already exists" }),
+      status: 429,
+      json: async () => ({ error: "Too many requests" }),
     });
     vi.stubGlobal("fetch", fetchMock);
 
     await submitForm("taken@example.com", "SuperSecret123!");
 
     await waitFor(() =>
-      expect(screen.getByText("An account with this email already exists")).toBeTruthy(),
+      expect(screen.getByText("Too many requests")).toBeTruthy(),
     );
     expect(signInMock).not.toHaveBeenCalled();
     vi.unstubAllGlobals();

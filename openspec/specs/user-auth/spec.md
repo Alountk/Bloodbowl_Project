@@ -8,7 +8,7 @@ Email + password accounts via Auth.js v5 Credentials provider with JWT session s
 
 ### Requirement: Registration
 
-The system MUST provide a signup page at `/signup` allowing open registration with an email and password. The system SHALL hash the password with bcryptjs and store the new User (email unique, passwordHash). A signup with an email already in use MUST fail with a clear error. Signup MUST NOT establish a session: the account starts unverified (`emailVerifiedAt` NULL) and the UI MUST show a check-your-email state that accepts the mailed 6-digit code and offers resending the code (cooldown-limited, reported as a plain retry message — never a raw error body); entering the code verifies the address and only then signs the user in. The mailed activation link (`${APP_URL}/verify?token=…&email=…`) MUST be an equally valid activation path (either the code or the link activates the account). In `AUTH_MODE=local` the flow skips the code screen (no session exists there — the LocalStorage dashboard is the signed-in state).
+The system MUST provide a signup page at `/signup` allowing open registration with an email and password. The system SHALL hash the password with bcryptjs and store the new User (email unique, passwordHash). A signup with an email already in use MUST answer exactly like a new one (same status and body), MUST NOT change a VERIFIED account, and MUST mail its owner a notice (at most one per address per hour). An UNVERIFIED account has no proven owner: the latest signup MUST replace its password, name and verification secrets and mail the new code (at most once per address per resend cooldown). Signup MUST NOT establish a session: the account starts unverified (`emailVerifiedAt` NULL) and the UI MUST show a check-your-email state that accepts the mailed 6-digit code and offers resending the code (cooldown-limited, reported as a plain retry message — never a raw error body); entering the code verifies the address and only then signs the user in. The mailed activation link (`${APP_URL}/verify?token=…&email=…`) MUST be an equally valid activation path (either the code or the link activates the account). Both paths MUST also require the account password, and opening the link MUST NOT activate anything by itself. In `AUTH_MODE=local` the flow skips the code screen (no session exists there — the LocalStorage dashboard is the signed-in state).
 (Previously: signup established the session in the same step — "the session is established, and the user lands on `/`" — with no verification step; issue #197 PR 2 made signup two-step.)
 
 #### Scenario: Successful signup
@@ -20,9 +20,10 @@ The system MUST provide a signup page at `/signup` allowing open registration wi
 
 #### Scenario: Duplicate email
 
-- GIVEN an email already registered
+- GIVEN an email with a verified account
 - WHEN the user submits signup with that email
-- THEN signup fails with "An account with this email already exists" and no user is created
+- THEN the page behaves as for a new address, no user is created or changed, and the owner receives a "you already have an account" mail
+(Previously: THEN signup fails with "An account with this email already exists".)
 
 #### Scenario: Resend the verification code
 

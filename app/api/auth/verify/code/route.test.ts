@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { hashSync } from "bcryptjs";
 
 const prismaMock = vi.hoisted(() => ({
-  user: { findUnique: vi.fn(), update: vi.fn() },
+  user: { findUnique: vi.fn(), updateMany: vi.fn() },
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
@@ -14,6 +15,8 @@ import {
 import { AUTH_RATE_LIMITS, resetRateLimits } from "@/lib/rateLimit";
 
 const EMAIL = "coach@example.com";
+const PASSWORD = "SuperSecret123!";
+const PASSWORD_HASH = hashSync(PASSWORD, 4);
 const CODE = "123456";
 const WRONG_CODE = "654321";
 
@@ -22,6 +25,7 @@ function pendingRow(overrides: Record<string, unknown> = {}) {
   return {
     id: "user-1",
     locale: "es",
+    passwordHash: PASSWORD_HASH,
     emailVerifiedAt: null,
     emailVerificationCodeHash: hashVerificationValue(CODE, EMAIL),
     emailVerificationCodeExpiresAt: new Date(Date.now() + CODE_TTL_MS),
@@ -31,7 +35,9 @@ function pendingRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function post(body: unknown) {
+function post(input: Record<string, unknown>) {
+  // The owner's password travels with every request unless a test overrides it.
+  const body = { password: PASSWORD, ...input };
   return new Request("http://localhost:3000/api/auth/verify/code", {
     method: "POST",
     body: JSON.stringify(body),
@@ -47,7 +53,7 @@ describe("POST /api/auth/verify/code", () => {
     vi.clearAllMocks();
     resetRateLimits();
     prismaMock.user.findUnique.mockResolvedValue(pendingRow());
-    prismaMock.user.update.mockResolvedValue({});
+    prismaMock.user.updateMany.mockResolvedValue({ count: 1 });
   });
 
   it("marks the account verified on the correct code and consumes the secrets", async () => {
@@ -55,8 +61,8 @@ describe("POST /api/auth/verify/code", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
-    expect(prismaMock.user.update).toHaveBeenCalledWith({
-      where: { id: "user-1" },
+    expect(prismaMock.user.updateMany).toHaveBeenCalledWith({
+      where: { id: "user-1", passwordHash: PASSWORD_HASH, emailVerifiedAt: null },
       data: {
         emailVerifiedAt: expect.any(Date),
         emailVerificationCodeHash: null,
@@ -72,7 +78,7 @@ describe("POST /api/auth/verify/code", () => {
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: GENERIC_ERROR });
-    expect(prismaMock.user.update).not.toHaveBeenCalled();
+    expect(prismaMock.user.updateMany).not.toHaveBeenCalled();
   });
 
   it("answers an expired code with the SAME body as a wrong one (no expiry oracle)", async () => {
@@ -85,7 +91,28 @@ describe("POST /api/auth/verify/code", () => {
 
     expect(expired.status).toBe(400);
     expect(await expired.json()).toEqual(await wrong.json());
-    expect(prismaMock.user.update).not.toHaveBeenCalled();
+    expect(prismaMock.user.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses a correct code without the account password, with the generic body", async () => {
+    for (const password of ["not-the-password", "", undefined]) {
+      const res = await POST(post({ email: EMAIL, code: CODE, password }));
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: GENERIC_ERROR });
+    }
+    expect(prismaMock.user.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the password changed between the check and the write", async () => {
+    // A signup took the pending account over in that window: the guarded write
+    // matches no row, so the other password is never activated.
+    prismaMock.user.updateMany.mockResolvedValue({ count: 0 });
+
+    const res = await POST(post({ email: EMAIL, code: CODE }));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: GENERIC_ERROR });
   });
 
   it("answers an unknown email with the SAME body as a wrong code (no existence oracle)", async () => {
@@ -108,7 +135,7 @@ describe("POST /api/auth/verify/code", () => {
     expect(denied.status).toBe(429);
     expect(Number(denied.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
     expect((await denied.json()).error).toBe("Too many requests");
-    expect(prismaMock.user.update).not.toHaveBeenCalled();
+    expect(prismaMock.user.updateMany).not.toHaveBeenCalled();
   });
 
   it("scopes by the email + secret pair, never by a client-supplied id", async () => {
@@ -120,8 +147,10 @@ describe("POST /api/auth/verify/code", () => {
     expect(prismaMock.user.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { email: EMAIL } }),
     );
-    expect(prismaMock.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: "user-1" } }),
+    expect(prismaMock.user.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: "user-1" }),
+      }),
     );
   });
 });
