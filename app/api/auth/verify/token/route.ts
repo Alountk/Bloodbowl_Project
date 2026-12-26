@@ -4,6 +4,7 @@ import {
   invalidVerification,
   loadPendingVerification,
   markVerified,
+  passwordMatches,
   readEmail,
   secretMatches,
 } from "@/lib/verificationServer";
@@ -11,14 +12,15 @@ import {
 /**
  * POST /api/auth/verify/token — activate via the emailed link ("por si cierra
  * el alta sin querer"). SESSIONLESS, same contract as the code endpoint: the
- * body is `{ token, email }` (both ride in the link URL — the stored hash is
- * domain-separated by the address, so the pair is required). Wrong token,
+ * body is `{ token, email, password }` (token and email ride in the link URL; the
+ * stored hash is domain-separated by the address; see `passwordMatches` for why
+ * the password is required). Wrong token,
  * unknown email, and expired token all answer with the identical
  * `invalidVerification()` body, and this endpoint draws from the SAME attempt
  * budget as the code endpoint; see `lib/verificationServer.ts`.
  */
 export async function POST(req: Request) {
-  let body: { email?: unknown; token?: unknown };
+  let body: { email?: unknown; token?: unknown; password?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -41,11 +43,15 @@ export async function POST(req: Request) {
       user.emailVerificationTokenExpiresAt,
       body.token,
       email,
-    )
+    ) ||
+    !(await passwordMatches(body.password, user.passwordHash))
   ) {
     return invalidVerification();
   }
 
-  await markVerified(user.id);
+  // `passwordMatches` already rejected a null hash.
+  if (!(await markVerified(user.id, user.passwordHash as string))) {
+    return invalidVerification();
+  }
   return NextResponse.json({ ok: true });
 }

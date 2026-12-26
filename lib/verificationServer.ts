@@ -1,3 +1,4 @@
+import { compare } from "bcryptjs";
 import { NextResponse } from "next/server";
 import { isValidEmail, normalizeEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
@@ -12,15 +13,10 @@ import { hashVerificationValue, isExpired } from "@/lib/verification";
  * NO-ORACLE CONTRACT — kept here so the three routes cannot drift apart:
  * every account-dependent failure answers with the SAME status and body
  * (`invalidVerification()`), whether the email is unknown, the secret is
- * wrong, or it has expired. The repo already discloses existence through
- * signup's 409 (openspec/specs/user-auth), which is capped at 5/hour/IP by
- * `AUTH_RATE_LIMITS.signup`; a second, smarter oracle here — especially on
- * resend, where the only limit is a per-email cooldown an attacker sidesteps
- * by changing the address — would be an UNRATELIMITED enumeration channel.
- * So on purpose: unknown == wrong == expired, and resend answers 200 { ok }
- * for unknown and already-verified addresses alike. The residual difference
- * is response TIME (a known address does DB writes); that carries no usable
- * signal next to the wholesale signup-409 disclosure.
+ * wrong, or it has expired. Signup follows the same rule
+ * (openspec/specs/user-auth). So on purpose: unknown == wrong == expired, and
+ * resend answers 200 { ok } for unknown and already-verified addresses alike.
+ * The residual difference is response TIME (a known address does DB writes).
  */
 export function invalidVerification(): Response {
   return NextResponse.json(
@@ -94,6 +90,7 @@ export function loadPendingVerification(email: string) {
     select: {
       id: true,
       locale: true,
+      passwordHash: true,
       emailVerifiedAt: true,
       emailVerificationCodeHash: true,
       emailVerificationCodeExpiresAt: true,
@@ -101,6 +98,20 @@ export function loadPendingVerification(email: string) {
       emailVerificationTokenExpiresAt: true,
     },
   });
+}
+
+/**
+ * The activation half of the proof. A mailed secret only shows who reads the
+ * mailbox, not who chose the password, so activating also requires it: otherwise
+ * somebody else's signup with this address could have THEIR password activated.
+ * Call it only after `secretMatches`, so it cannot be used to probe accounts.
+ */
+export async function passwordMatches(
+  password: unknown,
+  passwordHash: string | null,
+): Promise<boolean> {
+  if (typeof password !== "string" || passwordHash === null) return false;
+  return compare(password, passwordHash);
 }
 
 /**
@@ -123,10 +134,14 @@ export function secretMatches(
  * Success side-effect: stamps the address and consumes BOTH secrets — the
  * account is verified, so the other activation path is moot and a consumed
  * secret can never be replayed.
+ *
+ * The write is conditional on the password hash that was just compared: a signup
+ * can take a pending account over at any moment, and its password must not be
+ * the one that gets activated. Returns false when the row no longer matches.
  */
-export async function markVerified(userId: string): Promise<void> {
-  await prisma.user.update({
-    where: { id: userId },
+export async function markVerified(userId: string, passwordHash: string): Promise<boolean> {
+  const { count } = await prisma.user.updateMany({
+    where: { id: userId, passwordHash, emailVerifiedAt: null },
     data: {
       emailVerifiedAt: new Date(),
       emailVerificationCodeHash: null,
@@ -135,4 +150,5 @@ export async function markVerified(userId: string): Promise<void> {
       emailVerificationTokenExpiresAt: null,
     },
   });
+  return count === 1;
 }

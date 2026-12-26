@@ -128,6 +128,9 @@ function envLimit(name: string, fallback: number): number {
 export const AUTH_RATE_LIMITS = {
   /** Signup: 5 accounts / hour / IP. */
   signup: { limit: envLimit("AUTH_RATE_LIMIT_SIGNUP", 5), windowMs: 60 * 60 * 1000 },
+  /** "You already have an account" notice: 1 mail / hour / address, so repeated
+   *  signups with someone else's email cannot fill their inbox. */
+  signupExists: { limit: 1, windowMs: 60 * 60 * 1000 },
   /** Credentials login: 10 attempts / 15 min / email (checked before bcrypt). */
   login: { limit: envLimit("AUTH_RATE_LIMIT_LOGIN", 10), windowMs: 15 * 60 * 1000 },
   /** Password change: 10 attempts / hour / user. */

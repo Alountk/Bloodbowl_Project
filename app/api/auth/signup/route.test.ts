@@ -3,6 +3,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 const prismaMock = vi.hoisted(() => ({
   user: {
     create: vi.fn(),
+    findUnique: vi.fn(),
+    updateMany: vi.fn(),
   },
 }));
 
@@ -19,7 +21,11 @@ vi.mock("bcryptjs", () => bcryptMock);
 // Mail is best-effort: the signup must return 201 even when the notifier
 // fails (mirrors how the propose route test stubs the mail layer).
 const notifyMock = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/mail/notify", () => ({ notifyEmailVerification: notifyMock }));
+const existsMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/mail/notify", () => ({
+  notifyEmailVerification: notifyMock,
+  notifyAccountExists: existsMock,
+}));
 
 import { POST } from "./route";
 import { MAX_PASSWORD_LENGTH } from "@/lib/password";
@@ -31,6 +37,7 @@ describe("POST /api/auth/signup", () => {
     vi.clearAllMocks();
     resetRateLimits();
     notifyMock.mockResolvedValue(undefined);
+    existsMock.mockResolvedValue(undefined);
   });
 
   it("creates a user and returns 201 with the created user when credentials are valid", async () => {
@@ -51,7 +58,7 @@ describe("POST /api/auth/signup", () => {
     expect(res.status).toBe(201);
 
     const body = await res.json();
-    expect(body.id).toBe("user-1");
+    expect(body).toEqual({ email: "coach@example.com", verifyRequired: expect.any(Boolean) });
 
     // Password must be hashed before persisting — never stored in plaintext.
     expect(bcryptMock.hash).toHaveBeenCalledWith("SuperSecret123!", expect.any(Number));
@@ -121,7 +128,6 @@ describe("POST /api/auth/signup", () => {
         data: expect.objectContaining({ email: "coach@example.com", locale: "en" }),
       }),
     );
-    expect((await res.json()).locale).toBe("en");
   });
 
   it("ignores an invalid bb-locale cookie value and leaves the DB default (es)", async () => {
@@ -162,23 +168,137 @@ describe("POST /api/auth/signup", () => {
     expect(prismaMock.user.create).not.toHaveBeenCalled();
   });
 
-  it("returns 409 with a clear message when the email is already registered", async () => {
-    bcryptMock.hash.mockResolvedValue("hashed-password");
-    const conflict = new Error("Unique constraint failed");
-    (conflict as Error & { code?: string }).code = "P2002";
-    prismaMock.user.create.mockRejectedValue(conflict);
+  describe("when the email is already registered", () => {
+    const signup = (email: string) =>
+      new Request("http://localhost:3000/api/auth/signup", {
+        method: "POST",
+        body: JSON.stringify({ email, password: "SuperSecret123!", name: "Intruder" }),
+        headers: { "content-type": "application/json" },
+      });
 
-    const req = new Request("http://localhost:3000/api/auth/signup", {
-      method: "POST",
-      body: JSON.stringify({ email: "taken@example.com", password: "SuperSecret123!" }),
-      headers: { "content-type": "application/json" },
+    beforeEach(() => {
+      bcryptMock.hash.mockResolvedValue("hashed-password");
+      prismaMock.user.create.mockRejectedValue(
+        Object.assign(new Error("Unique constraint failed"), { code: "P2002" }),
+      );
+      prismaMock.user.findUnique.mockResolvedValue({
+        id: "user-9",
+        locale: "en",
+        emailVerifiedAt: new Date(),
+      });
     });
 
-    const res = await POST(req);
-    expect(res.status).toBe(409);
+    it("answers exactly like a new signup", async () => {
+      const taken = await POST(signup("taken@example.com"));
 
-    const body = await res.json();
-    expect(body.error).toBe("An account with this email already exists");
+      prismaMock.user.create.mockResolvedValue({
+        id: "user-1",
+        email: "fresh@example.com",
+        locale: "es",
+      });
+      const fresh = await POST(signup("fresh@example.com"));
+
+      expect(taken.status).toBe(fresh.status);
+      const takenBody = await taken.json();
+      const freshBody = await fresh.json();
+      expect(takenBody).toEqual({ email: "taken@example.com", verifyRequired: freshBody.verifyRequired });
+      expect(freshBody).toEqual({ email: "fresh@example.com", verifyRequired: takenBody.verifyRequired });
+    });
+
+    it("mails the owner a notice and leaves the account untouched", async () => {
+      await POST(signup("Taken@Example.com"));
+
+      expect(existsMock).toHaveBeenCalledWith({
+        userId: "user-9",
+        email: "taken@example.com",
+        locale: "en",
+      });
+      expect(notifyMock).not.toHaveBeenCalled();
+      expect(prismaMock.user.updateMany).not.toHaveBeenCalled();
+    });
+
+    describe("and that account was never verified", () => {
+      beforeEach(() => {
+        prismaMock.user.findUnique.mockResolvedValue({
+          id: "user-9",
+          locale: "en",
+          emailVerifiedAt: null,
+        });
+        prismaMock.user.updateMany.mockResolvedValue({ count: 1 });
+      });
+
+      it("hands it to the latest signup, with fresh secrets mailed to the address", async () => {
+        const res = await POST(signup("taken@example.com"));
+
+        expect(res.status).toBe(201);
+        const { where, data } = prismaMock.user.updateMany.mock.calls[0][0];
+        expect(where).toEqual({ id: "user-9", emailVerifiedAt: null });
+        const { code, token } = notifyMock.mock.calls[0][0];
+        expect(data).toMatchObject({
+          passwordHash: "hashed-password",
+          name: "Intruder",
+          emailVerificationCodeHash: hashVerificationValue(code, "taken@example.com"),
+          emailVerificationTokenHash: hashVerificationValue(token, "taken@example.com"),
+        });
+        expect(existsMock).not.toHaveBeenCalled();
+      });
+
+      it("takes over at most once a minute, leaving credentials and code untouched", async () => {
+        const first = await POST(signup("taken@example.com"));
+        const second = await POST(signup("taken@example.com"));
+
+        expect(second.status).toBe(first.status);
+        expect(prismaMock.user.updateMany).toHaveBeenCalledTimes(1);
+        expect(notifyMock).toHaveBeenCalledTimes(1);
+        expect(existsMock).not.toHaveBeenCalled();
+      });
+
+      it("only sends the notice when the account was verified meanwhile", async () => {
+        prismaMock.user.updateMany.mockResolvedValue({ count: 0 });
+
+        await POST(signup("taken@example.com"));
+
+        expect(notifyMock).not.toHaveBeenCalled();
+        expect(existsMock).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("mails at most one notice per address per hour, with the same answer", async () => {
+      const first = await POST(signup("taken@example.com"));
+      const second = await POST(signup("taken@example.com"));
+
+      expect(second.status).toBe(first.status);
+      expect(await second.json()).toEqual(await first.json());
+      expect(existsMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the same answer when the notice cannot be sent", async () => {
+      prismaMock.user.findUnique.mockRejectedValue(new Error("db down"));
+
+      const res = await POST(signup("taken@example.com"));
+
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({
+        email: "taken@example.com",
+        verifyRequired: expect.any(Boolean),
+      });
+    });
+  });
+
+  it("still returns 500 when the insert fails for another reason", async () => {
+    bcryptMock.hash.mockResolvedValue("hashed-password");
+    prismaMock.user.create.mockRejectedValue(new Error("db down"));
+
+    const res = await POST(
+      new Request("http://localhost:3000/api/auth/signup", {
+        method: "POST",
+        body: JSON.stringify({ email: "coach@example.com", password: "SuperSecret123!" }),
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    expect(res.status).toBe(500);
+    expect(existsMock).not.toHaveBeenCalled();
   });
 
   it("returns 400 when the password is longer than the shared max", async () => {
@@ -258,16 +378,9 @@ describe("POST /api/auth/signup", () => {
 
     const res = await POST(req);
     expect(res.status).toBe(201);
-    // Response body = the created user + the server-resolved `verifyRequired`
-    // flag (#197 PR 2) that tells the client whether to show the code screen;
-    // no verification SECRETS ever ride the response.
-    expect(Object.keys(await res.json()).sort()).toEqual([
-      "email",
-      "id",
-      "locale",
-      "name",
-      "verifyRequired",
-    ]);
+    // The body carries nothing about the account: an existing address must be
+    // able to answer with exactly the same shape.
+    expect(Object.keys(await res.json()).sort()).toEqual(["email", "verifyRequired"]);
 
     // Only hashes/expiries hit the DB — the stored values are exactly
     // sha256(secret + ":" + email) of the plaintexts that were mailed, and
@@ -312,7 +425,7 @@ describe("POST /api/auth/signup", () => {
 
     const res = await POST(req);
     expect(res.status).toBe(201);
-    expect((await res.json()).id).toBe("user-1");
+    expect((await res.json()).email).toBe("coach@example.com");
   });
 
   it("resolves verifyRequired from AUTH_MODE (false = local, true = auth)", async () => {

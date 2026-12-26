@@ -21,10 +21,8 @@ function invalidEmail(): Response {
  *
  * NO-ORACLE, decided deliberately: unknown address, already-verified account,
  * and successful resend all answer the SAME `200 { ok: true }` — the first two
- * simply do nothing. This route does NOT mirror signup's 409, because resend's
- * only limit is a per-email cooldown an attacker resets by changing the
- * address: mirroring would hand out unlimited email enumeration, while
- * signup's existing 409 is capped at 5/hour/IP. Mail failure never changes
+ * simply do nothing, matching signup, which also never says whether an address
+ * is registered. Mail failure never changes
  * the response (notify never throws; the extra guard is the same belt the
  * propose route wears).
  */

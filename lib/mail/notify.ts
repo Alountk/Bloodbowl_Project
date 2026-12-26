@@ -2,7 +2,12 @@ import { prisma } from "@/lib/prisma";
 import { isAuthEnabled } from "@/lib/auth-mode";
 import { logError, logger } from "@/lib/logger";
 import { sendMail, type MailOutcome } from "./index";
-import { dateProposedMail, passwordResetMail, verificationMail } from "./templates";
+import {
+  accountExistsMail,
+  dateProposedMail,
+  passwordResetMail,
+  verificationMail,
+} from "./templates";
 
 export interface NotifyDateProposedParams {
   leagueName: string;
@@ -224,5 +229,27 @@ export async function notifyPasswordReset(
   } catch (error) {
     logError("mail.passwordReset.failed", error, { userId: params.userId });
     return "failed";
+  }
+}
+
+export interface NotifyAccountExistsParams {
+  userId: string;
+  email: string;
+  locale: string;
+}
+
+/**
+ * Tells the owner of an address that somebody tried to sign up with it.
+ * Best-effort like the other notifications: never throws, logs `userId` only.
+ */
+export async function notifyAccountExists(params: NotifyAccountExistsParams): Promise<void> {
+  try {
+    const base = (process.env.APP_URL ?? "").replace(/\/+$/, "");
+    const outcome = await sendMail(
+      accountExistsMail({ to: params.email, locale: params.locale, url: `${base}/login` }),
+    );
+    logMailOutcome("mail.accountExists", outcome, { userId: params.userId });
+  } catch (error) {
+    logError("mail.accountExists.failed", error, { userId: params.userId });
   }
 }

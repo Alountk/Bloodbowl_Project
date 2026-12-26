@@ -116,7 +116,11 @@ export async function submitVerification(values: {
     const response = await fetch("/api/auth/verify/code", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: values.email, code: values.code }),
+      body: JSON.stringify({
+        email: values.email,
+        code: values.code,
+        password: values.password,
+      }),
     });
     if (!response.ok) return { ok: false, errorKey: "verifyFailed" };
   } catch {

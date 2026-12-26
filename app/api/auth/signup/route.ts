@@ -6,7 +6,7 @@ import { isPasswordAcceptable, PASSWORD_SALT_ROUNDS } from "@/lib/password";
 import { isLocale } from "@/lib/i18n/serverLocale";
 import { isAuthEnabled } from "@/lib/auth-mode";
 import { logError } from "@/lib/logger";
-import { notifyEmailVerification } from "@/lib/mail/notify";
+import { notifyAccountExists, notifyEmailVerification } from "@/lib/mail/notify";
 import { newVerificationSecrets } from "@/lib/verification";
 import {
   AUTH_RATE_LIMITS,
@@ -34,23 +34,79 @@ function readSignupLocale(req: Request): "es" | "en" | undefined {
   return isLocale(value) ? value : undefined;
 }
 
+/** The one success body, for a new and an already-registered address alike. */
+function signupAccepted(email: string): Response {
+  return NextResponse.json({ email, verifyRequired: isAuthEnabled() }, { status: 201 });
+}
+
+interface DuplicateSignup {
+  email: string;
+  passwordHash: string;
+  name: string;
+  locale: "es" | "en" | undefined;
+}
+
+/**
+ * The address is taken. A VERIFIED account is left alone and its owner gets a
+ * notice. An unverified one has no proven owner, so the latest signup takes it
+ * over: otherwise whoever registered the address first would have their password
+ * activated by the code the real owner types. Activation also requires that
+ * password, so a later signup by someone else can delay the owner, not get in.
+ * A takeover is throttled per address as a whole (write and mail), so it cannot
+ * flood the inbox or void a code without sending the next one. Never changes the
+ * response.
+ */
+async function handleTakenEmail(signup: DuplicateSignup): Promise<void> {
+  const { email, passwordHash, name, locale } = signup;
+  try {
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true, locale: true, emailVerifiedAt: true },
+    });
+    if (!user) return;
+
+    if (user.emailVerifiedAt === null) {
+      const { limit, windowMs } = AUTH_RATE_LIMITS.resend;
+      if (!rateLimit(`signup-takeover:${email}`, limit, windowMs).ok) return;
+      const secrets = newVerificationSecrets(email);
+      // Guarded on still-unverified, so a concurrent activation wins.
+      const { count } = await prisma.user.updateMany({
+        where: { id: user.id, emailVerifiedAt: null },
+        data: { passwordHash, locale, name: name || null, ...secrets.data },
+      });
+      if (count === 1) {
+        await notifyEmailVerification({
+          userId: user.id,
+          email,
+          locale: locale ?? user.locale,
+          code: secrets.code,
+          token: secrets.token,
+        });
+        return;
+      }
+    }
+
+    const { limit, windowMs } = AUTH_RATE_LIMITS.signupExists;
+    if (!rateLimit(`signup-exists:${email}`, limit, windowMs).ok) return;
+    await notifyAccountExists({ userId: user.id, email, locale: user.locale });
+  } catch (error) {
+    logError("signup.takenEmail.failed", error);
+  }
+}
+
 /**
  * POST /api/auth/signup
  *
  * Body: `{ email, password, name? }`. Validates input, hashes the password with
  * bcryptjs, and persists a new User (locale captured from the `bb-locale`
- * cookie so the account inherits the signup language). Returns 201 with the
- * created user (plus `verifyRequired`), or a 400/409 on invalid input /
- * duplicate email. The client does NOT sign in afterwards (issue #197 PR 2):
- * in auth mode it asks for the mailed verification code first.
+ * cookie so the account inherits the signup language). Returns 201 with
+ * `{ email, verifyRequired }`, or 400 on invalid input. The client does NOT
+ * sign in afterwards (issue #197): in auth mode it asks for the mailed code
+ * first; in local mode `verifyRequired: false` sends it straight home.
  *
- * Issue #197 PR 1 (additive): the create also stores the pending verification
- * code/link secrets (hashes only) and mails them best-effort. PR 2 extends the
- * 201 body with `verifyRequired` (server-resolved from AUTH_MODE): the client
- * must NOT sign in after signup anymore — in auth mode it shows the code
- * screen (`next: "verify"`); in local mode `verifyRequired: false` skips
- * straight home (no session exists there, the LocalStorage dashboard is the
- * signed-in state). Status codes and the created-user fields are unchanged.
+ * NO-ENUMERATION: an already-registered address gets the same 201 and body (see
+ * `handleTakenEmail`). Signing in afterwards still behaves differently for a new
+ * and a verified address, which is inherent to choosing the password at signup.
  */
 export async function POST(req: Request) {
   let body: { email?: string; password?: string; name?: string };
@@ -104,7 +160,7 @@ export async function POST(req: Request) {
         ...(name ? { name } : {}),
         ...secrets.data,
       },
-      select: { id: true, email: true, name: true, locale: true },
+      select: { id: true, email: true, locale: true },
     });
 
     // Best-effort by contract: notifyEmailVerification NEVER throws, and the
@@ -122,17 +178,12 @@ export async function POST(req: Request) {
       logError("mail.verification.failed", error, { userId: user.id });
     }
 
-    return NextResponse.json(
-      { ...user, verifyRequired: isAuthEnabled() },
-      { status: 201 },
-    );
+    return signupAccepted(email);
   } catch (error) {
     const isDuplicate = (error as { code?: string }).code === "P2002";
     if (isDuplicate) {
-      return NextResponse.json(
-        { error: "An account with this email already exists" },
-        { status: 409 },
-      );
+      await handleTakenEmail({ email, passwordHash, name, locale });
+      return signupAccepted(email);
     }
     return NextResponse.json({ error: "Signup failed" }, { status: 500 });
   }

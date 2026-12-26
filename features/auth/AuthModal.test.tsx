@@ -175,7 +175,7 @@ describe("AuthModal", () => {
     expect(fetchMock).toHaveBeenLastCalledWith(
       "/api/auth/verify/code",
       expect.objectContaining({
-        body: JSON.stringify({ email: "coach@example.com", code: "042133" }),
+        body: JSON.stringify({ email: "coach@example.com", code: "042133", password: "SuperSecret123!" }),
       }),
     );
     expect(signInMock).toHaveBeenCalledWith("credentials", {
@@ -261,7 +261,7 @@ describe("AuthModal", () => {
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/auth/verify/code",
       expect.objectContaining({
-        body: JSON.stringify({ email: "coach@example.com", code: "042133" }),
+        body: JSON.stringify({ email: "coach@example.com", code: "042133", password: "SuperSecret123!" }),
       }),
     );
     expect(signInMock).toHaveBeenLastCalledWith("credentials", {
@@ -338,8 +338,8 @@ describe("AuthModal", () => {
       "fetch",
       vi.fn().mockResolvedValue({
         ok: false,
-        status: 409,
-        json: async () => ({ error: "An account with this email already exists" }),
+        status: 429,
+        json: async () => ({ error: "Too many requests" }),
       }),
     );
     renderModal({ initialMode: "signup" });
@@ -355,7 +355,7 @@ describe("AuthModal", () => {
 
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe(
-        "An account with this email already exists",
+        "Too many requests",
       ),
     );
     expect(signInMock).not.toHaveBeenCalled();

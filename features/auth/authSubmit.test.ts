@@ -110,11 +110,11 @@ describe("submitAuth", () => {
     expect(body.name).toBeUndefined();
   });
 
-  it("surfaces the signup API message and does not sign in on 409", async () => {
+  it("surfaces the signup API message and does not sign in on a rejected signup", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
-      status: 409,
-      json: async () => ({ error: "An account with this email already exists" }),
+      status: 429,
+      json: async () => ({ error: "Too many requests" }),
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -126,7 +126,7 @@ describe("submitAuth", () => {
 
     expect(outcome.ok).toBe(false);
     expect(outcome.errorKey).toBe("signupFailed");
-    expect(outcome.serverError).toBe("An account with this email already exists");
+    expect(outcome.serverError).toBe("Too many requests");
     expect(signInMock).not.toHaveBeenCalled();
   });
 
@@ -236,7 +236,11 @@ describe("submitAuth", () => {
       "/api/auth/verify/code",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ email: "coach@example.com", code: "421337" }),
+        body: JSON.stringify({
+          email: "coach@example.com",
+          code: "421337",
+          password: "SuperSecret123!",
+        }),
       }),
     );
     expect(signInMock).toHaveBeenCalledWith("credentials", {
