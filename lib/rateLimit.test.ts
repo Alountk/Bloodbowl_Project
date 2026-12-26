@@ -64,6 +64,43 @@ describe("clientIp", () => {
     expect(clientIp(req)).toBe("10.0.0.1");
   });
 
+  it("prefers cf-connecting-ip over the other headers", () => {
+    const req = new Request("http://x", {
+      headers: {
+        "cf-connecting-ip": "203.0.113.7",
+        "x-forwarded-for": "10.0.0.1, 203.0.113.7",
+        "x-real-ip": "9.9.9.9",
+      },
+    });
+    expect(clientIp(req)).toBe("203.0.113.7");
+  });
+
+  it("keeps one key when the caller rotates x-forwarded-for behind Cloudflare", () => {
+    const keys = ["1.1.1.1", "2.2.2.2"].map((spoofed) =>
+      clientIp(
+        new Request("http://x", {
+          headers: {
+            "cf-connecting-ip": "203.0.113.7",
+            "x-forwarded-for": `${spoofed}, 203.0.113.7`,
+          },
+        }),
+      ),
+    );
+    expect(keys).toEqual(["203.0.113.7", "203.0.113.7"]);
+  });
+
+  it("trims cf-connecting-ip and ignores it when blank", () => {
+    const padded = new Request("http://x", {
+      headers: { "cf-connecting-ip": "  203.0.113.7  " },
+    });
+    expect(clientIp(padded)).toBe("203.0.113.7");
+
+    const blank = new Request("http://x", {
+      headers: { "cf-connecting-ip": "   ", "x-forwarded-for": "10.0.0.1" },
+    });
+    expect(clientIp(blank)).toBe("10.0.0.1");
+  });
+
   it("falls back to x-real-ip then local", () => {
     expect(clientIp(new Request("http://x", { headers: { "x-real-ip": "9.9.9.9" } }))).toBe(
       "9.9.9.9",
