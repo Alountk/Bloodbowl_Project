@@ -38,6 +38,12 @@ describe("isApiPath / isPublicApiPath", () => {
 });
 
 describe("resolveAuthGate", () => {
+  it("opens the readiness probe to anonymous callers", () => {
+    expect(resolveAuthGate({ auth: null, pathname: "/api/health/ready", authEnabled: true })).toBe(
+      "allow",
+    );
+  });
+
   it("opens exactly /api/health to anonymous callers", () => {
     expect(resolveAuthGate({ auth: null, pathname: "/api/health", authEnabled: true })).toBe(
       "allow",
