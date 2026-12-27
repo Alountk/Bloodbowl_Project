@@ -269,10 +269,10 @@ describe("TeamsListViewV2 full translation (task 2.1)", () => {
     // TV = roster 150 000 + coaching 0; treasury = 1 000 000 − 150 000.
     expect(
       within(card).getByTestId("ui-v2-teams-card-team-9-tv").textContent,
-    ).toBe("150 000");
+    ).toBe("150\u00a0000");
     expect(
       within(card).getByTestId("ui-v2-teams-card-team-9-treasury").textContent,
-    ).toBe("850 000");
+    ).toBe("850\u00a0000");
   });
 
   it("filters BOTH sections by the search query", async () => {

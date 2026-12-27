@@ -61,9 +61,9 @@ export function LeagueCard({ league }: { league: League }) {
         {league.description ? (
           <p className="mt-1 line-clamp-2 text-xs text-slate-500">{league.description}</p>
         ) : (
-          <p className="mt-1 text-xs text-slate-400">{t("leagues.noDescription")}</p>
+          <p className="mt-1 text-xs text-slate">{t("leagues.noDescription")}</p>
         )}
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 border-t border-slate-100 pt-2 text-[11px] text-slate-400">
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 border-t border-slate-100 pt-2 text-[11px] text-slate">
           <span>{league.ownerName ?? t("leagues.unnamedCoach")}</span>
           <span aria-hidden="true">·</span>
           <span>

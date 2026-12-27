@@ -148,7 +148,7 @@ describe("TeamCard", () => {
 
     // roster 3*50k + 2*85k + 75k = 395k; coaching 1 reroll = 50k; valueBonus 20k.
     // CTV = 465 000.
-    await waitFor(() => expect(screen.getByTestId("team-ctv").textContent).toBe("465 000"));
+    await waitFor(() => expect(screen.getByTestId("team-ctv").textContent).toBe("465\u00a0000"));
   });
 
   it("shows the spendable treasury via computeSpendableBalance", async () => {
@@ -156,7 +156,7 @@ describe("TeamCard", () => {
 
     // 1 000 000 − 395 000 (roster) − 50 000 (coaching) = 555 000.
     await waitFor(() =>
-      expect(screen.getByTestId("team-treasury").textContent).toContain("555 000"),
+      expect(screen.getByTestId("team-treasury").textContent).toContain("555\u00a0000"),
     );
   });
 

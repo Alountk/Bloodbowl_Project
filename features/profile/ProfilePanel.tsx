@@ -211,7 +211,7 @@ export function ProfilePanel() {
             <p className="text-sm font-semibold text-slate-700">{profile.name}</p>
           ) : null}
           {profile?.role || profile?.plan ? (
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate">
               {t("profile.rolePlan", { role: profile?.role ?? "user", plan: profile?.plan ?? "free" })}
             </p>
           ) : null}

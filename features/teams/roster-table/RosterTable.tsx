@@ -195,7 +195,7 @@ export function RosterTable({
   const totalCost = computeRosterCostFromPlayers(race, players);
 
   if (players.length === 0) {
-    return <p className="text-sm text-slate-400">{t("roster.empty")}</p>;
+    return <p className="text-sm text-slate">{t("roster.empty")}</p>;
   }
 
   // Banner is a rulebook editable-mode affordance; read-only renders must never show it.

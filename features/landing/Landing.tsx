@@ -94,7 +94,7 @@ export function Landing() {
         <HowItWorks />
       </main>
 
-      <footer className="border-t border-slate-200 bg-slate-100 px-4 py-4 text-center text-[12px] text-slate-500">
+      <footer className="border-t border-slate-200 bg-slate-100 px-4 py-4 text-center text-[12px] text-slate-600">
         {t("landing.footer")}
       </footer>
     </div>

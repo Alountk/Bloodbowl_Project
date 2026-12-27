@@ -299,7 +299,7 @@ export function PlayerImproveModal({
               <span
                 title={t("detail.modal.numberTitle")}
                 data-testid="modal-number"
-                className="block w-full rounded border border-border bg-fill-hover px-3 py-2 text-[13.5px] font-bold text-[#94a3b8]"
+                className="block w-full rounded border border-border bg-fill-hover px-3 py-2 text-[13.5px] font-bold text-slate"
               >
                 {player.number}
               </span>

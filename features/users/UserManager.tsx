@@ -132,7 +132,7 @@ export function UserManager() {
                         ))}
                       </select>
                       {isSelf ? (
-                        <p className="mt-0.5 text-[10px] text-slate-400">
+                        <p className="mt-0.5 text-[10px] text-slate">
                           {t("dev.users.selfRoleHint")}
                         </p>
                       ) : null}

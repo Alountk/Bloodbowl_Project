@@ -185,7 +185,7 @@ export function LeagueDetail({ leagueId }: LeagueDetailProps) {
                     ? "rounded-full bg-warning px-2.5 py-0.5 text-[11px] font-bold text-navy"
                     : started
                       ? "rounded-full bg-panel px-2.5 py-0.5 text-[11px] font-bold text-navy"
-                      : "rounded-full bg-green-600 px-2.5 py-0.5 text-[11px] font-bold text-white"
+                      : "rounded-full bg-green-700 px-2.5 py-0.5 text-[11px] font-bold text-white"
                 }
               >
                 {finished
@@ -567,7 +567,7 @@ function Jornadas({
             className={`whitespace-nowrap px-4 py-2 text-[13px] font-bold ${
               round === activeRound
                 ? "border-b-[3px] border-red text-navy"
-                : "text-slate-400 hover:text-slate-600"
+                : "text-slate hover:text-ink"
             }`}
           >
             {t("leagues.jornada", { round })}
@@ -581,7 +581,7 @@ function Jornadas({
           {t("leagues.jornada", { round: activeRound })}
         </h3>
         {roundComplete ? (
-          <span className="rounded-full bg-green-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+          <span className="rounded-full bg-green-700 px-2.5 py-0.5 text-[11px] font-bold text-white">
             {t("leagues.roundComplete")}
           </span>
         ) : null}
