@@ -414,7 +414,7 @@ describe("DashboardV2 — Stat cards (task 2.1)", () => {
     expect(within(matchesCard).getByText("W-D-L 2-1-2")).toBeTruthy();
 
     const squadCard = screen.getByTestId("ui-v2-dashboard-stat-squad-pe");
-    expect(within(squadCard).getByText(formatRulebookCost(12340))).toBeTruthy();
+    expect(within(squadCard).getByText("12 340")).toBeTruthy();
     expect(within(squadCard).getByText("Squad PE")).toBeTruthy();
   });
 

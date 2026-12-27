@@ -5,7 +5,6 @@ import { InMemoryTeamStore } from "@/features/teams/store/InMemoryTeamStore";
 import { DEFAULT_COACHING, type Team } from "@/features/teams/types";
 import type { DashboardFixture, DashboardPayload } from "@/app/api/me/dashboard/route";
 import { formatMatchDate } from "@/features/leagues/MatchCard";
-import { formatRulebookCost } from "@/features/teams/format";
 import { Dashboard } from "./Dashboard";
 
 const me = "u1";
@@ -454,6 +453,6 @@ describe("Dashboard — next match + squad PE (issue #268)", () => {
 
     const overview = screen.getByLabelText("Overview");
     expect(await within(overview).findByText("Squad PE")).toBeTruthy();
-    expect(within(overview).getByText(formatRulebookCost(12340))).toBeTruthy();
+    expect(within(overview).getByText("12 340")).toBeTruthy();
   });
 });

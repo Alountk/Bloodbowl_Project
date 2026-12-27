@@ -134,7 +134,7 @@ describe("TeamRosterTable", () => {
       />,
     );
     // lineman base 50 000 + 20 000 bonus = 70 000.
-    expect(screen.getByTestId("player-value-p1").textContent).toBe("70 000");
+    expect(screen.getByTestId("player-value-p1").textContent).toBe("70\u00a0000");
     expect(screen.getByTestId("value-breakdown-p1").textContent).toBe("(50+20)k");
   });
 

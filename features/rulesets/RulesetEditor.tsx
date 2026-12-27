@@ -464,7 +464,7 @@ export function RulesetEditor({
                       className={`flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-[13px] ${
                         checked
                           ? "border-navy/30 bg-panel text-slate-900"
-                          : "border-slate-200 bg-slate-50 text-slate-400"
+                          : "border-slate-200 bg-slate-50 text-slate"
                       }`}
                     >
                       <input

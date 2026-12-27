@@ -118,7 +118,7 @@ export function TeamList() {
                 <Link href={`/teams/${team.id}`} className="block p-4">
                   <h3 className="text-[15px] font-extrabold text-navy">{team.name}</h3>
                   <p className="mt-0.5 text-xs text-slate-500">{race?.name ?? team.raceId}</p>
-                  <p className="mt-2 border-t border-slate-100 pt-2 text-[11px] text-slate-400">
+                  <p className="mt-2 border-t border-slate-100 pt-2 text-[11px] text-slate">
                     {summarizeRosterFromEntries(team, RACES, locale)}
                   </p>
                 </Link>

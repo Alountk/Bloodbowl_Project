@@ -222,7 +222,7 @@ describe("TeamDetailViewV2", () => {
     expect(within(row).getByTestId("ui-v2-ni-p1").textContent).toContain("🩹x1");
     expect(within(row).getByTestId("ui-v2-cas-p1").textContent).toBe("2");
     expect(within(row).getByTestId("ui-v2-mvp-p1").textContent).toBe("1");
-    expect(within(row).getByTestId("ui-v2-value-p1").textContent).toBe("70 000");
+    expect(within(row).getByTestId("ui-v2-value-p1").textContent).toBe("70\u00a0000");
     // Owner reorder affordances live in the acciones column: the first row
     // only offers "down", the second row offers "up".
     expect(within(row).getByTestId("ui-v2-reorder-down-p1")).toBeTruthy();
@@ -274,7 +274,7 @@ describe("TeamDetailViewV2", () => {
     }
     expect(within(card).getByText(new RegExp(skillDisplayName("block")))).toBeTruthy();
     expect(within(card).getByTestId("ui-v2-pe-p1").textContent).toContain("★10");
-    expect(within(card).getByTestId("ui-v2-value-p1").textContent).toBe("70 000");
+    expect(within(card).getByTestId("ui-v2-value-p1").textContent).toBe("70\u00a0000");
     expect(within(card).getByTestId("ui-v2-reorder-down-p1")).toBeTruthy();
     expect(within(card).queryByTestId("ui-v2-reorder-up-p1")).toBeNull();
     expect(within(card).getByTestId("ui-v2-improve-p1")).toBeTruthy();

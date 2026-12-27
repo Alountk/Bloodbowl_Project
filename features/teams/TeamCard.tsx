@@ -115,7 +115,7 @@ export function TeamCard({
           </span>
         </div>
 
-        <p className="border-t border-slate-100 pt-2 text-[11px] text-slate-400">
+        <p className="border-t border-slate-100 pt-2 text-[11px] text-slate">
           {summarizeRosterFromEntries(team, RACES, locale)}
         </p>
       </Link>

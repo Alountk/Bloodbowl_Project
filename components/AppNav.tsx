@@ -88,7 +88,7 @@ export function AppNav({
 
           <Link href="/" className="shrink-0 whitespace-nowrap text-[18px] font-black tracking-[0.02em]">
             <span aria-hidden="true">🏈</span>{" "}
-            <span className="hidden sm:inline">Blood Bowl Teams</span>
+            <span className="sr-only sm:not-sr-only">Blood Bowl Teams</span>
           </Link>
 
           <nav aria-label="Main navigation" className="ml-4 hidden items-center gap-1 md:flex">

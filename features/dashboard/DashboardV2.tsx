@@ -195,7 +195,7 @@ export function DashboardV2({ authenticated, userName }: DashboardProps) {
         <h1 className="border-b-[3px] border-red pb-1.5 text-2xl font-black tracking-[0.02em] text-navy">
           {userName ? `Welcome back, ${userName}` : "Welcome back"}
         </h1>
-        <p className="mt-1 text-[13px] text-slate-500">Your league at a glance.</p>
+        <p className="mt-1 text-[13px] text-slate">Your league at a glance.</p>
       </header>
 
       {/* Zone 1: the shared pending-attention stack, same payload as legacy.

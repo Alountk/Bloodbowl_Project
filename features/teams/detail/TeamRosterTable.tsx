@@ -109,7 +109,7 @@ export function TeamRosterTable({
   );
 
   if (team.roster.length === 0) {
-    return <p className="text-sm text-slate-400">{t("roster.empty")}</p>;
+    return <p className="text-sm text-slate">{t("roster.empty")}</p>;
   }
 
   // RAU-9: swaps a row with its neighbor (direction -1/1) and hands the FULL
@@ -296,7 +296,7 @@ export function TeamRosterTable({
                       ) : null}
                     </p>
                     <p className="text-[11px] text-slate">{positional?.name ?? t("roster.playerFallback")}</p>
-                    <p className="text-[10px] italic text-[#94a3b8]">
+                    <p className="text-[10px] italic text-slate">
                       ({translateRole(positional?.role)}, {race.name})
                     </p>
                   </td>

@@ -100,6 +100,16 @@ describe("AppNav local/anonymous shell mode", () => {
   });
 });
 
+describe("AppNav brand link", () => {
+  it("keeps its name available to assistive technology on small screens", () => {
+    renderPublic();
+    const name = within(screen.getByRole("link", { name: "Blood Bowl Teams" })).getByText("Blood Bowl Teams");
+    // `hidden` would remove the only text of the link below the sm breakpoint.
+    expect(name.className.split(" ")).not.toContain("hidden");
+    expect(name.className.split(" ")).toContain("sr-only");
+  });
+});
+
 describe("AppNav mobile drawer", () => {
   it("opens from the hamburger and shares the same links plus the auth action", () => {
     renderPublic();
