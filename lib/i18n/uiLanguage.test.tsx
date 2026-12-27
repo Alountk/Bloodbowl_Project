@@ -104,17 +104,21 @@ describe("interface language", () => {
 
 /** Live match screens, where text also lives in constants and helpers. */
 const LIVE_ACTA = [
+  "components/DieD6.tsx",
+  "components/DieD16.tsx",
   "features/leagues/MatchCard.tsx",
   "features/leagues/actaClosure.tsx",
   "features/leagues/actaSheetHeader.tsx",
   "features/leagues/actaTurnTimeline.tsx",
   "features/leagues/acta/ClosingMvp.tsx",
+  "features/leagues/actaKickoffGate.tsx",
+  "features/leagues/actaPreMatchWizard.tsx",
   "features/leagues/eventCardActa.tsx",
   "features/leagues/liveActionDock.tsx",
 ];
 
 const SPANISH =
-  /[áéíóúñ¿¡]|\b(Acta|Armadura|Baja|Causa|Clima|Cierre|Efecto|Estándar|Evento|Falta|Final|Fin|Ganancias|Hora|Incentivos|Kickoff|Local|Magullado|Apaleado|Grave|Permanente|Muerto|Marcador|Minuto|Mitad|Motivo|Oficial|Pase|Rendición|Resultado|Sobornos|Tesorería|Tirada|Turno|Victoria|Visitante|Sustituto|Sortear|Registrado|Registro|Novatos|Touchdown anotado|Tirar|Sin herida|Herida a|el jugador|Cambiar|Completar|Ajustar|Ver mi|Reintentar|Factor)\b/;
+  /[áéíóúñ¿¡]|\b(Acta|Armadura|Baja|Causa|Clima|Cierre|Efecto|Estándar|Evento|Falta|Final|Fin|Ganancias|Hora|Incentivos|Kickoff|Local|Magullado|Apaleado|Grave|Permanente|Muerto|Marcador|Minuto|Mitad|Motivo|Oficial|Pase|Rendición|Resultado|Sobornos|Tesorería|Tirada|Turno|Victoria|Visitante|Sustituto|Sortear|Registrado|Registro|Novatos|Touchdown anotado|Tirar|Sin herida|Herida a|el jugador|Cambiar|Completar|Aceptar|Avanzar|Paso|Sorteo|Plegaria|Hinchas|Plantilla|Disponible|Gastado|Restante|Recibe|Patea|Dado|Duelo|Pendiente|Ninguno|Quitar|Fichar|Afici|Modificador|Repetir|Jugadores|Empate|Cerrar|Tirando|Pulsa|Ajustar|Ver mi|Reintentar|Factor)\b/;
 
 /** The inducement catalog's own name, matched against stored match data. */
 const CATALOG_NAME = "Sobornos";

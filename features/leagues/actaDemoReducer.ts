@@ -1,4 +1,6 @@
 import { rollD6 } from "@/lib/random";
+import { DEFAULT_LOCALE, t as translate } from "@/lib/i18n/dictionaries";
+import type { TFunc } from "./liveEventLabels";
 import { permanentAttribute, resolveInjury } from "@/lib/rules/injuries";
 import {
   kickoffDuelResult,
@@ -35,6 +37,8 @@ import type { KnockdownCommand } from "./liveActionEntry";
  */
 
 /** Named starting points the demo's scenario chips jump to. */
+const esT: TFunc = (key, params) => translate(DEFAULT_LOCALE, key, params);
+
 export type DemoScenario =
   | "inicio"
   | "primer-tercio"
@@ -390,25 +394,20 @@ export function kickoffDuelLine(
   event: KickoffEvent,
   followUp: { home: number | null; away: number | null } | null,
   names: { home: string; away: string },
+  t: TFunc = esT,
 ): string {
-  const head = `Kickoff · Duelo 1D6: ${followUp?.home ?? "—"} vs ${
-    followUp?.away ?? "—"
-  } →`;
+  const head = `${t("kickoff.line.head", { home: followUp?.home ?? "—", away: followUp?.away ?? "—" })} →`;
   if (followUp?.home == null || followUp.away == null) {
-    return `${head} sin resolver (manual)`;
+    return `${head} ${t("kickoff.line.unresolved")}`;
   }
   const result = kickoffDuelResult(event, {
     home: followUp.home,
     away: followUp.away,
   });
   if (result.tie) {
-    return `${head} empate: ambos ${
-      isBenefitFace(event) ? "ganan el beneficio" : "sufren el efecto"
-    }`;
+    return `${head} ${t(isBenefitFace(event) ? "kickoff.line.bothBenefit" : "kickoff.line.bothSuffer")}`;
   }
-  return `${head} ${isBenefitFace(event) ? "gana" : "afecta a"} ${
-    names[result.affected[0]]
-  }`;
+  return `${head} ${t(isBenefitFace(event) ? "kickoff.line.wins" : "kickoff.line.hits", { team: names[result.affected[0]] })}`;
 }
 
 /**
@@ -419,17 +418,18 @@ export function kickoffRegisterLine(
   event: KickoffEvent,
   followUp: { home: number | null; away: number | null } | null,
   names: { home: string; away: string },
+  t: TFunc = esT,
 ): string {
-  const head = `Kickoff · ${event.name} →`;
+  const head = `${t("kickoff.line.prefix")} · ${event.name} →`;
   if (event.resolution === "manual") {
-    return `${head} Aplicación manual en la demo`;
+    return `${head} ${t("kickoff.manual")}`;
   }
   if (event.resolution === "weather") {
     // Event 8 reuses the existing weather machinery (a new 2D6 weather roll).
-    return `${head} nueva tirada de Clima`;
+    return `${head} ${t("kickoff.line.weather")}`;
   }
   if (followUp?.home == null || followUp.away == null) {
-    return `${head} duelo sin resolver (manual)`;
+    return `${head} ${t("kickoff.line.duelUnresolved")}`;
   }
   const result = kickoffDuelResult(event, {
     home: followUp.home,
@@ -437,13 +437,9 @@ export function kickoffRegisterLine(
   });
   const totals = `(${followUp.home} vs ${followUp.away})`;
   if (result.tie) {
-    return `${head} empate: ambos ${
-      isBenefitFace(event) ? "ganan el beneficio" : "sufren el efecto"
-    } ${totals}`;
+    return `${head} ${t(isBenefitFace(event) ? "kickoff.line.bothBenefit" : "kickoff.line.bothSuffer")} ${totals}`;
   }
-  return `${head} ${
-    isBenefitFace(event) ? "beneficio para" : "efecto sobre"
-  } ${names[result.affected[0]]} ${totals}`;
+  return `${head} ${t(isBenefitFace(event) ? "kickoff.line.benefitFor" : "kickoff.line.effectOn", { team: names[result.affected[0]] })} ${totals}`;
 }
 
 function asRosterId(value: unknown): string | null {

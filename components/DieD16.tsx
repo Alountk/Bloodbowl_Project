@@ -40,6 +40,8 @@
  * the result is revealed instantly (the RM path).
  */
 import { useState } from "react";
+
+import { useI18n } from "@/lib/i18n";
 import styles from "./DieD16.module.css";
 
 export type HighlightMode = "none" | "a" | "b" | "c" | "d" | "e";
@@ -72,8 +74,6 @@ export interface DieD16Props {
 const SKEW = { x: -8, y: 12 };
 /** Cumulative spin per roll: +1 turn on X, +2 turns on Y. */
 const SPIN = { x: 360, y: 720 };
-const FLIGHT_TEXT = "Tirando…";
-const IDLE_TEXT = "Pulsa para tirar";
 
 /** T36 · the mount-roll entry stylesheet, rendered by the component (the
  * module CSS owns the value-change transition; this owns the FIRST-PAINT
@@ -132,11 +132,15 @@ export function DieD16({
   onRoll,
   highlight = "none",
   size = 120,
-  label = "Dado 1D16",
-  resultText = (n) => `Resultado: ${n}`,
-  rollLabel = "Tirar",
+  label: labelProp,
+  resultText: resultTextProp,
+  rollLabel: rollLabelProp,
   animateOnMount = false,
 }: DieD16Props) {
+  const { t } = useI18n();
+  const label = labelProp ?? t("die.d16");
+  const resultText = resultTextProp ?? ((value: number) => t("die.result", { value }));
+  const rollLabel = rollLabelProp ?? t("die.roll");
   const [roll, setRoll] = useState<RollState>(() => {
     // T36: animateOnMount + a value on FIRST render = the roll runs at mount
     // (the exact sequence of a value change: spin + wobble + reveal at the
@@ -205,10 +209,10 @@ export function DieD16({
 
   const text =
     rolling || (value != null && roll.revealed == null)
-      ? FLIGHT_TEXT
+      ? t("die.flight")
       : roll.revealed != null
         ? resultText(roll.revealed)
-        : IDLE_TEXT;
+        : t("die.idle");
   const highlightOn = highlight !== "none" && roll.revealed != null && !rolling;
 
   return (
@@ -254,7 +258,7 @@ export function DieD16({
       </div>
       {highlight === "c" && (
         <span className={cx(styles.badge, highlightOn && styles.on)}>
-          <span className={styles.badgeLabel}>Resultado</span>
+          <span className={styles.badgeLabel}>{t("die.badge")}</span>
           {roll.revealed ?? ""}
         </span>
       )}

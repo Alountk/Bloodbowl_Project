@@ -38,6 +38,8 @@
  * the result is revealed instantly (the RM path).
  */
 import { useState } from "react";
+
+import { useI18n } from "@/lib/i18n";
 import styles from "./DieD6.module.css";
 
 export type HighlightMode = "none" | "a" | "b" | "c" | "d" | "e";
@@ -81,8 +83,6 @@ const FACE_POSE: Record<number, { x: number; y: number }> = {
   5: { x: -90, y: 0 },
   6: { x: 90, y: 0 },
 };
-const FLIGHT_TEXT = "Tirando…";
-const IDLE_TEXT = "Pulsa para tirar";
 
 /** T36 · the mount-roll entry stylesheet, rendered by the component (the
  * module CSS owns the value-change transition; this owns the FIRST-PAINT
@@ -141,12 +141,17 @@ export function DieD6({
   onRoll,
   highlight = "none",
   size = 120,
-  label = "Dado 1D6",
-  resultText = (n) => `Resultado: ${n}`,
-  rollLabel = "Tirar",
-  idleText = IDLE_TEXT,
+  label: labelProp,
+  resultText: resultTextProp,
+  rollLabel: rollLabelProp,
+  idleText: idleTextProp,
   animateOnMount = false,
 }: DieD6Props) {
+  const { t } = useI18n();
+  const label = labelProp ?? t("die.d6");
+  const resultText = resultTextProp ?? ((value: number) => t("die.result", { value }));
+  const rollLabel = rollLabelProp ?? t("die.roll");
+  const idleText = idleTextProp ?? t("die.idle");
   const [roll, setRoll] = useState<RollState>(() => {
     // T36: animateOnMount + a value on FIRST render = the roll runs at mount
     // (the exact sequence of a value change: spin + wobble + reveal at the
@@ -209,7 +214,7 @@ export function DieD6({
 
   const text =
     rolling || (value != null && roll.revealed == null)
-      ? FLIGHT_TEXT
+      ? t("die.flight")
       : roll.revealed != null
         ? resultText(roll.revealed)
         : idleText;
@@ -253,7 +258,7 @@ export function DieD6({
       </div>
       {highlight === "c" && (
         <span className={cx(styles.badge, highlightOn && styles.on)}>
-          <span className={styles.badgeLabel}>Resultado</span>
+          <span className={styles.badgeLabel}>{t("die.badge")}</span>
           {roll.revealed ?? ""}
         </span>
       )}
