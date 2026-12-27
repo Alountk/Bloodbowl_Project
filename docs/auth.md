@@ -120,12 +120,15 @@ The default `pnpm run test:e2e` is unchanged and stays anonymous (`local`).
 ## Deployment (Komodo)
 
 Production runs on **Komodo** (stack `bloodbowl`, images `:latest` and
-`:migrate`) from this repo's `docker-compose.yml`, public domain <https://bb.marchan.dev>:
+`:migrate`), public domain <https://bb.marchan.dev>. Komodo uses its own copy of
+`docker-compose.yml` on the host: copy any change made here to it.
 
-- Traefik routes the domain to the `web` container on port **3444** (the
-  app's `PORT`). `docker-compose.yml` publishes no host port for `web`, so a
-  proxy route must target `3444` — pointing it at the default `3000`
-  returns a 404.
+- Cloudflare → Nginx Proxy Manager → `web` on port **3444** (the app's `PORT`;
+  the default `3000` returns a 404). The host's proxy and firewall depend on
+  that port, so tell whoever runs the server before changing it.
+- The image declares the health check (`GET /api/health/ready`). The proxy does
+  not read it and Docker does not restart an unhealthy container: it feeds the
+  server's alerts, which also parse the JSON `level: "error"` log lines.
 - The stack joins the external `dokploy-network`; `postgres` publishes only
   `127.0.0.1:${POSTGRES_PORT:-5433}` (the host-loopback leg the auth e2e
   needs) and is never reachable off-host.
