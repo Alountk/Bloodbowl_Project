@@ -12,6 +12,8 @@ interface AuthModalProps {
   onClose: () => void;
   /** Tab shown on open (login by default). */
   initialMode?: AuthMode;
+  /** Set when the dialog IS the page (`/login`, `/signup`): its title becomes the `h1`. */
+  asPage?: boolean;
 }
 
 /**
@@ -23,12 +25,21 @@ interface AuthModalProps {
  * The dialog only mounts while `open`, so its state (tab, fields) starts fresh
  * on every open and the router/nav hooks never run while closed.
  */
-export function AuthModal({ open, onClose, initialMode = "login" }: AuthModalProps) {
+export function AuthModal({ open, onClose, initialMode = "login", asPage = false }: AuthModalProps) {
   if (!open) return null;
-  return <AuthModalDialog onClose={onClose} initialMode={initialMode} />;
+  return <AuthModalDialog onClose={onClose} initialMode={initialMode} asPage={asPage} />;
 }
 
-function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initialMode: AuthMode }) {
+function AuthModalDialog({
+  onClose,
+  initialMode,
+  asPage,
+}: {
+  onClose: () => void;
+  initialMode: AuthMode;
+  asPage: boolean;
+}) {
+  const Title = asPage ? "h1" : "p";
   const router = useRouter();
   const { t } = useI18n();
   const [mode, setMode] = useState<AuthMode>(initialMode);
@@ -228,7 +239,7 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
       >
         <div className="flex max-h-[90vh] w-full max-w-[400px] flex-col overflow-y-auto bg-panel max-md:max-w-none">
           <header className="flex items-center bg-navy px-4 py-3.5 text-white">
-            <p className="text-[15px] font-extrabold">{t("auth.verify.title")}</p>
+            <Title className="text-[15px] font-extrabold">{t("auth.verify.title")}</Title>
             <button
               type="button"
               aria-label="Close"
@@ -328,7 +339,7 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
       >
         <div className="flex max-h-[90vh] w-full max-w-[400px] flex-col overflow-y-auto bg-panel max-md:max-w-none">
           <header className="flex items-center bg-navy px-4 py-3.5 text-white">
-            <p className="text-[15px] font-extrabold">{t("auth.forgot.title")}</p>
+            <Title className="text-[15px] font-extrabold">{t("auth.forgot.title")}</Title>
             <button
               type="button"
               aria-label="Close"
@@ -405,9 +416,9 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
     >
       <div className="flex max-h-[90vh] w-full max-w-[400px] flex-col overflow-y-auto bg-panel max-md:max-w-none">
         <header className="flex items-center bg-navy px-4 py-3.5 text-white">
-          <p className="text-[15px] font-extrabold">
+          <Title className="text-[15px] font-extrabold">
             {isLogin ? t("auth.loginTitle") : t("auth.signupTitle")}
-          </p>
+          </Title>
           <button
             type="button"
             aria-label="Close"
@@ -454,6 +465,7 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
               <input
                 id="auth-modal-name"
                 type="text"
+                autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className={fieldClass}
@@ -469,6 +481,7 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
               id="auth-modal-email"
               ref={emailRef}
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className={fieldClass}
@@ -482,6 +495,7 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
             <input
               id="auth-modal-password"
               type="password"
+              autoComplete={isLogin ? "current-password" : "new-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={fieldClass}

@@ -427,3 +427,30 @@ describe("AuthModal", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(message));
   });
 });
+
+describe("AuthModal as a page", () => {
+  it.each([
+    ["login", "Iniciar sesión"],
+    ["signup", "Registrarse"],
+  ] as const)("gives the %s page a level-one heading", (mode, name) => {
+    renderModal({ initialMode: mode, asPage: true });
+    expect(screen.getByRole("heading", { level: 1, name })).toBeTruthy();
+  });
+
+  it("adds no heading when it opens over another page", () => {
+    renderModal();
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("tells password managers what each field holds", () => {
+    renderModal();
+    expect(screen.getByLabelText("Correo electrónico").getAttribute("autocomplete")).toBe("email");
+    expect(screen.getByLabelText("Contraseña").getAttribute("autocomplete")).toBe("current-password");
+  });
+
+  it("asks for a new password on sign-up", () => {
+    renderModal({ initialMode: "signup" });
+    expect(screen.getByLabelText("Nombre").getAttribute("autocomplete")).toBe("name");
+    expect(screen.getByLabelText("Contraseña").getAttribute("autocomplete")).toBe("new-password");
+  });
+});

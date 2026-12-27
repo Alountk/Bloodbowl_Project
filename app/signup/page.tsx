@@ -9,5 +9,5 @@ import { AuthModal } from "@/features/auth/AuthModal";
  */
 export default function SignupPage() {
   const router = useRouter();
-  return <AuthModal open initialMode="signup" onClose={() => router.push("/")} />;
+  return <AuthModal open asPage initialMode="signup" onClose={() => router.push("/")} />;
 }

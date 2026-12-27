@@ -10,5 +10,5 @@ import { AuthModal } from "@/features/auth/AuthModal";
  */
 export default function SignInPage() {
   const router = useRouter();
-  return <AuthModal open initialMode="login" onClose={() => router.push("/")} />;
+  return <AuthModal open asPage initialMode="login" onClose={() => router.push("/")} />;
 }
