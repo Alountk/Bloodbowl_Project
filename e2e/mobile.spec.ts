@@ -66,6 +66,36 @@ test.describe("Mobile", () => {
     await expect(page.getByText("Rerolls")).toBeVisible();
   });
 
+  async function openTeamDetail(page: Page) {
+    await page.goto("/");
+    await createTeamViaUi(page, "Mobile Reavers");
+    await page.getByRole("link", { name: /ready to improve/i }).click();
+    await page.getByRole("link", { name: /Mobile Reavers/ }).click();
+    await expect(page.getByTestId("team-roster-table")).toBeVisible();
+  }
+
+  test("roster table says it scrolls sideways on a phone", async ({ page }) => {
+    await openTeamDetail(page);
+    await expect(page.getByText(/(Swipe to see every column|Desliza para ver todas las columnas)/)).toBeVisible();
+  });
+
+  test("roster table shows every column on a wide screen", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openTeamDetail(page);
+    const hidden = await page
+      .getByTestId("team-roster-table")
+      .evaluate((table) => table.parentElement!.scrollWidth - table.parentElement!.clientWidth);
+    expect(hidden).toBeLessThanOrEqual(1);
+    await expect(page.getByText(/(Swipe to see every column|Desliza para ver todas las columnas)/)).toBeHidden();
+  });
+
+  test("the close button of the sign-in dialog is big enough to tap", async ({ page }) => {
+    await page.goto("/login");
+    const box = await page.getByRole("button", { name: "Close" }).boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  });
+
   test("create team wizard has no horizontal overflow and stacked availability rows", async ({ page }) => {
     await page.goto("/teams/create");
     await page.waitForLoadState("networkidle");
