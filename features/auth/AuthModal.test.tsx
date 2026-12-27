@@ -363,7 +363,7 @@ describe("AuthModal", () => {
 
   it("closes on the close button", () => {
     const { props } = renderModal();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
     expect(props.onClose).toHaveBeenCalled();
   });
 

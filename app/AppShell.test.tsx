@@ -21,10 +21,10 @@ describe("AppShell unified nav", () => {
       </AppShell>,
     );
 
-    const nav = screen.getByRole("navigation", { name: "Main navigation" });
-    expect(within(nav).getByRole("link", { name: "Leagues" })).toBeTruthy();
-    expect(within(nav).getByRole("link", { name: "Teams" })).toBeTruthy();
-    expect(within(nav).getByRole("link", { name: "Matches" })).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "Navegación principal" });
+    expect(within(nav).getByRole("link", { name: "Ligas" })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: "Equipos" })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: "Partidos" })).toBeTruthy();
     expect(within(nav).getAllByRole("link")).toHaveLength(3);
   });
 
@@ -43,7 +43,7 @@ describe("AppShell unified nav", () => {
         <div>page content</div>
       </AppShell>,
     );
-    expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Iniciar sesión" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Menú de usuario" })).toBeNull();
   });
 
@@ -65,7 +65,7 @@ describe("AppShell mobile drawer", () => {
       </AppShell>,
     );
 
-    expect(screen.queryByRole("complementary", { name: "Mobile navigation" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Navegación móvil" })).toBeNull();
     expect(screen.queryByTestId("drawer-scrim")).toBeNull();
   });
 
@@ -78,7 +78,7 @@ describe("AppShell mobile drawer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
 
-    expect(screen.getByRole("complementary", { name: "Mobile navigation" })).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: "Navegación móvil" })).toBeTruthy();
     expect(screen.getByTestId("drawer-scrim")).toBeTruthy();
   });
 
@@ -90,11 +90,11 @@ describe("AppShell mobile drawer", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
-    expect(screen.getByRole("complementary", { name: "Mobile navigation" })).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: "Navegación móvil" })).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("drawer-scrim"));
 
-    expect(screen.queryByRole("complementary", { name: "Mobile navigation" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Navegación móvil" })).toBeNull();
     expect(screen.queryByTestId("drawer-scrim")).toBeNull();
   });
 
@@ -106,12 +106,12 @@ describe("AppShell mobile drawer", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
-    const drawer = screen.getByRole("complementary", { name: "Mobile navigation" });
-    expect(within(drawer).getByRole("link", { name: "Leagues" })).toBeTruthy();
+    const drawer = screen.getByRole("complementary", { name: "Navegación móvil" });
+    expect(within(drawer).getByRole("link", { name: "Ligas" })).toBeTruthy();
 
-    fireEvent.click(within(drawer).getByRole("link", { name: "Leagues" }));
+    fireEvent.click(within(drawer).getByRole("link", { name: "Ligas" }));
 
-    expect(screen.queryByRole("complementary", { name: "Mobile navigation" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Navegación móvil" })).toBeNull();
     expect(screen.queryByTestId("drawer-scrim")).toBeNull();
   });
 
@@ -124,7 +124,7 @@ describe("AppShell mobile drawer", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
-    const drawer = screen.getByRole("complementary", { name: "Mobile navigation" });
+    const drawer = screen.getByRole("complementary", { name: "Navegación móvil" });
     expect(within(drawer).getByRole("link", { name: "Mi Perfil" })).toBeTruthy();
     fireEvent.click(within(drawer).getByRole("button", { name: "Cerrar sesión" }));
     expect(logout).toHaveBeenCalled();

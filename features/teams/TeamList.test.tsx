@@ -418,10 +418,10 @@ describe("AppNav unified navigation", () => {
       </AppProvider>,
     );
 
-    const nav = screen.getByRole("navigation", { name: "Main navigation" });
-    expect(within(nav).getByRole("link", { name: "Leagues" })).toBeTruthy();
-    expect(within(nav).getByRole("link", { name: "Teams" })).toBeTruthy();
-    expect(within(nav).getByRole("link", { name: "Matches" })).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "Navegación principal" });
+    expect(within(nav).getByRole("link", { name: "Ligas" })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: "Equipos" })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: "Partidos" })).toBeTruthy();
     expect(within(nav).getAllByRole("link")).toHaveLength(3);
   });
 });

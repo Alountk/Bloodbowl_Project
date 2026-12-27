@@ -217,13 +217,13 @@ test.describe("signed-in: the nav switcher syncs with the account (RAU-59)", () 
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
   });
 
-  test("the nav shows Teams, Leagues and Matches", async ({ page }) => {
+  test("the nav shows its three links in Spanish", async ({ page }) => {
     await signupEs(page, uniqueEmail("loc-nav-links"));
 
-    const nav = page.getByRole("navigation", { name: "Main navigation" });
-    await expect(nav.getByRole("link", { name: "Leagues" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Teams" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Matches" })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Navegación principal" });
+    await expect(nav.getByRole("link", { name: "Ligas" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Equipos" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Partidos" })).toBeVisible();
     await expect(nav.getByRole("link")).toHaveCount(3);
   });
 });

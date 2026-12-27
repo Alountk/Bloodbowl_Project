@@ -25,11 +25,11 @@ export function matchStatusLabel(status: FixtureStatus, fn: CardTFunc = esT): st
 /** Pure: formats an agreed ISO timestamp as DD/MM/YYYY HH:MM in the local zone.
  * The negotiation agrees a date AND a time, so the scheduled footer exposes the
  * exact slot (not just the day). */
-export function formatMatchDate(iso: string | null): string {
+export function formatMatchDate(iso: string | null, locale: "es" | "en" = "es"): string {
   if (!iso) return "";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("es-ES", {
+  return date.toLocaleString(locale === "en" ? "en-GB" : "es-ES", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

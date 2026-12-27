@@ -53,7 +53,7 @@ describe("Login page (AuthModal fallback)", () => {
 
   it("closing the modal navigates home", () => {
     render(<SignInPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
     expect(pushMock).toHaveBeenCalledWith("/");
   });
 });

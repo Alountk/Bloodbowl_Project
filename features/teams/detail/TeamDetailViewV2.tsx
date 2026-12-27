@@ -154,7 +154,7 @@ export function TeamDetailViewV2({
                     : "border-border bg-fill-hover text-navy hover:bg-panel"
                 }`}
               >
-                Emblema
+                {t("detail.emblem")}
               </button>
             ) : null}
           </div>
@@ -221,13 +221,13 @@ export function TeamDetailViewV2({
               id="ui-v2-progresion-heading"
               className="font-display text-[17px] font-semibold text-navy"
             >
-              Progresión
+              {t("detail.progression")}
             </h2>
           </div>
           <div className="grid gap-2 p-4 sm:grid-cols-3">
             <div className="border border-border bg-fill-hover px-3 py-2 text-center">
               <p className="text-[11px] uppercase tracking-[0.05em] text-slate">
-                PE de plantilla
+                {t("detail.squadPe")}
               </p>
               <p
                 className="font-display mt-0.5 text-[18px] font-extrabold text-star"

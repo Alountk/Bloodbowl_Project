@@ -242,7 +242,7 @@ function AuthModalDialog({
             <Title className="text-[15px] font-extrabold">{t("auth.verify.title")}</Title>
             <button
               type="button"
-              aria-label="Close"
+              aria-label={t("common.close")}
               onClick={onClose}
               className="-my-2 -mr-2 ml-auto grid h-11 w-11 place-items-center text-[20px] leading-none hover:text-slate-300"
             >
@@ -342,7 +342,7 @@ function AuthModalDialog({
             <Title className="text-[15px] font-extrabold">{t("auth.forgot.title")}</Title>
             <button
               type="button"
-              aria-label="Close"
+              aria-label={t("common.close")}
               onClick={onClose}
               className="-my-2 -mr-2 ml-auto grid h-11 w-11 place-items-center text-[20px] leading-none hover:text-slate-300"
             >
@@ -421,7 +421,7 @@ function AuthModalDialog({
           </Title>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={t("common.close")}
             onClick={onClose}
             className="-my-2 -mr-2 ml-auto grid h-11 w-11 place-items-center text-[20px] leading-none hover:text-slate-300"
           >

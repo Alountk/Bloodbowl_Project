@@ -1,3 +1,7 @@
+"use client";
+
+import { useI18n } from "@/lib/i18n";
+
 /**
  * MVT-8/MVT-9 match-header emblem: header-only acronym glyph (HeaderEmblem)
  * within a keyboard-reachable `role="img"` host that exposes exactly one
@@ -19,13 +23,14 @@ export function HeaderEmblem({
   /** Static edge anchor: home column `left-0`, away column `right-0` (D4). */
   side: "home" | "away";
 }) {
+  const { t } = useI18n();
   // Tooltip is desktop-only: revealed on hover (fine pointer) AND on keyboard
   // focus of the reachable host, never on touch/coarse devices (media gate).
   return (
     <span
       role="img"
       tabIndex={0}
-      aria-label={`Emblema de ${name}`}
+      aria-label={t("emblem.alt", { name })}
       className="group relative inline-flex rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#cbd5e1]"
     >
       <TeamEmblem teamId={teamId} name={name} acronym size="xs" />

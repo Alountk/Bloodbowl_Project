@@ -15,9 +15,9 @@ import { AuthModal } from "@/features/auth/AuthModal";
  * developer Rulesets link is appended below for developer sessions.
  */
 const NAV_LINKS = [
-  { href: "/teams", label: "Teams" },
-  { href: "/leagues", label: "Leagues" },
-  { href: "/matches", label: "Matches" },
+  { href: "/teams", key: "nav.teams" },
+  { href: "/leagues", key: "nav.leagues" },
+  { href: "/matches", key: "nav.matches" },
 ] as const;
 
 interface AppNavProps {
@@ -50,7 +50,7 @@ export function AppNav({
   // login-time snapshot, enough to decide which nav links to show).
   const role = session?.user?.role ?? null;
   const links: { href: string; label: string }[] = [
-    ...NAV_LINKS,
+    ...NAV_LINKS.map((link) => ({ href: link.href, label: t(link.key) })),
     ...(can(role, "rulesets.dev") ? [{ href: "/dev/rulesets", label: t("nav.devRulesets") }] : []),
     ...(can(role, "users.manage") ? [{ href: "/dev/users", label: t("nav.devUsers") }] : []),
   ];
@@ -91,7 +91,7 @@ export function AppNav({
             <span className="sr-only sm:not-sr-only">Blood Bowl Teams</span>
           </Link>
 
-          <nav aria-label="Main navigation" className="ml-4 hidden items-center gap-1 md:flex">
+          <nav aria-label={t("nav.main")} className="ml-4 hidden items-center gap-1 md:flex">
             {links.map((link) => (
               <Link
                 key={`${link.href}:${link.label}`}
@@ -120,7 +120,7 @@ export function AppNav({
               onClick={() => setAuthOpen(true)}
               className="rounded-none bg-red px-3.5 py-1.5 text-[13px] font-extrabold text-white hover:bg-red-hover-bright"
             >
-              Sign in
+              {t("nav.signIn")}
             </button>
           ) : null}
         </div>
@@ -137,7 +137,7 @@ export function AppNav({
             className="fixed inset-0 z-40 bg-slate-900/45 xl:hidden"
           />
           <aside
-            aria-label="Mobile navigation"
+            aria-label={t("nav.mobile")}
             className="fixed left-0 top-0 bottom-0 z-50 flex w-60 shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-panel p-4 shadow-xl"
           >
             <p className="mb-6 flex items-center gap-2">
@@ -145,7 +145,7 @@ export function AppNav({
                 BLOODBOWL
               </span>
               <span className="text-[10px] font-bold uppercase tracking-wide text-red">
-                Teams
+                {t("nav.brandSuffix")}
               </span>
             </p>
             {/* From md up the bar already shows these links. */}
@@ -188,7 +188,7 @@ export function AppNav({
                   onClick={openAuth}
                   className="rounded-none bg-red px-3 py-2 text-[13px] font-extrabold text-white hover:bg-red-hover-bright"
                 >
-                  Sign in
+                  {t("nav.signIn")}
                 </button>
               ) : null}
               <ThemeSwitcher />

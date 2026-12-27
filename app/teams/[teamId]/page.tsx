@@ -125,7 +125,7 @@ export default function TeamDetailPage({ params }: TeamDetailPageProps) {
     return (
       <div
         data-testid="team-detail-skeleton"
-        aria-label="Loading team"
+        aria-label={t("teams.loadingOne")}
         role="status"
       />
     );
@@ -138,7 +138,7 @@ export default function TeamDetailPage({ params }: TeamDetailPageProps) {
       return (
         <div
           data-testid="team-detail-skeleton"
-          aria-label="Loading team"
+          aria-label={t("teams.loadingOne")}
           role="status"
         />
       );

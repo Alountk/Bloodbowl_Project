@@ -634,7 +634,7 @@ test("scouting: a member views a rival's roster read-only; an outsider gets a 40
       const pageD = await contextD.newPage();
       await signup(pageD, uniqueEmail("outsider-scout"));
       await pageD.goto(adminTeamHref);
-      await expect(pageD.getByText("Team not found")).toBeVisible();
+      await expect(pageD.getByText("Equipo no encontrado")).toBeVisible();
       await expect(pageD.getByRole("heading", { name: /Roster/ })).not.toBeVisible();
       await expect(pageD.getByText(league.teamNames[0])).not.toBeVisible();
     } finally {

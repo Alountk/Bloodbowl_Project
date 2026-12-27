@@ -198,11 +198,11 @@ export function TeamsListViewV2() {
         <div className="mt-auto flex justify-end px-3 pb-3">
           <button
             type="button"
-            aria-label={`Eliminar ${team.name}`}
+            aria-label={t("common.deleteNamed", { name: team.name })}
             onClick={() => openDelete(team)}
             className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-red hover:text-red"
           >
-            Eliminar
+            {t("common.delete")}
           </button>
         </div>
       </li>

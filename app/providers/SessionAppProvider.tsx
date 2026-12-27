@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n";
+
 import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -35,6 +37,7 @@ function isShellExempt(pathname: string): boolean {
 }
 
 export function SessionAppProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const { status } = useSession();
   const pathname = usePathname();
   // Stable ApiTeamStore instance across re-renders.
@@ -66,7 +69,7 @@ export function SessionAppProvider({ children }: { children: ReactNode }) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <p className="text-sm text-slate-500" role="status">
-          Loading…
+          {t("common.loading")}
         </p>
       </div>
     );

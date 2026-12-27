@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n";
+
 /**
  * Rulebook-styled confirmation modal for archiving (soft-deleting) a team.
  * Controlled by the parent: `team` is the pending team or `null` to close.
@@ -20,6 +22,7 @@ export function TeamDeleteModal({
   onConfirm: (id: string) => void;
   guardMessage?: string | null;
 }) {
+  const { t } = useI18n();
   if (!team) return null;
 
   return (
@@ -47,15 +50,14 @@ export function TeamDeleteModal({
                 onClick={onCancel}
                 className="rounded-md bg-navy px-3 py-1.5 text-sm font-semibold text-white hover:bg-navy-hover"
               >
-                Entendido
+                {t("common.understood")}
               </button>
             </div>
           </>
         ) : (
           <>
             <p className="mt-2 text-sm text-slate-600">
-              Esta acción no se puede deshacer. El equipo se archivará y se eliminará
-              de tu lista.
+              {t("teams.deleteWarning")}
             </p>
             <div className="mt-5 flex justify-end gap-3">
               <button
@@ -63,14 +65,14 @@ export function TeamDeleteModal({
                 onClick={onCancel}
                 className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-slate-400"
               >
-                Cancelar
+                {t("common.cancel")}
               </button>
               <button
                 type="button"
                 onClick={() => onConfirm(team.id)}
                 className="rounded-md bg-red px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-hover"
               >
-                Eliminar
+                {t("common.delete")}
               </button>
             </div>
           </>
