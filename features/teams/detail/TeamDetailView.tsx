@@ -79,7 +79,7 @@ export function TeamDetailView({ team, race, leagueName, progression, onImprove,
   const leagueLabel = team.leagueId ? (leagueName ?? t("detail.sinLiga")) : t("detail.sinLiga");
 
   return (
-    <div className="mx-auto max-w-[860px] bg-panel text-[#1a1a1a] shadow-[0_4px_8px_rgba(0,0,0,0.35)]">
+    <div className="mx-auto max-w-[1100px] bg-panel text-[#1a1a1a] shadow-[0_4px_8px_rgba(0,0,0,0.35)]">
       {/* Hero */}
       <header className="bg-navy px-4 py-[22px] text-white sm:px-6">
         <div className="flex items-center gap-4">
@@ -126,7 +126,7 @@ export function TeamDetailView({ team, race, leagueName, progression, onImprove,
               </button>
             ) : null}
           </div>
-          <div className="mx-auto max-w-[860px]">
+          <div className="mx-auto max-w-[1100px]">
             <TeamRosterTable
               team={team}
               race={race}

@@ -367,3 +367,27 @@ describe("TeamRosterTable", () => {
     expect(screen.getByTestId("roster-reorder-error").textContent).toContain("No se pudo reordenar");
   });
 });
+
+describe("TeamRosterTable on small screens", () => {
+  it("names the sideways-scrolling area and lets the keyboard reach it", () => {
+    render(<TeamRosterTable team={baseTeam} race={humanRace} />);
+    const region = screen.getByRole("group", { name: /columns|columnas/i });
+    expect(region.getAttribute("tabindex")).toBe("0");
+  });
+
+  it("gives the reorder arrows a 40px target below the md breakpoint", () => {
+    render(
+      <TeamRosterTable
+        team={threePlayerTeam}
+        race={humanRace}
+        progression={progressionFor3()}
+        onImprove={vi.fn()}
+        onReorder={vi.fn()}
+      />,
+    );
+    for (const id of ["reorder-down-p1", "reorder-up-p2"]) {
+      const classes = screen.getByTestId(id).className.split(" ");
+      expect(classes).toEqual(expect.arrayContaining(["h-10", "w-10"]));
+    }
+  });
+});

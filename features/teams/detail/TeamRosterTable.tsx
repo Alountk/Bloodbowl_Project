@@ -158,7 +158,13 @@ export function TeamRosterTable({
 
   return (
     <>
-      <div className="overflow-x-auto border border-border">
+      <p className="px-2 pb-1 text-[11px] text-slate lg:hidden">{t("roster.scrollHint")}</p>
+      <div
+        role="group"
+        aria-label={t("roster.scrollLabel")}
+        tabIndex={0}
+        className="overflow-x-auto border border-border"
+      >
         <table className="w-full min-w-[900px] border-collapse text-[12.5px]" data-testid="team-roster-table">
           <thead>
             <tr className="bg-navy text-white">
@@ -235,7 +241,7 @@ export function TeamRosterTable({
                               e.stopPropagation();
                               movePlayer(index, -1);
                             }}
-                            className="grid h-5 w-6 place-items-center rounded-sm text-[11px] leading-none text-navy hover:bg-info-fill"
+                            className="grid h-10 w-10 place-items-center md:h-6 md:w-7 rounded-sm text-[11px] leading-none text-navy hover:bg-info-fill"
                           >
                             ▲
                           </button>
@@ -249,7 +255,7 @@ export function TeamRosterTable({
                               e.stopPropagation();
                               movePlayer(index, 1);
                             }}
-                            className="grid h-5 w-6 place-items-center rounded-sm text-[11px] leading-none text-navy hover:bg-info-fill"
+                            className="grid h-10 w-10 place-items-center md:h-6 md:w-7 rounded-sm text-[11px] leading-none text-navy hover:bg-info-fill"
                           >
                             ▼
                           </button>

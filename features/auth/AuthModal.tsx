@@ -233,7 +233,7 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
               type="button"
               aria-label="Close"
               onClick={onClose}
-              className="ml-auto text-[20px] leading-none hover:text-slate-300"
+              className="-my-2 -mr-2 ml-auto grid h-11 w-11 place-items-center text-[20px] leading-none hover:text-slate-300"
             >
               ×
             </button>
@@ -333,7 +333,7 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
               type="button"
               aria-label="Close"
               onClick={onClose}
-              className="ml-auto text-[20px] leading-none hover:text-slate-300"
+              className="-my-2 -mr-2 ml-auto grid h-11 w-11 place-items-center text-[20px] leading-none hover:text-slate-300"
             >
               ×
             </button>
@@ -412,7 +412,7 @@ function AuthModalDialog({ onClose, initialMode }: { onClose: () => void; initia
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="ml-auto text-[20px] leading-none hover:text-slate-300"
+            className="-my-2 -mr-2 ml-auto grid h-11 w-11 place-items-center text-[20px] leading-none hover:text-slate-300"
           >
             ×
           </button>
