@@ -1,14 +1,15 @@
-# Blood Bowl Web — Dokploy deployment from the published GHCR images.
-# Usage: Dokploy `docker compose up -d` (or local `docker compose up -d` on a
-# host running Dokploy). `pull_policy: always` ensures every deploy pulls the
+# Blood Bowl Web — deployment from the published GHCR images.
+# Production (Komodo, stack `bloodbowl`) deploys from its OWN copy of this file
+# on the host: a change here reaches production only once copied there.
+# Usage elsewhere: `docker compose up -d`. `pull_policy: always` ensures every deploy pulls the
 # newest `latest` / `:migrate` images.
 #
 # Services: `migrate` (one-shot `prisma migrate deploy`, tag `:migrate`) runs to
 # completion before `web` starts, then `postgres`.
 #
-# Dokploy/Traefik routing: `web` publishes NO host port — Traefik reaches it
-# over the external `dokploy-network`. Configure the Dokploy domain target port
-# as 3444 (the container's `ENV PORT`), not Dokploy's default 3000.
+# Routing: this file publishes NO host port for `web`; a reverse proxy reaches it
+# on port 3444 (the container's `ENV PORT`), over the external `dokploy-network`
+# (the name is historical). `web` gets its health check from the image.
 # `postgres` is intentionally unpublished: it is only reachable in-network.
 services:
   # One-shot migrations: `prisma migrate deploy` against the same DATABASE_URL
@@ -40,10 +41,10 @@ services:
         condition: service_completed_successfully
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://bloodbowl:bloodbowl@postgres:5432/bloodbowl?schema=public}
-      # Required for Auth.js behind the Traefik HTTPS proxy; compose fails fast
+      # Required for Auth.js behind an HTTPS reverse proxy; compose fails fast
       # without it. Generate with: openssl rand -base64 32
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required — generate with `openssl rand -base64 32`}
-      # true lets Auth.js trust Traefik's x-forwarded-* headers.
+      # true lets Auth.js trust the proxy's x-forwarded-* headers.
       AUTH_TRUST_HOST: ${AUTH_TRUST_HOST:-true}
       # `auth` enforces login + Postgres persistence. Production MUST stay `auth`.
       AUTH_MODE: ${AUTH_MODE:-auth}
@@ -58,19 +59,6 @@ services:
     # is the durable path for real deployments).
     volumes:
       - web_uploads:/app/public/uploads
-    # Unhealthy when the app or its database does not answer. Compose only marks
-    # the container; it does not restart it. A proxy that reads Docker health
-    # (Traefik does) stops routing to it, hence the short interval.
-    healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - 'fetch(`http://127.0.0.1:$${process.env.PORT}/api/health/ready`).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
     networks:
       - arcane_net
       - dokploy-network
@@ -106,7 +94,7 @@ networks:
   # Internal bridge: web reaches postgres by service name.
   arcane_net:
     driver: bridge
-  # Created by Dokploy; Traefik attaches here to route to `web`.
+  # External network the reverse proxy can attach to; create it beforehand.
   dokploy-network:
     external: true
 

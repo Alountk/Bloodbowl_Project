@@ -224,5 +224,10 @@ RUN set -e; \
 USER node
 COPY --chown=node:node --from=build /app/docker-entrypoint.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh
+# Unhealthy when the app or its database does not answer. Lives in the image so
+# it reaches every deployment, whatever compose file the host uses. Docker only
+# marks the container: nothing restarts it.
+HEALTHCHECK --interval=10s --timeout=5s --retries=3 --start-period=30s \
+  CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT}/api/health/ready`).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 ENTRYPOINT ["/docker-entrypoint.sh"]
 CMD ["node", "server.js"]

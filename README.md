@@ -94,7 +94,7 @@ pnpm playground          # migrate + seed + dev (playground)
 
 See [docs/auth.md](./docs/auth.md) for the full detail. Summary:
 
-- Production runs on **Komodo** (stack `bloodbowl`) at <https://bb.marchan.dev>: Traefik routes the domain to the `web` container. The app listens on `3444` inside the container and `docker-compose.yml` publishes **no** host port for `web` — only Traefik reaches it (a proxy route targeting the default `3000` gets a 404).
+- Production runs on **Komodo** (stack `bloodbowl`) at <https://bb.marchan.dev>: traffic goes Cloudflare → Nginx Proxy Manager → `web`. The app listens on `3444` (a proxy route targeting the default `3000` gets a 404). The image carries its own health check; Komodo deploys from a compose file kept on the host, so changes to `docker-compose.yml` have to be copied there.
 - The image is built and published to **GHCR** from GitHub Actions (push to `main`); CI publishes date-versioned tags and a weekly workflow prunes the 10 oldest images. Two targets are published: `:latest` (web runner) and `:migrate` (Prisma CLI only).
 - `docker-compose.yml`: `web` service (image `ghcr.io/<org>/bloodbowl_project:latest`) on the external `dokploy-network` + `postgres` (loopback-only host port, default `5433`, kept for the auth e2e leg), plus a one-shot `migrate` service (image `...:migrate`).
 - Migrations run in the `migrate` service (`prisma migrate deploy`), one-shot, before `web` (`depends_on: service_completed_successfully`) — automatic on every stack (re)deploy.
