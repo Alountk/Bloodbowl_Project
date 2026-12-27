@@ -101,3 +101,49 @@ describe("interface language", () => {
     expect(screen.getByText(empty)).toBeTruthy();
   });
 });
+
+/** Live match screens, where text also lives in constants and helpers. */
+const LIVE_ACTA = [
+  "features/leagues/MatchCard.tsx",
+  "features/leagues/actaClosure.tsx",
+  "features/leagues/actaSheetHeader.tsx",
+  "features/leagues/actaTurnTimeline.tsx",
+  "features/leagues/acta/ClosingMvp.tsx",
+  "features/leagues/eventCardActa.tsx",
+  "features/leagues/liveActionDock.tsx",
+];
+
+const SPANISH =
+  /[áéíóúñ¿¡]|\b(Acta|Armadura|Baja|Causa|Clima|Cierre|Efecto|Estándar|Evento|Falta|Final|Fin|Ganancias|Hora|Incentivos|Kickoff|Local|Magullado|Apaleado|Grave|Permanente|Muerto|Marcador|Minuto|Mitad|Motivo|Oficial|Pase|Rendición|Resultado|Sobornos|Tesorería|Tirada|Turno|Victoria|Visitante|Sustituto|Sortear|Registrado|Registro|Novatos|Touchdown anotado|Tirar|Sin herida|Herida a|el jugador|Cambiar|Completar|Ajustar|Ver mi|Reintentar|Factor)\b/;
+
+/** The inducement catalog's own name, matched against stored match data. */
+const CATALOG_NAME = "Sobornos";
+
+/** Every string in the file, whether it is rendered directly or through a variable. */
+function spanishLiterals(file: string): string[] {
+  const source = readFileSync(path.join(process.cwd(), file), "utf8");
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) || ts.isTypeNode(node)) return;
+    const text = ts.isJsxText(node) || ts.isStringLiteralLike(node) ? node.text : ts.isTemplateExpression(node) ? node.getText().replace(/^\s*\/\/.*$/gm, "") : null;
+    if (text !== null && SPANISH.test(text) && text !== CATALOG_NAME) {
+      found.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${text.trim()}`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return found;
+}
+
+describe("live match language", () => {
+  it.each(LIVE_ACTA)("%s holds no Spanish text", (file) => {
+    expect(spanishLiterals(file)).toEqual([]);
+  });
+
+  it.each(LIVE_ACTA)("%s passes the translator to the label helpers", (file) => {
+    const source = readFileSync(path.join(process.cwd(), file), "utf8");
+    const untranslated = /\b(liveEventLabel|causeLabel|weatherLabel|bothDownMarkerLabel|casualtyBandLabel|formatMatchDate)\(([^(),]|\([^()]*\))*\)(?!\s*[:{])/g;
+    expect(source.match(untranslated) ?? []).toEqual([]);
+  });
+});

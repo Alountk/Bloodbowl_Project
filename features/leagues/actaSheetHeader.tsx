@@ -158,10 +158,10 @@ export function formatMo(amount: number): string {
  * {max})». The catalog resolves price/max by display name (the header
  * receives snapshot names, not ids); an unresolvable name degrades to the
  * plain «name ×count» line — never invent a price. */
-function inducementLineLabel(item: { name: string; count: number }): string {
+function inducementLineLabel(item: { name: string; count: number }, t: SummaryTFunc): string {
   const entry = inducementByDisplayName(item.name) ?? getInducement(item.name);
   if (entry == null) return `${item.name} ×${item.count}`;
-  return `${item.name} ×${item.count} — ${formatMo(entry.price)} M.O. (máx. ${entry.max})`;
+  return t("acta.header.inducementLine", { name: item.name, count: item.count, price: formatMo(entry.price), max: entry.max });
 }
 
 /** Material Symbols path (960 grid) copied from artboard 08 — inline SVG only. */
@@ -194,6 +194,7 @@ function ActaIcon({ name, className = "" }: { name: keyof typeof ICON_PATHS; cla
 }
 
 function TeamBlock({ team, tone }: { team: ActaTeamLine; tone: "navy" | "red" }) {
+  const { t } = useI18n();
   return (
     <div
       className={`flex items-center justify-between rounded-sm border-l-2 bg-fill-hover p-2 nocturno:min-h-[104px] nocturno:items-start nocturno:rounded-2xl nocturno:border nocturno:border-border nocturno:bg-panel nocturno:p-3 ${
@@ -203,16 +204,16 @@ function TeamBlock({ team, tone }: { team: ActaTeamLine; tone: "navy" | "red" })
       <div className="min-w-0">
         <span className="block truncate text-[10px] font-bold uppercase text-slate nocturno:mb-1 nocturno:whitespace-normal nocturno:text-[13px] nocturno:leading-tight nocturno:normal-case nocturno:text-ink">{team.name}</span>
         <span className="text-[10px] font-medium text-slate-strong nocturno:text-[11px] nocturno:text-slate">
-          RR: {team.rerolls ?? "—"} • Soborno: {team.bribes}
+          RR: {team.rerolls ?? "—"} • {t("acta.header.bribe")}: {team.bribes}
         </span>
         {team.inducements != null && team.inducements.length > 0 ? (
           <span className="block truncate text-[10px] text-slate-strong nocturno:text-[11px] nocturno:text-slate">
-            Incentivos: {team.inducements.map(inducementLineLabel).join(", ")}
+            {t("acta.header.inducements")}: {team.inducements.map((item) => inducementLineLabel(item, t as SummaryTFunc)).join(", ")}
           </span>
         ) : null}
         {team.fanFactor != null ? (
           <span className="block text-[10px] text-slate-strong nocturno:text-[11px] nocturno:text-slate">
-            Afición: {team.fanFactor.base} + 🎲{team.fanFactor.dice} = <b>{team.fanFactor.total}</b>
+            {t("acta.header.fans")}: {team.fanFactor.base} + 🎲{team.fanFactor.dice} = <b>{team.fanFactor.total}</b>
           </span>
         ) : null}
       </div>
@@ -236,6 +237,7 @@ function TurnChip({
   /** Derived owning side (S3 tint source); undefined → legacy state styling. */
   side?: TurnSide;
 }) {
+  const { t } = useI18n();
   const base = "flex h-8 shrink-0 items-center justify-center rounded-sm text-[10px] font-bold nocturno:h-9 nocturno:rounded-lg";
   if (state === "done" || state === "casualty") {
     const casualty = state === "casualty";
@@ -244,7 +246,7 @@ function TurnChip({
     // turns keep the red check and tile regardless of the side.
     const checkTint =
       casualty || side === "away" ? "text-red" : side === null ? "text-slate" : "text-navy";
-    const label = [`Turno ${turn}`, casualty && "baja", touchdown && "touchdown"]
+    const label = [t("acta.header.turn", { turn }), casualty && t("acta.header.casualtyMark"), touchdown && "touchdown"]
       .filter(Boolean)
       .join(" · ");
     return (
@@ -290,7 +292,7 @@ function TurnChip({
       <li
         data-turn={turn}
         data-state={state}
-        aria-label={`Turno ${turn}`}
+        aria-label={t("acta.header.turn", { turn })}
         className={`${base} w-9 flex-col ${tint} text-white ring-2`}
       >
         <span>T{turn}</span>
@@ -302,7 +304,7 @@ function TurnChip({
     <li
       data-turn={turn}
       data-state={state}
-      aria-label={`Turno ${turn}`}
+      aria-label={t("acta.header.turn", { turn })}
       className={`${base} w-8 border border-border bg-background text-slate opacity-60`}
     >
       <span>T{turn}</span>
@@ -329,8 +331,8 @@ export function ActaSheetHeader({
   const statusLine = leagueName
     ? `${leagueName} • ${t("match.jornada", { round })}`
     : t("match.jornada", { round });
-  const halfLabel = half === 2 ? "2ª Mitad" : "1ª Mitad";
-  const weatherText = weather ? weatherLabel(weather, t as SummaryTFunc) : "Estándar";
+  const halfLabel = t(half === 2 ? "acta.header.secondHalf" : "acta.header.firstHalf");
+  const weatherText = weather ? weatherLabel(weather, t as SummaryTFunc) : t("acta.header.standard");
   const weatherRollPrefix = weatherRoll != null ? `tirada ${weatherRoll} → ` : "";
   return (
     <>
@@ -347,7 +349,7 @@ export function ActaSheetHeader({
         </span>
         <button
           type="button"
-          aria-label="Abrir menú"
+          aria-label={t("acta.header.openMenu")}
           className="shrink-0 rounded p-1 text-white transition-colors hover:bg-navy-hover nocturno:rounded-xl nocturno:p-2.5 nocturno:text-ink nocturno:hover:bg-fill-hover"
         >
           <ActaIcon name="menu" className="size-5" />
@@ -367,7 +369,7 @@ export function ActaSheetHeader({
             <span className="text-[11px] font-bold uppercase tracking-wider text-ink">{statusLine}</span>
           </span>
           <span className="rounded bg-fill-hover px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-strong nocturno:rounded-full nocturno:px-2.5 nocturno:text-[11px]">
-            Oficial
+            {t("acta.header.official")}
           </span>
         </div>
         <div
@@ -378,20 +380,20 @@ export function ActaSheetHeader({
           <TeamBlock team={away} tone="red" />
         </div>
         <div className="mt-1.5 text-[10px] text-slate-strong nocturno:mt-3 nocturno:text-[11px] nocturno:text-slate">
-          {"Caja menor: diferencia de VAE + gasto rival en incentivos (máx. +50.000 M.O. de tesorería)"}
+          {t("acta.header.pettyCash")}
         </div>
         <div className="mt-2 flex items-center justify-between border-t border-border pt-1.5 text-[11px] text-slate nocturno:mt-3 nocturno:rounded-2xl nocturno:border nocturno:bg-panel nocturno:px-3 nocturno:py-2.5 nocturno:text-xs">
           <span className="flex items-center gap-1">
             <ActaIcon name="sun" className="size-3.5" />
             <span>
-              {halfLabel} • Clima:{" "}
+              {halfLabel} • {t("acta.header.weather")}:{" "}
               <strong className="font-medium text-ink">
                 {weatherRollPrefix}
                 {weatherText}
               </strong>
             </span>
           </span>
-          <span className="font-medium text-ink">Árbitro: —</span>
+          <span className="font-medium text-ink">{t("acta.header.referee")}: —</span>
         </div>
       </section>
 
@@ -405,7 +407,7 @@ export function ActaSheetHeader({
           {live ? (
             <span className="acta-motion-pulse-badge flex items-center gap-1 rounded bg-navy px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white nocturno:rounded-full nocturno:px-2.5 nocturno:py-1">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red motion-reduce:animate-none" />
-              TURNO {turnNumber} EN JUEGO
+              {t("acta.header.turnLive", { turn: turnNumber })}
             </span>
           ) : null}
         </div>

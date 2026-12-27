@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n";
+import type { TFunc } from "./liveEventLabels";
+
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   type ActivePrayers,
@@ -174,31 +177,31 @@ export const SEVERITY_BANDS = [
   {
     roll: "1-8",
     kind: "bruise",
-    label: "Magullado (Sin efecto duradero)",
+    labelKey: "acta.severity.bruise",
     rowClass: "bg-bruise-fill text-bruise-text",
   },
   {
     roll: "9-10",
     kind: "apaleado",
-    label: "Apaleado (Pierde el resto del partido)",
+    labelKey: "acta.severity.apaleado",
     rowClass: "bg-apaleado-fill text-apaleado-text",
   },
   {
     roll: "11-12",
     kind: "grave",
-    label: "Grave (Pasa a la enfermería)",
+    labelKey: "acta.severity.grave",
     rowClass: "bg-grave-fill text-grave-text",
   },
   {
     roll: "13-14",
     kind: "permanent",
-    label: "Permanente (-1 Característica permanente)",
+    labelKey: "acta.severity.permanent",
     rowClass: "bg-permanent-fill text-permanent-text",
   },
   {
     roll: "15-16",
     kind: "dead",
-    label: "Muerto (Ataúd / Regeneración requerida)",
+    labelKey: "acta.severity.dead",
     rowClass: "bg-dead-fill text-dead-text",
   },
 ] as const;
@@ -533,8 +536,8 @@ function earnerPrayersOf(
  *  short labels («Casualty» red only), never the SPP count (L60: «+1 SPP» was
  *  never a title) and never the long composed chain label (it stays the row's
  *  text). Unknown kinds keep their own label. */
-function tabFor(event: LiveMatchEventDto): { label: string; injury?: boolean } {
-  return eventCategoryTab(event) ?? { label: liveEventLabel(event) };
+function tabFor(event: LiveMatchEventDto, t: TFunc): { label: string; injury?: boolean } {
+  return eventCategoryTab(event, t) ?? { label: liveEventLabel(event, t) };
 }
 
 /**
@@ -647,16 +650,16 @@ function permanentLossOf(payload: LiveMatchEventDto["payload"]): string {
  * pending status). Both parts keep the shipped copy byte-identical (the
  * composed `descriptionFor` string is `mark · note`).
  */
-function casualtyVoices(event: LiveMatchEventDto): { mark: string; note: string } {
-  const bothDown = bothDownMarkerLabel(event.payload);
+function casualtyVoices(event: LiveMatchEventDto, t: TFunc): { mark: string; note: string } {
+  const bothDown = bothDownMarkerLabel(event.payload, t);
   const suffix = bothDown ? ` (${bothDown})` : "";
-  const cause = typeof event.payload.cause === "string" ? causeLabel(event.payload.cause) : "Baja";
+  const cause = typeof event.payload.cause === "string" ? causeLabel(event.payload.cause, t) : t("acta.timeline.casualty");
   const roll16 = event.payload.roll16;
-  let note = "Tirada de lesión pendiente.";
+  let note = t("acta.timeline.injuryPending");
   if (typeof roll16 === "number") {
     const { kind } = resolveInjury(roll16);
     const loss = kind === "permanent" ? permanentLossOf(event.payload) : "";
-    note = `Tirada 1D16: ${roll16} · ${bandLabel(kind)}${loss}`;
+    note = `${t("acta.timeline.roll16", { roll: roll16 })} · ${bandLabel(kind, t)}${loss}`;
   }
   return { mark: `${cause}${suffix}`, note };
 }
@@ -665,69 +668,70 @@ function casualtyVoices(event: LiveMatchEventDto): { mark: string; note: string 
 function descriptionFor(
   event: LiveMatchEventDto,
   teams: TeamMap,
+  t: TFunc,
 ): string {
   switch (event.kind) {
     case "td":
-      return "Touchdown anotado.";
+      return t("acta.timeline.td");
     case "completion":
-      return "Pase completado con éxito.";
+      return t("acta.timeline.completion");
     case "knockdown": {
       const victim = event.side ? resolvePlayer(teams[opposite(event.side)], victimIdOf(event)) : null;
       // The shared label says which role fell and the armour result; this
       // names the opponent, who is otherwise nowhere on the card.
-      const rival = victim ? ` Rival: ${victim.name} (#${victim.dorsal}).` : "";
-      return `${liveEventLabel(event)}.${rival}`;
+      const rival = victim ? ` ${t("acta.timeline.rival", { player: `${victim.name} (#${victim.dorsal})` })}` : "";
+      return `${liveEventLabel(event, t)}.${rival}`;
     }
     case "weather": {
       const value = event.payload.value;
-      return typeof value === "string" ? `Clima: ${weatherLabel(value)}.` : "Clima.";
+      return typeof value === "string" ? t("acta.timeline.weatherIs", { weather: weatherLabel(value, t) }) : t("acta.timeline.weather");
     }
     case "timeOut":
       return event.payload.delta === -1
-        ? "Las fichas de turno retroceden un espacio."
-        : "Las fichas de turno avanzan un espacio.";
+        ? t("acta.timeline.clockBack")
+        : t("acta.timeline.clockForward");
     case "foul": {
       const victim = event.side ? resolvePlayer(teams[opposite(event.side)], victimIdOf(event)) : null;
-      return victim ? `Falta sobre ${victim.name} (#${victim.dorsal}).` : "Falta cometida.";
+      return victim ? t("acta.timeline.foulOn", { player: `${victim.name} (#${victim.dorsal})` }) : t("acta.timeline.foul");
     }
     case "casualty": {
-      const { mark, note } = casualtyVoices(event);
+      const { mark, note } = casualtyVoices(event, t);
       return `${mark} · ${note}`;
     }
     case "mvp":
-      return "MVP del partido.";
+      return t("acta.timeline.mvp");
     case "expensive_mistake": {
       const outcome = typeof event.payload.outcome === "string" ? event.payload.outcome : "";
-      return `Error costoso: ${KICKOFF_OUTCOME_LABELS[outcome] ?? outcome}.`;
+      return t("acta.timeline.expensive", { outcome: outcome in KICKOFF_OUTCOME_LABELS ? t(`acta.kickoffOutcome.${outcome}`) : outcome });
     }
     case "fan_factor":
-      return "Factor de afición actualizado.";
+      return t("acta.timeline.fanFactor");
     case "concede":
-      return "Rendición propuesta.";
+      return t("acta.timeline.concede");
     case "journeyman":
-      return "Novatos unidos a la plantilla.";
+      return t("acta.timeline.journeyman");
     case "endHalf":
-      return "Fin de la mitad.";
+      return t("acta.timeline.endHalf");
     case "endMatch":
-      return "Fin del partido.";
+      return t("acta.timeline.endMatch");
     default:
-      return `${liveEventLabel(event)}.`;
+      return `${liveEventLabel(event, t)}.`;
   }
 }
 
 /** The rulebook Spanish band label for the resolved roll line. */
-function bandLabel(kind: ReturnType<typeof resolveInjury>["kind"]): string {
+function bandLabel(kind: ReturnType<typeof resolveInjury>["kind"], t: TFunc): string {
   switch (kind) {
     case "bruise":
-      return "Magullado";
+      return t("acta.band.short.bruise");
     case "apaleado":
-      return "Apaleado";
+      return t("acta.band.short.apaleado");
     case "grave":
-      return "Grave";
+      return t("acta.band.short.grave");
     case "permanent":
-      return "Permanente";
+      return t("acta.band.short.permanent");
     case "dead":
-      return "Muerto";
+      return t("acta.band.short.dead");
   }
 }
 
@@ -748,9 +752,9 @@ function playerLine(
 }
 
 /** S10.4.2 (T16): the capture-author badge copy — «quién la registró». */
-function authorBadgeLabel(event: LiveMatchEventDto, teams: TeamMap): string {
+function authorBadgeLabel(event: LiveMatchEventDto, teams: TeamMap, t: TFunc): string {
   const author = captureAuthorOf(event);
-  return author != null ? `Registrado por ${teams[author].name}` : "Registro de sistema";
+  return author != null ? t("acta.recordedBy", { name: teams[author].name }) : t("acta.systemRecord");
 }
 
 /**
@@ -759,10 +763,10 @@ function authorBadgeLabel(event: LiveMatchEventDto, teams: TeamMap): string {
  * victim's side, LM-12). Derived from the EXISTING payload — no new injury
  * data flows.
  */
-function victimBadgeLabel(event: LiveMatchEventDto, teams: TeamMap): string {
+function victimBadgeLabel(event: LiveMatchEventDto, teams: TeamMap, t: TFunc): string {
   return event.side != null
-    ? `Registrado por ${teams[event.side].name}`
-    : "Registro de sistema";
+    ? t("acta.recordedBy", { name: teams[event.side].name })
+    : t("acta.systemRecord");
 }
 
 /**
@@ -798,7 +802,8 @@ function EventBubble({
   activePrayers?: MatchActivePrayers;
   startedAt: number | null;
 }) {
-  const tab = tabFor(event);
+  const { t } = useI18n();
+  const tab = tabFor(event, t);
   const marker = sppMarkerFor(event, earnerPrayersOf(event, activePrayers));
   const system = event.side == null;
   let subject: ReactNode;
@@ -819,14 +824,14 @@ function EventBubble({
     const team = event.side ? teams[event.side] : null;
     subject = playerLine(
       team ? resolvePlayer(team, event.playerRosterId) : null,
-      liveEventLabel(event),
+      liveEventLabel(event, t),
     );
   }
   // T18 (L62) voice split: the body keeps the attacker-side mark («X marca
   // herida a Y» = the subject + the cause line) with its recorder badge; the
   // injury roll + consequences live in the «Lo que informa quien la recibe»
   // sub-box with the RECEIVER's own badge.
-  const voices = event.kind === "casualty" ? casualtyVoices(event) : null;
+  const voices = event.kind === "casualty" ? casualtyVoices(event, t) : null;
   // T3: home bubbles hug LEFT (navy accent), away bubbles MIRROR (red accent
   // on the outer edge). Fixed per event (`bubbleSideOf`), never the viewer's.
   const mirrored = bubbleSideOf(event) === "away";
@@ -880,7 +885,7 @@ function EventBubble({
             {subject}
           </p>
           <p className="text-xs text-slate">
-            {voices != null ? voices.mark : descriptionFor(event, teams)}
+            {voices != null ? voices.mark : descriptionFor(event, teams, t)}
           </p>
           {voices != null ? (
             <div
@@ -896,11 +901,11 @@ function EventBubble({
               }`}
             >
               <p className="text-[10px] font-bold uppercase tracking-wider text-red">
-                Lo que informa quien la recibe
+                {t("acta.victimReports")}
               </p>
               <p className="mt-1 text-xs text-slate">{voices.note}</p>
               <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-slate">
-                {recorderIsCauser ? authorBadgeLabel(event, teams) : victimBadgeLabel(event, teams)}
+                {recorderIsCauser ? authorBadgeLabel(event, teams, t) : victimBadgeLabel(event, teams, t)}
               </p>
             </div>
           ) : null}
@@ -912,11 +917,11 @@ function EventBubble({
       <div className="flex items-center gap-1.5">
         <ActaIcon name="clock" className="size-4 shrink-0 text-slate" />
         <span className="text-[10px] font-bold uppercase tracking-wider text-slate">
-          Min {minute}
+          {t("acta.timeline.min", { minute })}
         </span>
         {system ? null : (
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate">
-            · {authorBadgeLabel(event, teams)}
+            · {authorBadgeLabel(event, teams, t)}
           </span>
         )}
         {marker != null ? (
@@ -947,6 +952,7 @@ function InjuryRollCallout({
   active: { status: string; activeSide: "home" | "away" };
   onSubmit?: (command: LiveCommand) => Promise<void> | void;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [roll16, setRoll16] = useState<number | "">("");
   const [roll6, setRoll6] = useState<number | "">("");
@@ -975,7 +981,7 @@ function InjuryRollCallout({
 
   const victim =
     event.side != null ? resolvePlayer(teams[event.side], victimIdOf(event)) : null;
-  const cause = typeof event.payload.cause === "string" ? causeLabel(event.payload.cause) : "combate";
+  const cause = typeof event.payload.cause === "string" ? causeLabel(event.payload.cause, t) : t("acta.injury.combat");
 
   return (
     <div
@@ -985,15 +991,15 @@ function InjuryRollCallout({
       <div className="flex items-center gap-1.5 text-red">
         <ActaIcon name="warning" className="size-4.5" />
         <span className="text-[10px] font-bold uppercase tracking-wider">
-          TIRADA DE LESIÓN PENDIENTE (REGLAMENTO BB2025)
+          {t("acta.injury.pendingRules")}
         </span>
       </div>
       <p className="text-sm font-medium text-ink">
-        Tirada de lesión requerida para{" "}
+        {t("acta.injury.requiredFor")}{" "}
         <strong className="text-navy">
-          {victim ? `${victim.name} (${victim.position} #${victim.dorsal})` : "el jugador"}
+          {victim ? `${victim.name} (${victim.position} #${victim.dorsal})` : t("acta.injury.thePlayer")}
         </strong>{" "}
-        tras romperse armadura ({cause}).
+        {t("acta.injury.afterArmour", { cause })}
       </p>
       {canRoll ? (
         <>
@@ -1008,7 +1014,7 @@ function InjuryRollCallout({
               name="dice"
               className={`size-4.5 ${open ? "acta-motion-dice-shake" : ""}`}
             />
-            <span>TIRAR 1D16 DE LESIÓN</span>
+            <span>{t("acta.injury.roll")}</span>
           </button>
           {open ? (
             <RollStepper roll16={roll16} roll6={roll6} onRoll16={handleRoll16} onRoll6={handleRoll6} />
@@ -1020,8 +1026,8 @@ function InjuryRollCallout({
         className="overflow-hidden rounded-sm border border-border text-[11px] nocturno:rounded-xl"
       >
         <div className="flex justify-between border-b border-border bg-fill-hover px-2 py-1 font-bold uppercase text-slate-strong">
-          <span>Resultado 1D16</span>
-          <span>Severidad BB2025</span>
+          <span>{t("acta.injury.result16")}</span>
+          <span>{t("acta.injury.severity")}</span>
         </div>
         <div className="divide-y divide-border font-medium">
           {SEVERITY_BANDS.map((band) => (
@@ -1030,7 +1036,7 @@ function InjuryRollCallout({
               className={`flex items-center justify-between px-2 py-1 ${band.rowClass}`}
             >
               <span>{band.roll}</span>
-              <span className="font-bold">{band.label}</span>
+              <span className="font-bold">{t(band.labelKey)}</span>
             </div>
           ))}
         </div>
@@ -1072,13 +1078,13 @@ export interface ActaTurnTimelineProps {
   activePrayers?: MatchActivePrayers;
 }
 
-const STATE_CHIP: Record<TurnCardState, { label: string; className: string }> = {
-  live: { label: "EN JUEGO", className: "bg-red text-white" },
+const STATE_CHIP: Record<TurnCardState, { labelKey: string; className: string }> = {
+  live: { labelKey: "acta.timeline.state.live", className: "bg-red text-white" },
   completed: {
-    label: "COMPLETADO",
+    labelKey: "acta.timeline.state.completed",
     className: "border border-border-subtle bg-fill-hover text-slate-strong",
   },
-  closed: { label: "CERRADO", className: "border border-border bg-fill-hover text-slate" },
+  closed: { labelKey: "acta.timeline.state.closed", className: "border border-border bg-fill-hover text-slate" },
 };
 
 export function ActaTurnTimeline({
@@ -1092,6 +1098,7 @@ export function ActaTurnTimeline({
   activePrayers,
   recorderIsCauser,
 }: ActaTurnTimelineProps) {
+  const { t } = useI18n();
   const teams: TeamMap = { home: homeTeam, away: awayTeam };
   const cards = turnCardsOf(events, active);
   const fresh = useFreshSeqs(events);
@@ -1099,7 +1106,7 @@ export function ActaTurnTimeline({
     <div data-testid="acta-turn-timeline" className="flex flex-col gap-3 py-3">
       {cards.map((card, index) => {
         const chip = STATE_CHIP[card.state];
-        const teamLabel = card.actingSide ? teams[card.actingSide].name : "SISTEMA";
+        const teamLabel = card.actingSide ? teams[card.actingSide].name : t("acta.timeline.system");
         return (
           <article
             key={card.key}
@@ -1127,7 +1134,7 @@ export function ActaTurnTimeline({
                 <span
                   className={`shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider nocturno:rounded-full nocturno:px-2 ${chip.className}`}
                 >
-                  {chip.label}
+                  {t(chip.labelKey)}
                 </span>
               </span>
               <span aria-hidden="true" className="h-px flex-1 bg-border" />

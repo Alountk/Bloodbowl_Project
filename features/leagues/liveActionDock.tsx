@@ -85,7 +85,7 @@ type Flow =
   | "passTurn";
 
 /** The "+ Evento" choice step (Slice E): the recordable acta events — Falta
- * plus the LM-13 scored actions, and the S2 "Cambiar clima" capture. All are
+ * plus the LM-13 scored actions, and the S2 t("acta.dock.changeWeather") capture. All are
  * ACTIVE-coach captures, so the choice rides exactly the window its entry
  * button already gates (MVA-4). T17 leads with «Bloqueo» — the guided combat
  * chain (S10.1) is the core capture of the match's "toma y daca". */
@@ -182,19 +182,19 @@ const ACTA_TONE = {
  *  defines no per-kind label for the Slice E choice-sheet captures, so they float
  *  the artboard's generic event feedback from the + Evento button. */
 const ACTA_FEEDBACK: Record<Flow, { text: string; tone: "navy" | "red" }> = {
-  td: { text: "+3 SPP (TD)", tone: "navy" },
-  completion: { text: "+1 SPP (Pase)", tone: "navy" },
-  casualtyCaused: { text: "+2 SPP (Baja)", tone: "navy" },
-  foul: { text: "Evento Registrado", tone: "navy" },
-  interception: { text: "Evento Registrado", tone: "navy" },
-  throwTeamMate: { text: "Evento Registrado", tone: "navy" },
-  landedSafe: { text: "Evento Registrado", tone: "navy" },
-  weather: { text: "Evento Registrado", tone: "navy" },
-  eventChoice: { text: "Evento Registrado", tone: "navy" },
-  selfInflicted: { text: "Evento Registrado", tone: "navy" },
-  bothDown: { text: "Evento Registrado", tone: "navy" },
-  block: { text: "Evento Registrado", tone: "navy" },
-  passTurn: { text: "Cambio de Turno", tone: "red" },
+  td: { text: "acta.dock.sppTd", tone: "navy" },
+  completion: { text: "acta.dock.sppPass", tone: "navy" },
+  casualtyCaused: { text: "acta.dock.sppCasualty", tone: "navy" },
+  foul: { text: "acta.dock.recorded", tone: "navy" },
+  interception: { text: "acta.dock.recorded", tone: "navy" },
+  throwTeamMate: { text: "acta.dock.recorded", tone: "navy" },
+  landedSafe: { text: "acta.dock.recorded", tone: "navy" },
+  weather: { text: "acta.dock.recorded", tone: "navy" },
+  eventChoice: { text: "acta.dock.recorded", tone: "navy" },
+  selfInflicted: { text: "acta.dock.recorded", tone: "navy" },
+  bothDown: { text: "acta.dock.recorded", tone: "navy" },
+  block: { text: "acta.dock.recorded", tone: "navy" },
+  passTurn: { text: "acta.dock.turnover", tone: "red" },
 };
 
 interface ActaFloatFeedback {
@@ -395,14 +395,14 @@ function PendingInjuryCallout({
       className="acta-motion-pulse-glow space-y-2 rounded-sm border-2 border-red bg-panel p-3 nocturno:rounded-2xl nocturno:p-4"
     >
       <p className="text-[10px] font-bold uppercase tracking-wider text-red">
-        TIRADA DE LESIÓN PENDIENTE
+        {t("acta.injury.pending")}
       </p>
       <p className="text-xs font-medium text-ink">
-        Tirada de lesión requerida para{" "}
+        {t("acta.injury.requiredFor")}{" "}
         <strong className="text-navy">
           {victimName} (#{victimDorsal})
         </strong>{" "}
-        tras romperse la armadura (Bloqueo).
+        {t("acta.injury.afterBlock")}
       </p>
       <div className="flex flex-wrap gap-1.5">
         <button
@@ -412,7 +412,7 @@ function PendingInjuryCallout({
           onClick={() => setOpen((value) => !value)}
           className="rounded bg-navy px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-navy-hover nocturno:min-h-10 nocturno:rounded-xl nocturno:px-4"
         >
-          TIRAR 1D16 DE LESIÓN
+          {t("acta.injury.roll")}
         </button>
         <button
           type="button"
@@ -420,7 +420,7 @@ function PendingInjuryCallout({
           onClick={onDismiss}
           className="rounded border border-border bg-panel px-3 py-1.5 text-xs font-bold text-navy hover:bg-background"
         >
-          Sin herida
+          {t("acta.injury.none")}
         </button>
       </div>
       {open ? (
@@ -502,7 +502,7 @@ export function LiveActionDock({
     // not accept it yet (demo-first, same stance as the S3 kickoff machinery).
     void onSubmit(cmd as LiveCommand);
     if (variant === "acta" && source != null) {
-      const next = ACTA_FEEDBACK[source];
+      const next = { ...ACTA_FEEDBACK[source], text: t(ACTA_FEEDBACK[source].text) };
       // The incrementing id remounts the badge so the one-shot float replays.
       setFeedback((prev) => ({
         id: (prev?.id ?? 0) + 1,
@@ -590,7 +590,7 @@ export function LiveActionDock({
     submit({ type: "endTurn", side: viewerSide, reason: value });
   };
 
-  /** S2: fires the "Cambiar clima" capture with the thrown 2D6. */
+  /** S2: fires the t("acta.dock.changeWeather") capture with the thrown 2D6. */
   const fireWeather = (roll: number) => {
     const cmd = buildWeatherCommand(roll);
     if (cmd) submit(cmd);
@@ -788,15 +788,15 @@ export function LiveActionDock({
           : stage?.kind === "cause" || stage?.kind === "selfCause"
             ? t("match.controls.injuryCause")
             : stage?.kind === "blockRoll"
-              ? "Dados de bloqueo"
+              ? t("acta.dock.blockDice")
               : stage?.kind === "blockFace"
-                ? "Resultado del bloqueo"
+                ? t("acta.dock.blockResult")
                 : stage?.kind === "armourRoll"
-                  ? "Tirada de armadura"
+                  ? t("acta.dock.armourRoll")
                   : stage?.kind === "choice"
                     ? t("match.dock.eventTitle")
                     : stage?.kind === "weatherRoll"
-                      ? "Tirada de clima"
+                      ? t("acta.dock.weatherRoll")
                       : t("match.dock.sheetTitle");
 
     return (
@@ -850,7 +850,7 @@ export function LiveActionDock({
           {/* Slice E: the + Evento choice step — the recordable acta events,
               labeled by the shared live-event taxonomy (never new copy). Picking
               one routes into that event's EXISTING machinery below. The S2
-              "Cambiar clima" entry is the deliberate capture-side literal (its
+              t("acta.dock.changeWeather") entry is the deliberate capture-side literal (its
               event label stays "Clima" via the taxonomy). */}
           {stage?.kind === "choice" ? (
             <div data-testid="dock-event-pool" className="flex flex-wrap gap-1.5">
@@ -865,7 +865,7 @@ export function LiveActionDock({
                   {choice === "block"
                     ? causeLabel("block", t)
                     : choice === "weather"
-                      ? "Cambiar clima"
+                      ? t("acta.dock.changeWeather")
                       : liveEventLabel({ kind: choice, half: 1, turnNumber: 1, payload: {} }, t)}
                 </button>
               ))}
@@ -906,7 +906,7 @@ export function LiveActionDock({
                 onClick={throwBlockDice}
                 className="rounded bg-navy px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-navy-hover nocturno:min-h-10 nocturno:rounded-xl nocturno:px-4"
               >
-                Tirar dados de bloqueo
+                {t("acta.dock.throwBlock")}
               </button>
             </div>
           ) : null}
@@ -948,9 +948,10 @@ export function LiveActionDock({
                     (p) => p.rosterPlayerId === target?.playerId,
                   );
                   const av = target?.av ?? null;
-                  return `Armadura de ${victim?.name ?? "la víctima"} · AR ${
-                    av != null ? `${av}+` : "desconocida"
-                  }${av != null ? ` · 2D6 (más de ${av} rompe)` : ""}`;
+                  return `${t("acta.dock.armourOf", {
+                    name: victim?.name ?? t("acta.dock.theVictim"),
+                    av: av != null ? `${av}+` : t("acta.dock.unknownAv"),
+                  })}${av != null ? ` · ${t("acta.dock.breaksOn", { av })}` : ""}`;
                 })()}
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -1202,7 +1203,7 @@ export function LiveActionDock({
               return (
                 <PendingInjuryCallout
                   key={pending.id}
-                  victimName={victim?.name ?? "el jugador"}
+                  victimName={victim?.name ?? t("acta.injury.thePlayer")}
                   victimDorsal={dorsal}
                   onRoll={(roll16, roll6) =>
                     fireVictimInjury(pending, roll16, roll6)
@@ -1228,10 +1229,10 @@ export function LiveActionDock({
             {active ? (
               <>
                 <ActaDockButton icon="football" label="+ TD" tone="navy" onClick={() => begin("td")} feedback={floatFor("td")} />
-                <ActaDockButton icon="send" label="+ Pase" tone="navy" onClick={() => begin("completion")} feedback={floatFor("completion")} />
-                <ActaDockButton icon="medical" label="+ Baja" tone="red" onClick={() => begin("casualtyCaused")} feedback={floatFor("casualtyCaused")} />
-                <ActaDockButton icon="more" label="+ Evento" tone="slate" onClick={() => begin("eventChoice")} feedback={floatFor("block", "foul", "interception", "throwTeamMate", "landedSafe", "weather", "eventChoice")} />
-                <ActaDockButton icon="flag" label="Fin Turno" tone="solidRed" onClick={() => begin("passTurn")} feedback={floatFor("passTurn")} />
+                <ActaDockButton icon="send" label={t("acta.dock.addPass")} tone="navy" onClick={() => begin("completion")} feedback={floatFor("completion")} />
+                <ActaDockButton icon="medical" label={t("acta.dock.addCasualty")} tone="red" onClick={() => begin("casualtyCaused")} feedback={floatFor("casualtyCaused")} />
+                <ActaDockButton icon="more" label={t("acta.dock.addEvent")} tone="slate" onClick={() => begin("eventChoice")} feedback={floatFor("block", "foul", "interception", "throwTeamMate", "landedSafe", "weather", "eventChoice")} />
+                <ActaDockButton icon="flag" label={t("acta.dock.endTurn")} tone="solidRed" onClick={() => begin("passTurn")} feedback={floatFor("passTurn")} />
               </>
             ) : (
               <>

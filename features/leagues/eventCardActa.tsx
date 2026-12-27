@@ -317,9 +317,10 @@ function ActaCard({
  * something reported (roll or consequences) — no invented injury data flows.
  */
 function VictimNote({ recorder, rows }: { recorder: ReactNode; rows: ReactNode[] }) {
+  const { t } = useI18n();
   return (
     <div data-testid="acta-victim-note" className={styles.victim__note}>
-      <p className={styles.victim__head}>Lo que informa quien la recibe</p>
+      <p className={styles.victim__head}>{t("acta.victimReports")}</p>
       <dl className={`${styles.acta__data} ${styles["acta__data--flush"]}`}>{rows}</dl>
       {recorder != null ? (
         <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-slate">
@@ -469,11 +470,11 @@ export function LiveEventCardsActa({
         const authorSide = captureAuthorOf(event);
         const authorLabel =
           authorSide != null
-            ? `Registrado por ${authorSide === "home" ? homeTeam.name : awayTeam.name}`
-            : "Registro de sistema";
+            ? t("acta.recordedBy", { name: authorSide === "home" ? homeTeam.name : awayTeam.name })
+            : t("acta.systemRecord");
         // The Acta meta uses the literal "Turno {n}" copy (NOT the global T{n}
         // turn tag): the v4 sheet reads like the rulebook, not the compact feed.
-        const turnMeta = `Turno ${event.turnNumber} · ${minute}`;
+        const turnMeta = t("acta.turnMeta", { turn: event.turnNumber, minute });
 
         // ---- A. player events (td / completion / mvp / foul / casualty + the
         //      LM-13 scored actions: interception / throwTeamMate / landedSafe) ----
@@ -493,7 +494,7 @@ export function LiveEventCardsActa({
           if (event.kind === "td" && partialScores.has(event.seq)) {
             const partial = partialScores.get(event.seq)!;
             rows.push(
-              <ActaRow key="score" label="Marcador" num>
+              <ActaRow key="score" label={t("acta.row.score")} num>
                 <b>{`${partial.home} - ${partial.away}`}</b>
               </ActaRow>,
             );
@@ -503,7 +504,7 @@ export function LiveEventCardsActa({
             const victim = foulVictim(event.payload, oppositeTeam, oppositeRef);
             if (victim) {
               rows.push(
-                <ActaRow key="victim" label="Víctima">
+                <ActaRow key="victim" label={t("acta.row.victim")}>
                   {"a "}
                   <b>{victim.name}</b>
                   {` (#${victim.dorsal})`}
@@ -523,7 +524,7 @@ export function LiveEventCardsActa({
             const bothDownMarker = bothDownMarkerLabel(event.payload, t);
             if (causeParts && causeParts.cause) {
               rows.push(
-                <ActaRow key="cause" label="Causa">
+                <ActaRow key="cause" label={t("acta.row.cause")}>
                   {causeParts.causer ? (
                     <>
                       {t("match.causeBy")}
@@ -553,7 +554,7 @@ export function LiveEventCardsActa({
             const bandSub = bandSubLabel(event.payload, t);
             if (bandSub) {
               noteRows.push(
-                <ActaRow key="effect" label="Efecto">
+                <ActaRow key="effect" label={t("acta.row.effect")}>
                   <b>{bandSub}</b>
                 </ActaRow>,
               );
@@ -566,8 +567,8 @@ export function LiveEventCardsActa({
                     recorderIsCauser
                       ? authorLabel
                       : event.side != null
-                        ? `Registrado por ${receiver}`
-                        : "Registro de sistema"
+                        ? t("acta.recordedBy", { name: receiver })
+                        : t("acta.systemRecord")
                   }
                   rows={noteRows}
                 />
@@ -627,8 +628,8 @@ export function LiveEventCardsActa({
                     rows={
                       actionVictim
                         ? [
-                            <ActaRow key="action" label="Acción">
-                              {"Herida a "}
+                            <ActaRow key="action" label={t("acta.row.action")}>
+                              {`${t("acta.row.injuryTo")} `}
                               <b>{actionVictim.name}</b>
                             </ActaRow>,
                           ]
@@ -649,7 +650,7 @@ export function LiveEventCardsActa({
             <li key={event.seq} data-testid="live-event-row">
               <ActaCard
                 sideClass={sideClass}
-                tag="Inicio de turno"
+                tag={t("acta.turnStartTag")}
                 meta={turnMeta}
                 author={authorLabel}
                 name={team.name}
@@ -657,7 +658,7 @@ export function LiveEventCardsActa({
                 rows={
                   reason
                     ? [
-                        <ActaRow key="reason" label="Motivo">
+                        <ActaRow key="reason" label={t("acta.row.reason")}>
                           <b>{reason}</b>
                         </ActaRow>,
                       ]
@@ -706,14 +707,14 @@ export function LiveEventCardsActa({
               <ActaCard
                 sideClass={sideClass}
                 tag={liveEventLabel(event, t)}
-                meta="Kickoff"
+                meta={t("acta.row.kickoff")}
                 author={authorLabel}
                 name={team.name}
                 pos={outcome}
                 rows={
                   treasury
                     ? [
-                        <ActaRow key="treasury" label="Tesorería" num>
+                        <ActaRow key="treasury" label={t("acta.row.treasury")} num>
                           <b>{treasury}</b>
                         </ActaRow>,
                       ]
@@ -732,12 +733,12 @@ export function LiveEventCardsActa({
               <ActaCard
                 sideClass={styles.neutral}
                 tag={liveEventLabel(event, t)}
-                meta="Kickoff"
+                meta={t("acta.row.kickoff")}
                 author={authorLabel}
                 rows={
                   time
                     ? [
-                        <ActaRow key="time" label="Hora" num>
+                        <ActaRow key="time" label={t("acta.row.time")} num>
                           <b>{time}</b>
                         </ActaRow>,
                       ]
@@ -754,10 +755,10 @@ export function LiveEventCardsActa({
               <ActaCard
                 sideClass={styles.neutral}
                 tag={liveEventLabel(event, t)}
-                meta={`Mitad ${event.half}`}
+                meta={t("acta.halfMeta", { half: event.half })}
                 author={authorLabel}
                 rows={[
-                  <ActaRow key="minute" label="Minuto" num>
+                  <ActaRow key="minute" label={t("acta.row.minute")} num>
                     <b>{minute}</b>
                   </ActaRow>,
                 ]}
@@ -773,12 +774,12 @@ export function LiveEventCardsActa({
               <ActaCard
                 sideClass={styles.neutral}
                 tag={liveEventLabel(event, t)}
-                meta="Final"
+                meta={t("acta.row.final")}
                 author={authorLabel}
                 rows={
                   time
                     ? [
-                        <ActaRow key="time" label="Hora" num>
+                        <ActaRow key="time" label={t("acta.row.time")} num>
                           <b>{time}</b>
                         </ActaRow>,
                       ]
@@ -801,11 +802,11 @@ export function LiveEventCardsActa({
                 meta={turnMeta}
                 author={authorLabel}
                 name={surrenderTeam?.name}
-                pos={surrenderTeam ? "Se rinde" : undefined}
+                pos={surrenderTeam ? t("acta.concedes") : undefined}
                 rows={
                   winnerTeam
                     ? [
-                        <ActaRow key="winner" label="Victoria">
+                        <ActaRow key="winner" label={t("acta.row.winner")}>
                           <b>{winnerTeam.name}</b>
                         </ActaRow>,
                       ]
@@ -824,14 +825,14 @@ export function LiveEventCardsActa({
               <ActaCard
                 sideClass={styles.neutral}
                 tag={liveEventLabel(event, t)}
-                meta="Kickoff"
+                meta={t("acta.row.kickoff")}
                 author={authorLabel}
                 rows={[
-                  <ActaRow key="home" label="Local" num>
+                  <ActaRow key="home" label={t("acta.row.home")} num>
                     {`👥${home.base} + 🎲${home.dice} = `}
                     <b>{home.total}</b>
                   </ActaRow>,
-                  <ActaRow key="away" label="Visitante" num>
+                  <ActaRow key="away" label={t("acta.row.away")} num>
                     {`👥${away.base} + 🎲${away.dice} = `}
                     <b>{away.total}</b>
                   </ActaRow>,
@@ -856,14 +857,14 @@ export function LiveEventCardsActa({
                 rows={[
                   ...(value != null
                     ? [
-                        <ActaRow key="result" label="Resultado">
+                        <ActaRow key="result" label={t("acta.row.result")}>
                           <b>{weatherLabel(value, t)}</b>
                         </ActaRow>,
                       ]
                     : []),
                   ...(roll != null
                     ? [
-                        <ActaRow key="roll" label="Tirada" num>
+                        <ActaRow key="roll" label={t("acta.row.roll")} num>
                           {`🎲${roll}`}
                         </ActaRow>,
                       ]
@@ -899,7 +900,7 @@ export function LiveEventCardsActa({
                 rows={
                   face != null
                     ? [
-                        <ActaRow key="effect" label="Efecto" text>
+                        <ActaRow key="effect" label={t("acta.row.effect")} text>
                           {face.effect}
                         </ActaRow>,
                       ]
