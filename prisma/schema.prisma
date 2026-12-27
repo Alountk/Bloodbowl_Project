@@ -286,6 +286,8 @@ model LiveMatch {
   /// (`{ weatherDice, kickDice, kicking, kickTies? }`). Additive JSON, never
   /// re-typed; null until the first die is recorded.
   preMatch          Json?
+  /// Match flow version, fixed at creation (docs/match-flow-v2.md).
+  flowVersion       Int             @default(1)
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   events        LiveEvent[]

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
 import {
   acknowledgeEventLiveMatch,
@@ -2562,5 +2562,24 @@ describe("recordPrayerRolls — ready-phase per-side prayer rolls (LM-33)", () =
     liveMatchFindFirst.mockResolvedValue(prayerRow());
     await expect(recordPrayerRolls(baseInput, deps)).rejects.toMatchObject({ status: 409 });
     expect(publish).not.toHaveBeenCalled();
+  });
+});
+
+describe("consentLiveMatch — match flow version", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["2", 2],
+    ["", 1],
+  ])("fixes the version at creation from MATCH_FLOW=%j", async (value, flowVersion) => {
+    vi.stubEnv("MATCH_FLOW", value);
+    const { deps, liveMatchCreate } = makeDeps(1);
+    liveMatchCreate.mockResolvedValue({ id: "lm-new" });
+
+    await consentLiveMatch({ fixtureId: "f-1", fixture: startableFixture, side: "home", now: 500 }, deps);
+
+    expect(liveMatchCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ flowVersion }) }),
+    );
   });
 });

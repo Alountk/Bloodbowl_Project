@@ -50,6 +50,8 @@ services:
       AUTH_MODE: ${AUTH_MODE:-auth}
       # Structured logging level (lib/logger.ts): debug | info | warn | error.
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Flow for new live matches: 1 (previous) or 2 (docs/match-flow-v2.md).
+      MATCH_FLOW: ${MATCH_FLOW:-1}
       # Public base URL (https://<domain>), used for absolute links in emails.
       APP_URL: ${APP_URL:-}
       # Email delivery (Resend HTTP API); unset degrades to console transport.

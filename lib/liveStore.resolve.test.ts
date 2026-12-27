@@ -97,6 +97,7 @@ function finishedRow(overrides: Partial<LiveMatch> & { events?: LiveEvent[] } = 
     homeTurnMs: 0,
     awayTurnMs: 0,
     seq: 12,
+    flowVersion: 1,
     paused: false,
     clockStartedAt: null,
     finishedAt: new Date(5000),

@@ -1,3 +1,4 @@
+import type { MatchFlowVersion } from "@/lib/matchFlow";
 import type { Team } from "@/features/teams/types";
 import type { CasualtyCause } from "@/lib/livePhase";
 import type { RulesetDto } from "@/lib/rulesets";
@@ -628,6 +629,8 @@ export interface MatchDetail {
   /** The shared live-match DTO (state + chronological events) or null when no
    * LiveMatch exists for this fixture (MV-5 static inert). */
   live: LiveMatchView | null;
+  /** Which match flow this fixture follows (`lib/matchFlow.ts`). */
+  flowVersion?: MatchFlowVersion;
   /** RAU-44: the per-team winnings persisted ONCE at live finish (`{ home,
    * away }`), or null when the match never finished live (pending/live/no row)
    * or has no persisted winnings yet. IGNORED once `result` is non-null — the
