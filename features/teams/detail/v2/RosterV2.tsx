@@ -480,7 +480,7 @@ export function RosterV2({
               {t("detail.modal.name")}
             </th>
             <th scope="col" className="px-2 py-2 text-left">
-              Posicional
+              {t("detail.positional")}
             </th>
             <th scope="col" className="px-2 py-2 text-left">
               {t("detail.tbl.chars")}
@@ -505,7 +505,7 @@ export function RosterV2({
             </th>
             {canReorder ? (
               <th scope="col" className="px-2 py-2 text-center">
-                Acciones
+                {t("detail.actions")}
               </th>
             ) : null}
           </tr>

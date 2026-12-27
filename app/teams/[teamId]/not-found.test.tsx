@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { render } from "@/lib/i18n/renderEnglish";
 import TeamNotFound from "./not-found";
 
 describe("Team not-found segment", () => {

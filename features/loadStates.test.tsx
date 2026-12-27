@@ -85,7 +85,7 @@ describe.each(teamScreens)("%s — loading teams", (_name, screenOf) => {
 
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
 
-    expect((await screen.findAllByText(/Reikland Reavers|1 team/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Reikland Reavers|1 equipo/)).length).toBeGreaterThan(0);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

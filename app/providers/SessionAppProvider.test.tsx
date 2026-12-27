@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { render } from "@/lib/i18n/renderEnglish";
 import { SessionAppProvider } from "./SessionAppProvider";
 import { __resetMigrationGuardForTests } from "@/features/migration/useTeamMigration";
 
@@ -71,8 +72,8 @@ describe("SessionAppProvider", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
     // Logout lives in the user menu: open the avatar menu, then log out.
-    fireEvent.click(screen.getByRole("button", { name: "Menú de usuario" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+    fireEvent.click(screen.getByRole("button", { name: "User menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Log out" }));
 
     await waitFor(() => expect(logoutMock).toHaveBeenCalled());
   });

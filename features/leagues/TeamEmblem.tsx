@@ -1,3 +1,7 @@
+"use client";
+
+import { useI18n } from "@/lib/i18n";
+
 /**
  * The deterministic team emblem: when the team has a shield (`emblem` storage
  * value, RAU-78) it renders that image inside the same circular size, otherwise
@@ -86,6 +90,7 @@ export function TeamEmblem({
   emblem?: string | null;
   className?: string;
 }) {
+  const { t } = useI18n();
   const sizeCls =
     size === "xl"
       ? "h-[54px] w-[54px] text-[26px]"
@@ -106,7 +111,7 @@ export function TeamEmblem({
         src={emblem}
         alt=""
         role="img"
-        aria-label={`Emblema de ${name}`}
+        aria-label={t("emblem.alt", { name })}
         data-testid={`shield-${teamId}`}
         className={`inline-block select-none rounded-full object-cover ${sizeCls} ${className}`}
       />
@@ -116,7 +121,7 @@ export function TeamEmblem({
   return (
     <span
       data-testid={`emblem-${teamId}`}
-      aria-label={`Emblema de ${name}`}
+      aria-label={t("emblem.alt", { name })}
       className={`inline-flex select-none items-center justify-center rounded-full font-black text-white ${sizeCls} ${className}`}
       style={{ backgroundColor: emblemTone(teamId) }}
     >

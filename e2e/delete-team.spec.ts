@@ -4,8 +4,8 @@ import { test, expect, type Page } from "@playwright/test";
  * Delete-flow E2E (AUTH_MODE=local so teams live in the shared in-memory store).
  *
  * Verifies the teams page delete journey: a team card's Delete control opens the
- * confirmation modal with the irreversible Spanish copy; Cancelar keeps the
- * team; Eliminar removes it so the list no longer shows it.
+ * confirmation modal with the irreversible warning; Cancel keeps the
+ * team; Delete removes it so the list no longer shows it.
  *
  * Local mode persists nothing (localStorage seeding is gone), so teams are
  * created through the UI and survive only client-side navigation within the
@@ -43,7 +43,7 @@ async function createTeamViaUi(page: Page, name: string) {
 }
 
 test.describe("Delete Team — E2E", () => {
-  test("teams-page card delete opens the modal with Spanish copy and Cancelar keeps the team", async ({
+  test("teams-page card delete opens the modal and Cancel keeps the team", async ({
     page,
   }) => {
     await page.goto("/");
@@ -51,21 +51,21 @@ test.describe("Delete Team — E2E", () => {
 
     // The card exposes a Delete control with the team name in its accessible name.
     await page.getByRole("link", { name: /ready to improve/i }).click();
-    await page.getByRole("button", { name: "Eliminar Doomed Reavers" }).click();
+    await page.getByRole("button", { name: "Delete Doomed Reavers" }).click();
 
-    // Modal appears with the irreversible Spanish message and both actions.
+    // Modal appears with the irreversible warning and both actions.
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await expect(page.getByText(/Esta acción no se puede deshacer/i)).toBeVisible();
-    await expect(page.getByText(/se archivará y se eliminará de tu lista/i)).toBeVisible();
+    await expect(page.getByText(/This cannot be undone/i)).toBeVisible();
+    await expect(page.getByText(/will be archived and removed from your list/i)).toBeVisible();
 
-    // Cancelar keeps the team and closes the dialog.
-    await page.getByRole("button", { name: "Cancelar" }).click();
+    // Cancel keeps the team and closes the dialog.
+    await page.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).not.toBeVisible();
     await expect(page.getByText("Doomed Reavers")).toBeVisible();
   });
 
-  test("Eliminar removes the team from the list", async ({ page }) => {
+  test("Delete removes the team from the list", async ({ page }) => {
     await page.goto("/");
     await createTeamViaUi(page, "Doomed Reavers");
     // A second team makes the removal observable in the list grid.
@@ -73,9 +73,9 @@ test.describe("Delete Team — E2E", () => {
 
     // The cards render on the teams page now (#268).
     await page.getByRole("link", { name: /ready to improve/i }).click();
-    await page.getByRole("button", { name: "Eliminar Doomed Reavers" }).click();
-    // exact: the card buttons share the "Eliminar" prefix in their names.
-    await page.getByRole("button", { name: "Eliminar", exact: true }).click();
+    await page.getByRole("button", { name: "Delete Doomed Reavers" }).click();
+    // exact: the card buttons share the "Delete" prefix in their names.
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
 
     // The removed team disappears; the other team remains.
     await expect(page.getByText("Doomed Reavers")).not.toBeVisible();

@@ -46,18 +46,18 @@ function StatCard({ value, label }: { value: number | string; label: string }) {
  * EN VIVO / LIVE), same as the attention zone.
  */
 function NextMatchCard({ match }: { match: DashboardFixture }) {
-  const { t } = useI18n();
-  // English home chrome. The server's nextMatch filter requires `scheduledAt`
-  // (deriveFixtureStatus → "scheduled") and excludes played fixtures; "Pending"
+  const { t, locale } = useI18n();
+  // The server's nextMatch filter requires `scheduledAt`
+  // (deriveFixtureStatus → "scheduled") and excludes played fixtures; "pending"
   // stays as the defensive word for any other status a future payload carries.
-  const statusWord = match.status === "scheduled" ? "Scheduled" : "Pending";
+  const statusWord = t(`match.status.${match.status === "scheduled" ? "scheduled" : "pending"}`);
   return (
     <section aria-labelledby="dashboard-next-match-heading">
       <h2
         id="dashboard-next-match-heading"
         className="mb-4 border-b-[3px] border-red pb-1.5 text-lg font-bold text-navy"
       >
-        Next match
+        {t("home.nextMatch")}
       </h2>
       <Link
         href={`/leagues/${match.leagueId}/fixtures/${match.fixtureId}`}
@@ -65,7 +65,7 @@ function NextMatchCard({ match }: { match: DashboardFixture }) {
       >
         <span className="flex items-center justify-between gap-2 bg-navy px-4 py-2 text-sm font-bold text-white">
           <span className="truncate">
-            {match.leagueName} · Round {match.round}
+            {t("home.leagueRound", { league: match.leagueName, round: match.round })}
           </span>
           {match.live?.status === "live" ? (
             <span className="shrink-0 rounded-sm bg-red px-1.5 py-px text-[9px] font-extrabold tracking-[0.15em] text-white">
@@ -77,7 +77,7 @@ function NextMatchCard({ match }: { match: DashboardFixture }) {
           {match.homeTeam.name} vs {match.awayTeam.name}
         </span>
         <span className="block border-t border-slate-100 px-4 py-2.5 text-xs text-slate-500">
-          {statusWord} · {formatMatchDate(match.scheduledAt)}
+          {statusWord} · {formatMatchDate(match.scheduledAt, locale)}
         </span>
       </Link>
     </section>
@@ -93,9 +93,7 @@ function NextMatchCard({ match }: { match: DashboardFixture }) {
  * from `GET /api/me/stats`; squad PE from the dashboard payload), the
  * state-driven quick actions, the compact team
  * summary linking to `/teams` (the list itself lives on the teams page now),
- * and the my-leagues list. Home-chrome copy (welcome/inbox/stats/quick actions/
- * summary) is hardcoded English per the repo convention; the embedded leagues
- * section keeps its own (Spanish) `t()` copy. The stats and inbox zones render
+ * and the my-leagues list. All copy follows the reader's language. The stats and inbox zones render
  * only after their feed resolves — hidden while loading, on error, and in local
  * mode (no API session) — so nothing flashes.
  */
@@ -159,9 +157,9 @@ export function Dashboard({ authenticated, userName }: DashboardProps) {
     <div className="space-y-8">
       <header>
         <h1 className="border-b-[3px] border-red pb-1.5 text-2xl font-black tracking-[0.02em] text-navy">
-          {userName ? `Welcome back, ${userName}` : "Welcome back"}
+          {userName ? t("home.welcomeName", { name: userName }) : t("home.welcome")}
         </h1>
-        <p className="mt-1 text-[13px] text-slate">Your league at a glance.</p>
+        <p className="mt-1 text-[13px] text-slate">{t("home.tagline")}</p>
       </header>
 
       {inboxData ? (
@@ -177,22 +175,22 @@ export function Dashboard({ authenticated, userName }: DashboardProps) {
           Null when the user has no dated, unplayed fixture — no empty landmark. */}
       {inboxData?.nextMatch ? <NextMatchCard match={inboxData.nextMatch} /> : null}
 
-      <section aria-label="Overview" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <StatCard value={isHydrated ? teams.length : "—"} label="Teams" />
-        <StatCard value={myLeagues.length} label="Leagues" />
+      <section aria-label={t("home.overview")} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <StatCard value={isHydrated ? teams.length : "—"} label={t("home.stat.teams")} />
+        <StatCard value={myLeagues.length} label={t("home.stat.leagues")} />
         {careerStats ? (
           <>
-            <StatCard value={careerStats.matches} label="Matches" />
+            <StatCard value={careerStats.matches} label={t("home.stat.matches")} />
             <StatCard
               value={`${careerStats.wins}-${careerStats.draws}-${careerStats.losses}`}
-              label="W-D-L"
+              label={t("home.stat.record")}
             />
           </>
         ) : null}
         {/* Squad PE (server sum over ACTIVE squads, `DashboardPayload.teams`).
             Formatted with the same grouped-thousands helper as the treasury. */}
         {inboxData ? (
-          <StatCard value={formatRulebookCost(inboxData.teams.squadPe)} label="Squad PE" />
+          <StatCard value={formatRulebookCost(inboxData.teams.squadPe)} label={t("home.stat.squadPe")} />
         ) : null}
       </section>
 
@@ -202,13 +200,13 @@ export function Dashboard({ authenticated, userName }: DashboardProps) {
           affordance in the instant before the team store has loaded. */}
       {(isHydrated && (teams.length === 0 || myLeagues.length === 0)) ||
       resultsPending.length > 0 ? (
-      <section aria-label="Quick actions" className="flex flex-wrap gap-3">
+      <section aria-label={t("home.quickActions")} className="flex flex-wrap gap-3">
         {isHydrated && teams.length === 0 ? (
           <Link
             href="/teams/create"
             className="rounded-none bg-navy px-4 py-2.5 text-sm font-bold text-white hover:bg-navy-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy"
           >
-            Create team
+            {t("home.createTeam")}
           </Link>
         ) : null}
         {isHydrated && myLeagues.length === 0 ? (
@@ -216,7 +214,7 @@ export function Dashboard({ authenticated, userName }: DashboardProps) {
             href="/leagues"
             className="rounded-none border-2 border-navy px-4 py-2.5 text-sm font-bold text-navy hover:bg-info-fill focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy"
           >
-            Join/Find a league
+            {t("home.findLeague")}
           </Link>
         ) : null}
         {resultsPending.length > 0 ? (
@@ -224,7 +222,7 @@ export function Dashboard({ authenticated, userName }: DashboardProps) {
             href={`/leagues/${resultsPending[0].leagueId}/fixtures/${resultsPending[0].fixtureId}`}
             className="rounded-none border-2 border-navy px-4 py-2.5 text-sm font-bold text-navy hover:bg-info-fill focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy"
           >
-            Report result
+            {t("home.reportResult")}
           </Link>
         ) : null}
       </section>
@@ -236,14 +234,17 @@ export function Dashboard({ authenticated, userName }: DashboardProps) {
             id="dashboard-teams-heading"
             className="mb-4 border-b-[3px] border-red pb-1.5 text-lg font-bold text-navy"
           >
-            Your teams
+            {t("home.yourTeams")}
           </h2>
           <Link
             href="/teams"
             className="block border border-slate-200 bg-panel px-4 py-3 text-sm font-bold text-navy hover:bg-info-fill focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy"
           >
-            {teams.length} {teams.length === 1 ? "team" : "teams"} ·{" "}
-            {formatRulebookCost(totalTreasury)} treasury · {readyToImprove} ready to improve
+            {t(teams.length === 1 ? "home.teamsSummary.one" : "home.teamsSummary.many", {
+              count: teams.length,
+              treasury: formatRulebookCost(totalTreasury),
+              ready: readyToImprove,
+            })}
           </Link>
         </section>
       ) : (

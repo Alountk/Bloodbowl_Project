@@ -63,7 +63,7 @@ function StatCard({
  * screen readers (same rule as legacy).
  */
 function NextMatchCard({ match }: { match: DashboardFixture }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   return (
     <section
       data-testid="ui-v2-dashboard-next-match"
@@ -73,7 +73,7 @@ function NextMatchCard({ match }: { match: DashboardFixture }) {
         id="ui-v2-dashboard-next-match-heading"
         className="mb-4 border-b-[3px] border-red pb-1.5 text-lg font-bold text-navy"
       >
-        Next match
+        {t("home.nextMatch")}
       </h2>
       <Link
         href={`/leagues/${match.leagueId}/fixtures/${match.fixtureId}`}
@@ -81,7 +81,7 @@ function NextMatchCard({ match }: { match: DashboardFixture }) {
       >
         <span className="flex items-center justify-between gap-2 bg-navy px-4 py-2 text-sm font-bold text-white">
           <span className="truncate">
-            {match.leagueName} · Round {match.round}
+            {t("home.leagueRound", { league: match.leagueName, round: match.round })}
           </span>
           {match.live?.status === "live" ? (
             <span className="shrink-0 rounded-sm bg-red px-1.5 py-px text-[9px] font-extrabold tracking-[0.15em] text-white">
@@ -93,7 +93,7 @@ function NextMatchCard({ match }: { match: DashboardFixture }) {
           {match.homeTeam.name} vs {match.awayTeam.name}
         </span>
         <span className="block border-t border-slate-100 px-4 py-2.5 text-xs text-slate-500">
-          {match.scheduledAt ? formatMatchDate(match.scheduledAt) : "No date"}
+          {match.scheduledAt ? formatMatchDate(match.scheduledAt, locale) : t("home.noDate")}
         </span>
       </Link>
     </section>
@@ -114,7 +114,7 @@ function NextMatchCard({ match }: { match: DashboardFixture }) {
  * (`GET /api/me/dashboard`, skipped in local mode) and `useCareerStats`
  * (`GET /api/me/stats`); money/TV maths stays in the shared roster helpers,
  * exactly like legacy. Zone reuse (design open-question, resolved for slice
- * 2): `PendingAttention` (attention stack — same priority rows and English
+ * 2): `PendingAttention` (attention stack — same priority rows and
  * chips) and `LeagueCard` (league name card + status badge) are shared
  * components, so their internal markup/ids belong to BOTH surfaces and are
  * not legacy-dashboard markers.
@@ -122,8 +122,8 @@ function NextMatchCard({ match }: { match: DashboardFixture }) {
  * Zones (Stitch "04" / "M 04"): welcome header (props-driven, slice 1),
  * "Needs your attention", "Next match", stat cards (2×2 mobile / 4-across
  * desktop, CSS-only per the design decisions table), "Your teams" (per-team
- * cards + the harness summary link) and "My leagues". Home-chrome copy is
- * hardcoded English per the repo convention; no hamburger — `AppNav` owns the
+ * cards + the harness summary link) and "My leagues". All copy follows the
+ * reader's language; no hamburger — `AppNav` owns the
  * shell.
  *
  * HARNESS NOTE (design "E2E navigation trace"): the flag-ON e2e helper
@@ -190,12 +190,11 @@ export function DashboardV2({ authenticated, userName }: DashboardProps) {
 
   return (
     <div className="space-y-8">
-      {/* English home chrome (repo convention), identical copy to legacy. */}
       <header>
         <h1 className="border-b-[3px] border-red pb-1.5 text-2xl font-black tracking-[0.02em] text-navy">
-          {userName ? `Welcome back, ${userName}` : "Welcome back"}
+          {userName ? t("home.welcomeName", { name: userName }) : t("home.welcome")}
         </h1>
-        <p className="mt-1 text-[13px] text-slate">Your league at a glance.</p>
+        <p className="mt-1 text-[13px] text-slate">{t("home.tagline")}</p>
       </header>
 
       {/* Zone 1: the shared pending-attention stack, same payload as legacy.
@@ -220,18 +219,18 @@ export function DashboardV2({ authenticated, userName }: DashboardProps) {
         data-testid="ui-v2-dashboard-stats"
         className="grid grid-cols-2 gap-3 lg:grid-cols-4"
       >
-        <StatCard testid="ui-v2-dashboard-stat-teams" value={isHydrated ? teams.length : "—"} label="Teams" />
+        <StatCard testid="ui-v2-dashboard-stat-teams" value={isHydrated ? teams.length : "—"} label={t("home.stat.teams")} />
         <StatCard
           testid="ui-v2-dashboard-stat-leagues"
           value={myLeagues.length}
-          label="Leagues"
+          label={t("home.stat.leagues")}
         />
         {careerStats ? (
           <StatCard
             testid="ui-v2-dashboard-stat-matches"
             value={careerStats.matches}
-            label="Matches"
-            detail={`W-D-L ${careerStats.wins}-${careerStats.draws}-${careerStats.losses}`}
+            label={t("home.stat.matches")}
+            detail={t("home.recordDetail", { record: `${careerStats.wins}-${careerStats.draws}-${careerStats.losses}` })}
           />
         ) : null}
         {/* Squad PE (server sum over ACTIVE squads, `DashboardPayload.teams`). */}
@@ -239,7 +238,7 @@ export function DashboardV2({ authenticated, userName }: DashboardProps) {
           <StatCard
             testid="ui-v2-dashboard-stat-squad-pe"
             value={formatRulebookCost(inboxData.teams.squadPe)}
-            label="Squad PE"
+            label={t("home.stat.squadPe")}
           />
         ) : null}
       </div>
@@ -256,7 +255,7 @@ export function DashboardV2({ authenticated, userName }: DashboardProps) {
             id="ui-v2-dashboard-teams-heading"
             className="mb-4 border-b-[3px] border-red pb-1.5 text-lg font-bold text-navy"
           >
-            Your teams
+            {t("home.yourTeams")}
           </h2>
           {teams.length > 0 ? (
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -311,9 +310,11 @@ export function DashboardV2({ authenticated, userName }: DashboardProps) {
             href="/teams"
             className="mt-3 block border border-slate-200 bg-panel px-4 py-3 text-sm font-bold text-navy hover:bg-info-fill focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy"
           >
-            {teams.length} {teams.length === 1 ? "team" : "teams"} ·{" "}
-            {formatRulebookCost(totalTreasury)} treasury · {readyToImprove} ready to
-            improve
+            {t(teams.length === 1 ? "home.teamsSummary.one" : "home.teamsSummary.many", {
+              count: teams.length,
+              treasury: formatRulebookCost(totalTreasury),
+              ready: readyToImprove,
+            })}
           </Link>
         </section>
       ) : (
@@ -321,7 +322,7 @@ export function DashboardV2({ authenticated, userName }: DashboardProps) {
       )}
 
       {/* My leagues: the reused LeagueCard (name card + status badge), same
-          filter and empty state as legacy; English home-chrome heading. */}
+          filter and empty state as legacy. */}
       <section
         data-testid="ui-v2-dashboard-leagues"
         aria-labelledby="ui-v2-dashboard-leagues-heading"
@@ -330,7 +331,7 @@ export function DashboardV2({ authenticated, userName }: DashboardProps) {
           id="ui-v2-dashboard-leagues-heading"
           className="mb-4 border-b-[3px] border-red pb-1.5 text-lg font-bold text-navy"
         >
-          My leagues
+          {t("home.myLeagues")}
         </h2>
         {leaguesLoading ? null : showLeaguesEmpty ? (
           <div className="border border-slate-200 bg-panel p-8 text-center">

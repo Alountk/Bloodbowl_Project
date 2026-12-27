@@ -30,7 +30,7 @@ import { test, expect, type Page } from "@playwright/test";
  *     `ui-v2-teams-create-cta` (Stitch "M 05") visible, and every legacy
  *     list marker count 0;
  *  8. delete parity flag ON (task 2.5): the V2 card delete control opens the
- *     reused `TeamDeleteModal` with the Spanish copy and confirming removes
+ *     reused `TeamDeleteModal` and confirming removes
  *     the team through the store channel (empty state takes over).
  *  9. `/` desktop (task 1.4, third declared seam): `bb-ui=next` → the V2
  *     dashboard surface (`ui-v2-dashboard-*`) is visible — including the
@@ -220,14 +220,14 @@ test("flag ON (bb-ui=next): card delete opens the modal and removes the team", a
   await createTeamAndOpenList(page, "V2 Delete Team");
 
   // Same accessible name convention as the legacy TeamCard control (the
-  // reused TeamDeleteModal keeps its hardcoded Spanish copy in every locale).
-  await page.getByRole("button", { name: "Eliminar V2 Delete Team" }).click();
+  // reused TeamDeleteModal follows the reader's language).
+  await page.getByRole("button", { name: "Delete V2 Delete Team" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  await expect(page.getByText(/Esta acción no se puede deshacer/i)).toBeVisible();
+  await expect(page.getByText(/This cannot be undone/i)).toBeVisible();
 
-  // exact: the card buttons share the "Eliminar" prefix in their names.
-  await page.getByRole("button", { name: "Eliminar", exact: true }).click();
+  // exact: the card buttons share the "Delete" prefix in their names.
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
 
   // The store channel removed the team (persists for the tab session) and the
   // empty state takes over.

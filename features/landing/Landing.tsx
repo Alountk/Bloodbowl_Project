@@ -48,7 +48,7 @@ export function Landing() {
       <AppNav showSignIn />
 
       {/* Flat navy hero: one loud headline, quiet CTA hierarchy, no mock data. */}
-      <section aria-label="Hero" className="bg-navy px-6 py-12 text-white sm:py-16">
+      <section aria-label={t("landing.heroAria")} className="bg-navy px-6 py-12 text-white sm:py-16">
         <h1 className="font-display text-[34px] font-bold leading-tight sm:text-[44px]">
           {t("landing.heroTitle")}
         </h1>

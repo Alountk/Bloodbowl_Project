@@ -38,8 +38,8 @@ describe("text contrast", () => {
 
   it.each([
     ["features/landing/Landing.tsx", "<footer"],
-    ["features/dashboard/Dashboard.tsx", "Your league at a glance."],
-    ["features/dashboard/DashboardV2.tsx", "Your league at a glance."],
+    ["features/dashboard/Dashboard.tsx", 't("home.tagline")'],
+    ["features/dashboard/DashboardV2.tsx", 't("home.tagline")'],
   ])("keeps %s (%s) above 4.5:1", (file, marker) => {
     const line = readFileSync(join(process.cwd(), file), "utf8")
       .split("\n")

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import { render as rawRender } from "@testing-library/react";
+import { I18nProvider } from "@/lib/i18n";
+import { render } from "@/lib/i18n/renderEnglish";
 import { AppProvider } from "@/app/providers/AppProvider";
 import { InMemoryTeamStore } from "@/features/teams/store/InMemoryTeamStore";
 import { DEFAULT_COACHING, type Team } from "@/features/teams/types";
@@ -172,7 +175,7 @@ describe("Dashboard", () => {
     // My leagues: owned only, never the foreign open league.
     await waitFor(() => expect(screen.getByText("North Reikland")).toBeTruthy());
     expect(screen.queryByText("Foreign Open Cup")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Mis Ligas" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "My Leagues" })).toBeTruthy();
   });
 
   it("renders the welcome header without a name and the leagues empty state in local mode", async () => {
@@ -185,7 +188,7 @@ describe("Dashboard", () => {
 
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeTruthy();
     // The 401 is swallowed: the section renders the leagues empty state.
-    await waitFor(() => expect(screen.getByText(/Aún no tienes ligas/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/You don.t have leagues yet/)).toBeTruthy());
     expect(screen.queryByText("Unauthorized")).toBeNull();
   });
 });
@@ -416,6 +419,20 @@ describe("Dashboard — next match + squad PE (issue #268)", () => {
     // the locale/timezone formatting matches the component's output exactly).
     expect(link.textContent).toContain("Scheduled");
     expect(link.textContent).toContain(formatMatchDate("2026-10-05T18:00:00.000Z"));
+  });
+
+  it("writes the next-match status in the reader's language", async () => {
+    stubInbox(emptyInbox({ nextMatch: inboxFixture() }));
+    rawRender(
+      <I18nProvider initialLocale="es">
+        <AppProvider store={new InMemoryTeamStore(teams)} authenticated>
+          <Dashboard authenticated userName="Coach" />
+        </AppProvider>
+      </I18nProvider>,
+    );
+
+    const region = await screen.findByRole("region", { name: "Próximo partido" });
+    expect(within(region).getByRole("link").textContent).toContain("Programado");
   });
 
   it("omits the Next match landmark entirely when the payload has no next fixture", async () => {

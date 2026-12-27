@@ -32,7 +32,6 @@ interface AttentionRow {
 
 const fixtureHref = (f: DashboardFixture) => `/leagues/${f.leagueId}/fixtures/${f.fixtureId}`;
 const fixtureTitle = (f: DashboardFixture) => `${f.homeTeam.name} vs ${f.awayTeam.name}`;
-const fixtureMeta = (f: DashboardFixture) => `${f.leagueName} · Round ${f.round}`;
 
 /** Square outlined chip (existing navy/red tokens, no new variants). */
 const labelChip = (text: string) => (
@@ -45,8 +44,7 @@ const labelChip = (text: string) => (
  * Zone 1 of the home dashboard (issue #268): what blocks progress — rival
  * date proposals, live matches, results still owed, open leagues awaiting
  * start — as one prioritised list of real links (each row links to its
- * fixture/league page). Home-chrome copy is hardcoded English per the repo
- * convention; the LIVE badge reuses the matches-feature `match.liveBadge`
+ * fixture/league page). All copy follows the reader's language; the LIVE badge reuses the matches-feature `match.liveBadge`
  * pattern (locale-aware: EN VIVO / LIVE). An empty payload renders a short,
  * calm line instead of a broken-looking list.
  */
@@ -56,7 +54,8 @@ export function PendingAttention({
   resultsPending,
   openLeagues,
 }: PendingAttentionProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const fixtureMeta = (f: DashboardFixture) => t("home.leagueRound", { league: f.leagueName, round: f.round });
 
   // ONE row per fixture, whatever predicate claims it. Two overlaps are real:
   // `propose` has no live-match guard and the live flow never closes a
@@ -77,9 +76,9 @@ export function PendingAttention({
         title: fixtureTitle(f),
         meta: fixtureMeta(f),
         detail: f.pendingProposal
-          ? `Date proposal for ${formatMatchDate(f.pendingProposal.date)}`
+          ? t("home.proposalFor", { date: formatMatchDate(f.pendingProposal.date, locale) })
           : undefined,
-        chip: labelChip("Respond"),
+        chip: labelChip(t("home.respond")),
       })),
     ...live.map((f) => ({
       key: `live-${f.fixtureId}`,
@@ -100,14 +99,14 @@ export function PendingAttention({
         href: fixtureHref(f),
         title: fixtureTitle(f),
         meta: fixtureMeta(f),
-        chip: labelChip("Report result"),
+        chip: labelChip(t("home.reportResult")),
       })),
     ...openLeagues.map((league) => ({
       key: `league-${league.id}`,
       href: `/leagues/${league.id}`,
       title: league.name,
-      meta: "Open league awaiting start",
-      chip: labelChip("View"),
+      meta: t("home.openLeague"),
+      chip: labelChip(t("home.view")),
     })),
   ];
 
@@ -117,10 +116,10 @@ export function PendingAttention({
         id="dashboard-attention-heading"
         className="mb-4 border-b-[3px] border-red pb-1.5 text-lg font-bold text-navy"
       >
-        Needs your attention
+        {t("home.attention")}
       </h2>
       {rows.length === 0 ? (
-        <p className="text-sm text-slate-600">Nothing needs your attention right now.</p>
+        <p className="text-sm text-slate-600">{t("home.attentionEmpty")}</p>
       ) : (
         <ul className="grid gap-2">
           {rows.map((row) => (
