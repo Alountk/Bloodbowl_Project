@@ -1,5 +1,5 @@
 import { getRaceById } from "@/features/teams/data/races";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const authMock = vi.hoisted(() => vi.fn());
 const prismaMock = vi.hoisted(() => ({
@@ -242,7 +242,7 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
 
     // Top-level contract: fixture, result, both normalized teams, the live DTO,
     // and the RAU-44 live winnings field.
-    expect(Object.keys(body).sort()).toEqual(["awayTeam", "fixture", "homeTeam", "live", "liveWinnings", "result"].sort());
+    expect(Object.keys(body).sort()).toEqual(["awayTeam", "fixture", "flowVersion", "homeTeam", "live", "liveWinnings", "result"].sort());
     expect(body.result?.id).toBe("mr1");
     expect(body.result.scores.home.score).toBe(2);
     // No live match on this fixture → live: null (MV-5 static inert).
@@ -1367,5 +1367,44 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.live.journeymen).toBeNull();
+  });
+});
+
+describe("GET fixture — match flow version", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getDbRoleMock.mockResolvedValue("user");
+    authMock.mockResolvedValue({ user: { id: "user-1" } });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["2", 2],
+    ["1", 1],
+  ])("serves the configured default %j when there is no live match", async (value, flowVersion) => {
+    vi.stubEnv("MATCH_FLOW", value);
+    prismaMock.fixture.findFirst.mockResolvedValue(buildFixture());
+    expect((await (await callGet()).json()).flowVersion).toBe(flowVersion);
+  });
+
+  it("serves the version stored on the match over the default", async () => {
+    vi.stubEnv("MATCH_FLOW", "2");
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      buildFixture({ liveMatch: { flowVersion: 1, status: "pending", events: [] } }),
+    );
+    expect((await (await callGet()).json()).flowVersion).toBe(1);
+  });
+});
+
+describe("GET fixture — flow version of a match reported by hand", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("stays on version 1 when it has a score and no live match", async () => {
+    vi.clearAllMocks();
+    getDbRoleMock.mockResolvedValue("user");
+    authMock.mockResolvedValue({ user: { id: "user-1" } });
+    vi.stubEnv("MATCH_FLOW", "2");
+    prismaMock.fixture.findFirst.mockResolvedValue(buildFixture({ homeScore: 2, awayScore: 1 }));
+    expect((await (await callGet()).json()).flowVersion).toBe(1);
   });
 });

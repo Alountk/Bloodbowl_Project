@@ -12,6 +12,7 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:-dev-secret-change-me}
       AUTH_TRUST_HOST: "true"
       AUTH_MODE: ${AUTH_MODE:-local}
+      MATCH_FLOW: ${MATCH_FLOW:-1}
       NEXT_TELEMETRY_DISABLED: "1"
       DOCKER_DEV: "1"
     volumes:

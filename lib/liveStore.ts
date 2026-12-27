@@ -23,6 +23,7 @@
  * pre-live). `seq` remains monotonically increasing (LM-6).
  */
 
+import { defaultFlowVersion } from "@/lib/matchFlow";
 import { matchActivePrayersFromRolls } from "@/lib/rules/inducements";
 import { Prisma, type LiveMatch, type LiveEvent, type Player } from "@prisma/client";
 import {
@@ -810,6 +811,7 @@ async function createFirstConsent(
         seq: 0,
         paused: false,
         clockStartedAt: null,
+        flowVersion: defaultFlowVersion(),
       },
     });
     return created.id;
