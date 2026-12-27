@@ -901,7 +901,7 @@ export function LiveEventCardsActa({
                   face != null
                     ? [
                         <ActaRow key="effect" label={t("acta.row.effect")} text>
-                          {face.effect}
+                          {t(`rules.kickoff.${face.id}.effect`)}
                         </ActaRow>,
                       ]
                     : []

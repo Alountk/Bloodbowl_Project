@@ -119,7 +119,7 @@ export function RosterV2({
   onFire,
   onHire,
 }: RosterV2Props) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const isDesktop = useIsDesktop();
   const [selected, setSelected] = useState<ModalPlayer | null>(null);
   const [hiring, setHiring] = useState(false);
@@ -190,7 +190,7 @@ export function RosterV2({
       name: entry.name,
       icon: iconFor(positional?.role),
       positionalName: positional?.name ?? t("roster.playerFallback"),
-      role: translateRole(positional?.role),
+      role: translateRole(positional?.role, locale),
       raceName: race.name,
       baseAttributes: {
         ma: positional?.ma ?? "—",
@@ -284,10 +284,10 @@ export function RosterV2({
                 title={elite ? t("prog.elite") : t("detail.tbl.bought")}
               >
                 {elite ? <span aria-hidden="true">◆ </span> : null}
-                {skillDisplayName(ref)}
+                {skillDisplayName(ref, locale)}
               </span>
             ) : (
-              <span className="text-ink">{skillDisplayName(ref)}</span>
+              <span className="text-ink">{skillDisplayName(ref, locale)}</span>
             )}
           </span>
           {i < row.refs.length - 1 ? ", " : null}
@@ -540,7 +540,7 @@ export function RosterV2({
                   {row.positional?.name ?? t("roster.playerFallback")}
                 </p>
                 <p className="text-[10.5px] italic text-slate">
-                  ({translateRole(row.positional?.role)}, {race.name})
+                  ({translateRole(row.positional?.role, locale)}, {race.name})
                 </p>
               </td>
               {/* Características */}
@@ -638,7 +638,7 @@ export function RosterV2({
                   {row.positional?.name ?? t("roster.playerFallback")}
                 </p>
                 <p className="truncate text-[10.5px] italic text-slate">
-                  ({translateRole(row.positional?.role)}, {race.name})
+                  ({translateRole(row.positional?.role, locale)}, {race.name})
                 </p>
               </div>
             </div>

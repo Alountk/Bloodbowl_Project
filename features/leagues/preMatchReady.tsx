@@ -90,8 +90,8 @@ function PrayerReveal({ roll }: { roll: number }) {
               </span>
             ) : null}
           </div>
-          <p className="mt-1 text-lg font-bold text-navy">{blessing.label}</p>
-          <p className="text-sm text-slate-800">{blessing.effect}</p>
+          <p className="mt-1 text-lg font-bold text-navy">{t(`rules.prayer.${roll}.name`)}</p>
+          <p className="text-sm text-slate-800">{t(`rules.prayer.${roll}.effect`)}</p>
           {blessing.id == null ? (
             <p className="mt-1 text-xs text-slate-600">{t("match.prayers.tableNote")}</p>
           ) : null}
@@ -297,7 +297,7 @@ function InducementPurchasePanel({
       const now = line?.count ?? 0;
       if (entry == null) return current;
       if (now >= maxAllowed(entry, raceId)) {
-        setLocalError(t("match.inducements.maxReached", { name: entry.displayName }));
+        setLocalError(t("match.inducements.maxReached", { name: t(`rules.inducement.${entry.id}`) }));
         return current;
       }
       if (line) return current.map((c) => (c.id === id ? { ...c, count: c.count + 1 } : c));
@@ -352,20 +352,20 @@ function InducementPurchasePanel({
             return (
               <li key={entry.id} className="flex items-center justify-between gap-3 text-sm">
                 <span className="min-w-0 flex-1">
-                  <span className="font-semibold text-slate-800">{entry.displayName}</span>
+                  <span className="font-semibold text-slate-800">{t(`rules.inducement.${entry.id}`)}</span>
                   <span className="ml-2 text-xs text-slate-500 tabular-nums">
                     {effectiveCost(entry, raceId).toLocaleString("es-ES")} M.O.
                   </span>
                   {count > 0 ? (
                     <span className="ml-2 text-xs font-bold text-red tabular-nums">
-                      {t("match.inducements.quantity", { count, name: entry.displayName })}
+                      {t("match.inducements.quantity", { count, name: t(`rules.inducement.${entry.id}`) })}
                     </span>
                   ) : null}
                 </span>
                 <span className="flex items-center gap-1">
                   <button
                     type="button"
-                    aria-label={t("match.inducements.remove", { name: entry.displayName })}
+                    aria-label={t("match.inducements.remove", { name: t(`rules.inducement.${entry.id}`) })}
                     onClick={() => remove(entry.id)}
                     disabled={count === 0 || submitting || locked}
                     className="flex h-6 w-6 items-center justify-center rounded border border-navy text-navy hover:bg-background disabled:opacity-30"
@@ -374,7 +374,7 @@ function InducementPurchasePanel({
                   </button>
                   <button
                     type="button"
-                    aria-label={t("match.inducements.add", { name: entry.displayName })}
+                    aria-label={t("match.inducements.add", { name: t(`rules.inducement.${entry.id}`) })}
                     onClick={() => add(entry.id)}
                     disabled={atMax || submitting || locked}
                     className="flex h-6 w-6 items-center justify-center rounded border border-navy bg-navy text-white hover:bg-navy-hover disabled:opacity-30"
@@ -395,7 +395,7 @@ function InducementPurchasePanel({
             .map((line) => {
               const entry = getInducement(line.id);
               return entry
-                ? t("match.inducements.quantity", { count: line.count, name: entry.displayName })
+                ? t("match.inducements.quantity", { count: line.count, name: t(`rules.inducement.${entry.id}`) })
                 : line.id;
             })
             .join(" · ")}

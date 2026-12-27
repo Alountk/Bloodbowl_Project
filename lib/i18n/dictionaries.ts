@@ -1,3 +1,4 @@
+import { rulebookText } from "./rulebook";
 export type Locale = "es" | "en";
 
 export type Dict = Record<string, string>;
@@ -2817,7 +2818,7 @@ export function t(
   params?: Record<string, string | number>,
 ): string {
   const dict = dictionaries[locale] ?? es;
-  const template = dict[key];
+  const template = dict[key] ?? rulebookText(dictionaries[locale] ? locale : "es", key);
   if (template === undefined) {
     if (process.env.NODE_ENV === "development") {
       console.warn(`[i18n] Missing translation key "${key}" for locale "${locale}"`);

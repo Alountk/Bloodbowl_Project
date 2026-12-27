@@ -1,5 +1,6 @@
 "use client";
 
+import { inducementLabel } from "@/lib/i18n/rulebook";
 import { weatherLabel } from "./matchSummary";
 import type { PersistedPreMatch } from "@/lib/rules/preMatch";
 import { weatherFromRoll } from "@/lib/rules/weather";
@@ -1269,7 +1270,7 @@ function SummaryFeedRowView({ row, names }: { row: SummaryFeedRow; names: { home
                   key={card.name}
                   className="rounded-full border border-border bg-panel px-2 py-0.5 text-[10px] font-bold text-navy"
                 >
-                  {t("match.inducements.quantity", { count: card.count, name: card.name })}
+                  {t("match.inducements.quantity", { count: card.count, name: inducementLabel(card.name, t) })}
                 </span>
               ))}
             </span>

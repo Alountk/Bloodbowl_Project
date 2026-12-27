@@ -98,7 +98,7 @@ export function TeamRosterTable({
   onFire,
   reorderError,
 }: TeamRosterTableProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [selected, setSelected] = useState<ModalPlayer | null>(null);
 
   const interactive = progression != null && onImprove != null;
@@ -135,7 +135,7 @@ export function TeamRosterTable({
       name: entry.name,
       icon: iconFor(positional?.role),
       positionalName: positional?.name ?? t("roster.playerFallback"),
-      role: translateRole(positional?.role),
+      role: translateRole(positional?.role, locale),
       raceName: race.name,
       baseAttributes: {
         ma: positional?.ma ?? "—",
@@ -303,7 +303,7 @@ export function TeamRosterTable({
                     </p>
                     <p className="text-[11px] text-slate">{positional?.name ?? t("roster.playerFallback")}</p>
                     <p className="text-[10px] italic text-slate">
-                      ({translateRole(positional?.role)}, {race.name})
+                      ({translateRole(positional?.role, locale)}, {race.name})
                     </p>
                   </td>
                   <td className="px-2 py-1.5 text-left whitespace-nowrap">
@@ -339,10 +339,10 @@ export function TeamRosterTable({
                                     ◆{" "}
                                   </span>
                                 ) : null}
-                                {skillDisplayName(ref)}
+                                {skillDisplayName(ref, locale)}
                               </span>
                             ) : (
-                              <span className="text-[#1a1a1a]">{skillDisplayName(ref)}</span>
+                              <span className="text-[#1a1a1a]">{skillDisplayName(ref, locale)}</span>
                             )}
                           </span>
                           {index < refs.length - 1 ? ", " : null}

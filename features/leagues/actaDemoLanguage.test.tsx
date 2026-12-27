@@ -18,7 +18,7 @@ describe("demo match language", () => {
   it("previews the kick-off record in English and stores it in Spanish by default", () => {
     const rolls = { home: 5, away: 2 };
     expect(kickoffRegisterLine(brilliant, rolls, names, en)).toBe(
-      "Kick-off · ENTRENADOR BRILLANTE → benefit for Reds (5 vs 2)",
+      "Kick-off · BRILLIANT COACHING → benefit for Reds (5 vs 2)",
     );
     expect(kickoffRegisterLine(brilliant, rolls, names)).toBe(
       "Kickoff · ENTRENADOR BRILLANTE → beneficio para Reds (5 vs 2)",

@@ -2,7 +2,8 @@
 
 import type { PlayerEntry, Race } from "../types";
 import { computeRosterCostFromPlayers, MAX_REROLLS } from "../roster";
-import { getSkillById } from "../data/skills";
+import { skillDisplayName } from "@/lib/progression";
+import type { Locale } from "@/lib/i18n/dictionaries";
 import { randomPlayerName } from "../data/playerNames";
 import { formatRulebookCost } from "../format";
 import { useIsDesktop } from "../hooks/useIsDesktop";
@@ -32,7 +33,8 @@ export const ROLE_TRANSLATIONS: Record<string, string> = {
 };
 
 /** Translates a positional role to Spanish, defaulting to "Otro" for unknown roles. */
-export function translateRole(role: string | undefined): string {
+export function translateRole(role: string | undefined, locale: Locale = "es"): string {
+  if (locale === "en") return role && ROLE_TRANSLATIONS[role] ? role : "Other";
   if (!role) return "Otro";
   return ROLE_TRANSLATIONS[role] ?? "Otro";
 }
@@ -68,12 +70,8 @@ const RULEBOOK_HEADER_T_KEY: Record<(typeof RULEBOOK_HEADER_KEYS)[number], strin
 };
 
 /** Resolves the Spanish (fallback English) skill names for a positional. */
-function resolveSkillNames(positional: Race["positionals"][number]): string[] {
-  return positional.skills.map((skillId) => {
-    const skill = getSkillById(skillId);
-    const es = skill?.translations.find((t) => t.id === "es")?.translation;
-    return es ?? skill?.name ?? skillId;
-  });
+function resolveSkillNames(positional: Race["positionals"][number], locale: Locale): string[] {
+  return positional.skills.map((skillId) => skillDisplayName(skillId, locale));
 }
 
 interface PlayerCellData {
@@ -85,7 +83,7 @@ interface PlayerCellData {
 }
 
 /** Builds the per-player data shared by the desktop book table and mobile cards. */
-function buildPlayerData(players: PlayerEntry[], race: Race): PlayerCellData[] {
+function buildPlayerData(players: PlayerEntry[], race: Race, locale: Locale): PlayerCellData[] {
   return players.map((player) => {
     const positional = race.positionals.find((p) => p.key === player.positionalKey);
     return {
@@ -93,7 +91,7 @@ function buildPlayerData(players: PlayerEntry[], race: Race): PlayerCellData[] {
       positional,
       primary: positional?.accessPrimary ?? [],
       secondary: positional?.accessSecondary ?? [],
-      skillNames: positional ? resolveSkillNames(positional) : [],
+      skillNames: positional ? resolveSkillNames(positional, locale) : [],
     };
   });
 }
@@ -191,7 +189,7 @@ export function RosterTable({
   apothecary,
 }: RosterTableProps) {
   const isDesktop = useIsDesktop();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const totalCost = computeRosterCostFromPlayers(race, players);
 
   if (players.length === 0) {
@@ -201,7 +199,7 @@ export function RosterTable({
   // Banner is a rulebook editable-mode affordance; read-only renders must never show it.
   const showBanner = !readOnly && bannerText !== undefined && bannerText.length > 0;
 
-  const playersData = buildPlayerData(players, race);
+  const playersData = buildPlayerData(players, race, locale);
   const playerCountLabel =
     players.length === 1
       ? t("roster.playersOne", { count: players.length })
@@ -264,11 +262,11 @@ export function RosterTable({
                     )}
                     {readOnly ? (
                       <span className="pos-subtext mt-0.5 block text-[11px] text-[#333]">
-                        ({race.name}, {translateRole(positional?.role)})
+                        ({race.name}, {translateRole(positional?.role, locale)})
                       </span>
                     ) : (
                       <span className="pos-subtext mt-0.5 block text-[11px] text-[#333]">
-                        {positional?.name ?? t("roster.playerFallback")} · ({race.name}, {translateRole(positional?.role)})
+                        {positional?.name ?? t("roster.playerFallback")} · ({race.name}, {translateRole(positional?.role, locale)})
                       </span>
                     )}
                   </td>
@@ -399,7 +397,7 @@ export function RosterTable({
                       </div>
                     )}
                     <span className="block text-[11px] text-[#333]">
-                      {positional?.name ?? t("roster.playerFallback")} · ({race.name}, {translateRole(positional?.role)})
+                      {positional?.name ?? t("roster.playerFallback")} · ({race.name}, {translateRole(positional?.role, locale)})
                     </span>
                   </div>
                   {!readOnly ? (
