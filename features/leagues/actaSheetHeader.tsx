@@ -161,7 +161,8 @@ export function formatMo(amount: number): string {
 function inducementLineLabel(item: { name: string; count: number }, t: SummaryTFunc): string {
   const entry = inducementByDisplayName(item.name) ?? getInducement(item.name);
   if (entry == null) return `${item.name} ×${item.count}`;
-  return t("acta.header.inducementLine", { name: item.name, count: item.count, price: formatMo(entry.price), max: entry.max });
+  const name = t(`rules.inducement.${entry.id}`);
+  return t("acta.header.inducementLine", { name, count: item.count, price: formatMo(entry.price), max: entry.max });
 }
 
 /** Material Symbols path (960 grid) copied from artboard 08 — inline SVG only. */

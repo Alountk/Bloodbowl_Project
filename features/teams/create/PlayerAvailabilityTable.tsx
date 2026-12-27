@@ -2,7 +2,7 @@
 
 import type { PlayerEntry, Race } from "../types";
 import { STARTING_TREASURY } from "../roster";
-import { getSkillById } from "../data/skills";
+import { skillDisplayName } from "@/lib/progression";
 import { formatRulebookCost } from "../format";
 import { translateRole } from "../roster-table/RosterTable";
 import { useIsDesktop } from "../hooks/useIsDesktop";
@@ -34,7 +34,7 @@ export function PlayerAvailabilityTable({
   maxPlayers,
 }: PlayerAvailabilityTableProps) {
   const isDesktop = useIsDesktop();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const AVAILABILITY_HEADERS = [
     t("roster.header.position"),
     t("roster.header.cost"),
@@ -92,7 +92,7 @@ export function PlayerAvailabilityTable({
                 <tr key={positional.key} className="odd:bg-panel even:bg-[#e6eef5]">
                   <td className="px-[5px] py-2 text-left align-top text-[#1a1a1a]">
                     <span>
-                      {positional.name} · ({race.name}, {translateRole(positional.role)})
+                      {positional.name} · ({race.name}, {translateRole(positional.role, locale)})
                     </span>
                   </td>
                   <td className="px-[5px] py-2 text-center align-top text-[#1a1a1a]">
@@ -116,11 +116,9 @@ export function PlayerAvailabilityTable({
                   <td className="px-[5px] py-2 text-left align-top text-[#1a1a1a]">
                     {positional.skills.length > 0 ? (
                       <ul className="flex flex-wrap gap-x-2 gap-y-0.5">
-                        {positional.skills.map((skillId) => {
-                          const skill = getSkillById(skillId);
-                          const es = skill?.translations.find((t) => t.id === "es")?.translation;
-                          return <li key={skillId} className="text-xs">{es ?? skill?.name ?? skillId}</li>;
-                        })}
+                        {positional.skills.map((skillId) => (
+                          <li key={skillId} className="text-xs">{skillDisplayName(skillId, locale)}</li>
+                        ))}
                       </ul>
                     ) : (
                       <span>{t("roster.none")}</span>
@@ -169,7 +167,7 @@ export function PlayerAvailabilityTable({
                   <div className="min-w-0 flex-1">
                     <span className="text-sm font-semibold text-[#1a1a1a]">{positional.name}</span>
                     <span className="block text-[11px] text-[#333]">
-                      <span>{"("}{race.name}, {translateRole(positional.role)}{")"}</span>
+                      <span>{"("}{race.name}, {translateRole(positional.role, locale)}{")"}</span>
                       {" · "}
                       <span className="font-medium text-slate">{formatRulebookCost(positional.cost)}</span>
                     </span>
@@ -208,11 +206,7 @@ export function PlayerAvailabilityTable({
                     <span>
                       {positional.skills.length > 0
                         ? positional.skills
-                            .map((skillId) => {
-                              const skill = getSkillById(skillId);
-                              const es = skill?.translations.find((t) => t.id === "es")?.translation;
-                              return es ?? skill?.name ?? skillId;
-                            })
+                            .map((skillId) => skillDisplayName(skillId, locale))
                             .join(", ")
                         : t("roster.none")}
                     </span>

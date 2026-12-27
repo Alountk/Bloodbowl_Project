@@ -1,6 +1,7 @@
 import { useI18n } from "@/lib/i18n";
 import type { TFunc } from "./liveEventLabels";
 import { weatherLabel } from "./matchSummary";
+import { inducementLabel } from "@/lib/i18n/rulebook";
 import { Fragment, useState, type ReactNode } from "react";
 
 import { DieD6 } from "@/components/DieD6";
@@ -230,7 +231,9 @@ const PRAYERS_STEP = {
 /** One roll's short label — the blessing's verbatim name, or an honest note
  *  for junk values (never invented). */
 function prayerLabel(roll: number, t: TFunc): string {
-  return resolvePrayerRoll(roll)?.label ?? t("pre.prayerUnknown", { roll });
+  return resolvePrayerRoll(roll) != null
+    ? t(`rules.prayer.${roll}.name`)
+    : t("pre.prayerUnknown", { roll });
 }
 
 /** T29 · the persisted rolls seed the MANUAL slots in order (hydration keeps
@@ -507,9 +510,9 @@ function PrayerManualCard({
                 ) : null}
               </div>
               <p className="mt-1 font-display text-lg font-bold text-navy">
-                {blessing.label}
+                {t(`rules.prayer.${value}.name`)}
               </p>
-              <p className="text-sm text-ink">{blessing.effect}</p>
+              <p className="text-sm text-ink">{t(`rules.prayer.${value}.effect`)}</p>
               {blessing.id == null ? (
                 <p className="mt-1 text-xs text-ink/70">
                   {t("pre.prayer.tableEffect")}
@@ -660,7 +663,7 @@ function StarPlayerCard({
           {formatMo(star.costGp)} {t("acta.gold")}
         </span>
       </div>
-      <p className="mt-0.5 text-xs text-ink/70">{star.position}</p>
+      <p className="mt-0.5 text-xs text-ink/70">{t(`rules.star.${star.id}.position`)}</p>
       <table
         aria-label={t("pre.star.stats", { name: star.displayName })}
         className="mt-2 w-full border-collapse text-left text-xs text-ink"
@@ -698,7 +701,7 @@ function StarPlayerCard({
         <p className="font-display text-xs font-bold uppercase tracking-wide text-red">
           {star.special.name}
         </p>
-        <p className="text-xs italic text-ink">{star.special.text}</p>
+        <p className="text-xs italic text-ink">{t(`rules.star.${star.id}.special`)}</p>
       </div>
       <p className="mt-2 text-xs text-ink">
         {t("pre.star.playsFor")}: {star.playsFor.join(" · ")}
@@ -1263,7 +1266,7 @@ export function ActaPreMatchWizard({
                     {t("pre.cart", {
                       count: cart[viewerSide].reduce((total, item) => total + item.count, 0),
                       items: cart[viewerSide]
-                        .map((item) => `${displayNameOf(item.id)} ×${item.count}`)
+                        .map((item) => `${inducementLabel(displayNameOf(item.id), t)} ×${item.count}`)
                         .join(" · "),
                       total: formatMo(standardCartCost(cart[viewerSide])),
                     })}
@@ -1313,13 +1316,13 @@ export function ActaPreMatchWizard({
                       {/* The reserved dynamic-cost entry: NOT purchasable. */}
                       <div
                         role="group"
-                        aria-label={`${category.num} · ${category.title}`}
+                        aria-label={`${category.num} · ${t(`rules.category.${category.id}`)}`}
                         className="mt-4"
                       >
                         <SectionHeader
                           num={category.num}
-                          title={category.title}
-                          chip={category.optionsLabel ?? t("pre.permitted")}
+                          title={t(`rules.category.${category.id}`)}
+                          chip={category.optionsLabel ? t(`rules.category.${category.id}.options`) : t("pre.permitted")}
                         />
                         <div className="flex flex-wrap items-center gap-3 border border-navy/15 bg-white px-4 py-2 opacity-50">
                           <span className="flex-1 text-sm text-ink">
@@ -1341,14 +1344,14 @@ export function ActaPreMatchWizard({
                     <div
                       key={category.id}
                       role="group"
-                      aria-label={`${category.num} · ${category.title}`}
+                      aria-label={`${category.num} · ${t(`rules.category.${category.id}`)}`}
                       className="mt-4"
                     >
                       <SectionHeader
                         num={category.num}
-                        title={category.title}
+                        title={t(`rules.category.${category.id}`)}
                         chip={
-                          category.optionsLabel ??
+                          (category.optionsLabel && t(`rules.category.${category.id}.options`)) ??
                           t("pre.options", { count: listInducements().filter(
                               (entry) => entry.category === category.id,
                             ).length })
@@ -1371,7 +1374,7 @@ export function ActaPreMatchWizard({
                                 }`}
                               >
                                 <span className="flex-1 text-sm text-ink">
-                                  {entry.displayName}
+                                  {t(`rules.inducement.${entry.id}`)}
                                   {count > 0 ? (
                                     <span className="font-display font-bold text-red">
                                       {" "}
@@ -1392,7 +1395,7 @@ export function ActaPreMatchWizard({
                                 ) : null}
                                 <button
                                   type="button"
-                                  aria-label={t("pre.add", { name: entry.displayName })}
+                                  aria-label={t("pre.add", { name: t(`rules.inducement.${entry.id}`) })}
                                   className={BTN}
                                   disabled={
                                     count >= entry.max ||
@@ -1405,7 +1408,7 @@ export function ActaPreMatchWizard({
                                 </button>
                                 <button
                                   type="button"
-                                  aria-label={t("pre.remove", { name: entry.displayName })}
+                                  aria-label={t("pre.remove", { name: t(`rules.inducement.${entry.id}`) })}
                                   className={BTN}
                                   disabled={count <= 0}
                                   onClick={() => bumpCart(entry.id, -1)}
@@ -1433,7 +1436,7 @@ export function ActaPreMatchWizard({
                     : snapshot.inducements[rivalSide]
                         .map(
                           (item) =>
-                            `${displayNameOf(item.id)} ×${item.count}`,
+                            `${inducementLabel(displayNameOf(item.id), t)} ×${item.count}`,
                         )
                         .join(", ")}{" "}
                   · {t("pre.confirmed")}
@@ -1603,7 +1606,7 @@ export function ActaPreMatchReport({
       items.length === 0
         ? t("pre.none")
         : items
-            .map((item) => `${displayNameOf(item.id)} ×${item.count}`)
+            .map((item) => `${inducementLabel(displayNameOf(item.id), t)} ×${item.count}`)
             .join(", ");
     lines.push(
       <p key={`ind-${side}`} className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
@@ -1697,8 +1700,8 @@ export function ActaPreMatchSummary({
       const price =
         getStarPlayer(item.id)?.costGp ?? getInducement(item.id)?.price;
       return price == null
-        ? `${displayNameOf(item.id)} ×${item.count}`
-        : `${displayNameOf(item.id)} ×${item.count} — ${formatMo(price)} ${t("acta.gold")}`;
+        ? `${inducementLabel(displayNameOf(item.id), t)} ×${item.count}`
+        : `${inducementLabel(displayNameOf(item.id), t)} ×${item.count} — ${formatMo(price)} ${t("acta.gold")}`;
     });
   };
   const kickBoth =

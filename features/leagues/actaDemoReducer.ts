@@ -420,7 +420,7 @@ export function kickoffRegisterLine(
   names: { home: string; away: string },
   t: TFunc = esT,
 ): string {
-  const head = `${t("kickoff.line.prefix")} · ${event.name} →`;
+  const head = `${t("kickoff.line.prefix")} · ${t(`rules.kickoff.${event.id}.name`)} →`;
   if (event.resolution === "manual") {
     return `${head} ${t("kickoff.manual")}`;
   }

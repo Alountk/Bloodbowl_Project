@@ -32,7 +32,7 @@ export function HirePlayerDialog({
   onHire,
   onClose,
 }: HirePlayerDialogProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Guards the backdrop-close against a click retargeted from a re-rendered
@@ -119,7 +119,7 @@ export function HirePlayerDialog({
                 <div className="min-w-0">
                   <p className="text-[13.5px] font-semibold text-[#1a1a1a]">{positional.name}</p>
                   <p className="text-[11px] text-slate">
-                    ({translateRole(positional.role)}, {race.name}) · {formatRulebookCost(positional.cost)}
+                    ({translateRole(positional.role, locale)}, {race.name}) · {formatRulebookCost(positional.cost)}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">

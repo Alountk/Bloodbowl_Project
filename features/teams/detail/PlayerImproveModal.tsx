@@ -100,7 +100,7 @@ export function PlayerImproveModal({
   onFire,
   onClose,
 }: PlayerImproveModalProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(player.name);
   const [busy, setBusy] = useState(false);
@@ -376,7 +376,7 @@ export function PlayerImproveModal({
                     <optgroup label={t("detail.modal.primaryGroup", { access: primaryAccessLabel, cost: primaryCost })}>
                       {primarySkills.map((skill) => (
                         <option key={`primary:${skill.id}`} value={`primary:${skill.id}`}>
-                          {skillDisplayName(skill.id)}
+                          {skillDisplayName(skill.id, locale)}
                         </option>
                       ))}
                     </optgroup>
@@ -385,7 +385,7 @@ export function PlayerImproveModal({
                     <optgroup label={t("detail.modal.secondaryGroup", { access: secondaryAccessLabel, cost: secondaryCost })}>
                       {secondarySkills.map((skill) => (
                         <option key={`secondary:${skill.id}`} value={`secondary:${skill.id}`}>
-                          {skillDisplayName(skill.id)}
+                          {skillDisplayName(skill.id, locale)}
                         </option>
                       ))}
                     </optgroup>

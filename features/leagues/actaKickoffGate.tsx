@@ -6,9 +6,6 @@ import { DieD6 } from "@/components/DieD6";
 
 import {
   KICKOFF_EVENTS,
-  KICKOFF_FREE_RECEPTION_QUOTE,
-  KICKOFF_INTRO_QUOTE,
-  KICKOFF_LANDING_QUOTE,
   kickoffEventFor,
   type KickoffEvent,
 } from "@/lib/rules/kickoffEvents";
@@ -234,7 +231,7 @@ export function ActaKickoffGate({
             </span>
           </div>
         ) : null}
-        <p className="mt-2 text-xs text-ink">{KICKOFF_INTRO_QUOTE}</p>
+        <p className="mt-2 text-xs text-ink">{t("rules.kickoff.intro")}</p>
       </div>
 
       {/* Row ① — the 2D6 roll: TWO die fields, automatic OR manual (U12 · L32). */}
@@ -295,9 +292,9 @@ export function ActaKickoffGate({
               {`2D6 = ${sum}`}
             </p>
             <p className="mt-1 font-display text-lg font-bold text-navy">
-              {event.name}
+              {t(`rules.kickoff.${event.id}.name`)}
             </p>
-            <p className="mt-2 text-sm text-ink">{event.effect}</p>
+            <p className="mt-2 text-sm text-ink">{t(`rules.kickoff.${event.id}.effect`)}</p>
             {event.resolution === "manual" ? (
               <p className="mt-2 inline-block border border-red/40 px-2 py-1 text-xs font-semibold text-red">
                 {t("kickoff.manual")}
@@ -401,7 +398,7 @@ export function ActaKickoffGate({
                     : "border border-navy/20 text-navy"
                 }`}
               >
-                {`${face.sum} · ${face.name}`}
+                {`${face.sum} · ${t(`rules.kickoff.${face.id}.name`)}`}
               </li>
             );
           })}
@@ -413,8 +410,8 @@ export function ActaKickoffGate({
         <p className="text-sm font-semibold text-navy">
           {t("kickoff.landing")}
         </p>
-        <p className="mt-2 text-xs text-ink">{KICKOFF_LANDING_QUOTE}</p>
-        <p className="mt-2 text-xs text-ink">{KICKOFF_FREE_RECEPTION_QUOTE}</p>
+        <p className="mt-2 text-xs text-ink">{t("rules.kickoff.landing")}</p>
+        <p className="mt-2 text-xs text-ink">{t("rules.kickoff.freeReception")}</p>
       </div>
 
       {/* Footer CTA — disabled until the 2D6 roll. */}

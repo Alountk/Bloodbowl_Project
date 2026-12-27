@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/dictionaries";
 import type { SkillCategory } from "@/features/teams/data/skills";
 import { getSkillById, getSkillByName, SKILLS } from "@/features/teams/data/skills";
 import type { SkillColumn } from "./rules/skills";
@@ -46,6 +47,82 @@ export function accessLetterForCategory(category: SkillCategory): SkillColumn | 
   return CATEGORY_TO_LETTER[category];
 }
 
+/** English names for the Spanish random-table entries, which are stored as names. */
+const RANDOM_TABLE_ENGLISH: Record<string, string> = {
+  "Atrapar": "Catch",
+  "Echarse a un lado": "Side Step",
+  "En pie de un salto": "Jump Up",
+  "Esprintar": "Sprint",
+  "Esquivar": "Dodge",
+  "Golpe a la carrera": "Hit and Run",
+  "Pies firmes": "Sure Feet",
+  "Placaje heroico": "Diving Tackle",
+  "Proteger el cuero": "Safe Pair of Hands",
+  "Recepción heroica": "Diving Catch",
+  "Romper defensas": "Defensive",
+  "Saltar": "Leap",
+  "Abrirse paso": "Break Tackle",
+  "Apartar": "Grab",
+  "Brazo fuerte": "Strong Arm",
+  "Cabeza dura": "Thick Skull",
+  "Defensa": "Guard",
+  "Golpe mortífero": "Mighty Blow (+1)",
+  "Imparable": "Juggernaut",
+  "Llave de brazo": "Arm Bar",
+  "Luchador": "Brawler",
+  "Mantenerse firmes": "Stand Firm",
+  "Ojo de halcón": "Bullseye",
+  "Placaje múltiple": "Multiple Block",
+  "Agallas": "Dauntless",
+  "Equilibrio firme": "Steady Footing",
+  "Forcejear": "Wrestle",
+  "Furia": "Frenzy",
+  "Manos seguras": "Sure Hands",
+  "Patada": "Kick",
+  "Placaje defensivo": "Tackle",
+  "Placar": "Block",
+  "Profesional": "Pro",
+  "Provocar": "Taunt",
+  "Robar balón": "Strip Ball",
+  "Zafarse": "Fend",
+  "Apariencia asquerosa": "Foul Appearance",
+  "Boca monstruosa": "Monstrous Mouth",
+  "Brazos adicionales": "Extra Arms",
+  "Cola prensil": "Prehensile Tail",
+  "Cuernos": "Horns",
+  "Dos cabezas": "Two Heads",
+  "Garras": "Claws",
+  "Mano grande": "Big Hand",
+  "Piel férrea": "Iron Hard Skin",
+  "Piernas muy largas": "Very Long Legs",
+  "Presencia perturbadora": "Disturbing Presence",
+  "Tentáculos": "Tentacles",
+  "Atento al balón": "On the Ball",
+  "Cañonero": "Cannoneer",
+  "Líder": "Leader",
+  "Nervios de acero": "Nerves of Steel",
+  "Partenubes": "Cloud Burster",
+  "Pasar": "Pass",
+  "Pasar y seguir": "Give and Go",
+  "Pase a lo loco": "Hail Mary Pass",
+  "Pase precipitado": "Dump-off",
+  "Pase seguro": "Safe Pass",
+  "Patada de despeje": "Punt",
+  "Precisión": "Accurate",
+  "Agresor discreto": "Lone Fouler",
+  "Crujir": "Pile Driver",
+  "Dejada": "Fumblerooski",
+  "Falta rápida": "Quick Foul",
+  "Furtivo": "Sneaky Git",
+  "Innovador violento": "Violent Innovator",
+  "Jugar sucio": "Dirty Player",
+  "Meter la bota": "Put the Boot In",
+  "Perseguir": "Shadowing",
+  "Piquete de ojos": "Eye Gouge",
+  "Saboteador": "Saboteur",
+  "Vuelo letal": "Lethal Flight",
+};
+
 /** Spanish "es" canonical display name from a catalog entry (falls back to EN). */
 function spanishName(entry: { name: string; translations?: readonly { id: string; translation: string }[] }): string {
   return entry.translations?.find((t) => t.id === "es")?.translation ?? entry.name;
@@ -57,7 +134,12 @@ function spanishName(entry: { name: string; translations?: readonly { id: string
  * be rendered and deduplicated against the random table. Catalog ids resolve to
  * their Spanish catalog equivalent; every other value passes through unchanged.
  */
-export function skillDisplayName(ref: string): string {
+export function skillDisplayName(ref: string, locale: Locale = "es"): string {
+  if (locale === "en") {
+    const tableName = RANDOM_TABLE_ENGLISH[ref.replace(/\*$/, "")];
+    if (tableName) return tableName;
+    return (getSkillById(ref) ?? getSkillByName(ref))?.name ?? ref;
+  }
   const byId = getSkillById(ref);
   if (byId) return spanishName(byId);
   const byName = getSkillByName(ref);
