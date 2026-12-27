@@ -337,7 +337,7 @@ const SKILL_DEFS = [
   { id: "right-stuff", name: "Right Stuff", category: "trait", translations: [{ id: "es", translation: "Humanoide bala" }] },
   { id: "running-pass", name: "Running Pass", category: "passing" },
   { id: "runt-punter", name: "Runt Punter", category: "trait", translations: [{ id: "es", translation: "RP" }] },
-  { id: "safe-pair-of-hands", name: "Safe Pair of Hands", category: "agility", translations: [{ id: "es", translation: "Manos seguras" }] },
+  { id: "safe-pair-of-hands", name: "Safe Pair of Hands", category: "agility", translations: [{ id: "es", translation: "Proteger el cuero" }] },
   { id: "safe-pass", name: "Safe Pass", category: "passing" },
   { id: "secret-weapon", name: "Secret Weapon", category: "trait" },
   { id: "shadowing", name: "Shadowing", category: "devious", translations: [{ id: "es", translation: "Perseguir" }] },
@@ -366,7 +366,7 @@ const SKILL_DEFS = [
   { id: "strong-arm", name: "Strong Arm", category: "strength", translations: [{ id: "es", translation: "Brazo fuerte" }] },
   { id: "stunty", name: "Stunty", category: "trait", translations: [{ id: "es", translation: "Escurridizo" }] },
   { id: "sure-feet", name: "Sure Feet", category: "agility", translations: [{ id: "es", translation: "Pies firmes" }] },
-  { id: "sure-hands", name: "Sure Hands", category: "general" },
+  { id: "sure-hands", name: "Sure Hands", category: "general", translations: [{ id: "es", translation: "Manos seguras" }] },
   { id: "swarming", name: "Swarming", category: "trait" },
   {
     id: "swoop",
