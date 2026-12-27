@@ -34,6 +34,9 @@ export async function POST(
   if (fixture.league.ownerId !== userId) {
     const guard = await requirePermission("live.manage");
     if (!guard.ok) {
+      if (guard.status === 401) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
       const isMember = fixture.league.teams.some((team) => team.userId === userId);
       return NextResponse.json(
         { error: isMember ? "Forbidden" : "Not found" },

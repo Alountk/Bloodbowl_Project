@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -41,10 +41,24 @@ describe("fixture page: which match screen", () => {
     expect(screen.queryByText("current screen")).not.toBeNull();
   });
 
-  it("falls back to the current screen when the match cannot be read", async () => {
-    getMatchDetail.mockRejectedValue(new Error("boom"));
+  it.each([401, 404])("leaves a %i to the current screen to report", async (status) => {
+    getMatchDetail.mockRejectedValue(Object.assign(new Error("no"), { status }));
     await open();
     expect(screen.queryByText("current screen")).not.toBeNull();
+  });
+
+  it.each([502, undefined])("never guesses the version after a %s failure, and retries", async (status) => {
+    getMatchDetail
+      .mockRejectedValueOnce(Object.assign(new Error("blip"), { status }))
+      .mockResolvedValue({ flowVersion: 2 });
+    await open();
+    expect(screen.queryByText("current screen")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/partido/i);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    });
+    expect(screen.queryByText("new screen")).not.toBeNull();
   });
 
   it("keeps the browser preference without reading the match", async () => {

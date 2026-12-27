@@ -572,7 +572,8 @@ export async function GET(
     },
     live,
     // Fixed on the match once it exists; before that, what a new one would get.
-    flowVersion: fixture.liveMatch?.flowVersion ?? defaultFlowVersion(),
+    flowVersion: fixture.liveMatch?.flowVersion ??
+      (fixture.result == null && fixture.homeScore == null ? defaultFlowVersion() : 1),
     // RAU-44: the winnings persisted at live finish are surfaced ONLY once the
     // match is finished (a pending/live row has none). Once the result is
     // loaded, `result.scores.*.winnings` are the official numbers and this is

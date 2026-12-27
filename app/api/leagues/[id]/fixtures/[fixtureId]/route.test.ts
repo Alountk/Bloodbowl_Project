@@ -1395,3 +1395,16 @@ describe("GET fixture — match flow version", () => {
     expect((await (await callGet()).json()).flowVersion).toBe(1);
   });
 });
+
+describe("GET fixture — flow version of a match reported by hand", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("stays on version 1 when it has a score and no live match", async () => {
+    vi.clearAllMocks();
+    getDbRoleMock.mockResolvedValue("user");
+    authMock.mockResolvedValue({ user: { id: "user-1" } });
+    vi.stubEnv("MATCH_FLOW", "2");
+    prismaMock.fixture.findFirst.mockResolvedValue(buildFixture({ homeScore: 2, awayScore: 1 }));
+    expect((await (await callGet()).json()).flowVersion).toBe(1);
+  });
+});

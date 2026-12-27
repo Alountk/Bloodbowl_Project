@@ -16,7 +16,9 @@ version 2 matches.
 ### Requirement: MFV-2 · Same screen for both coaches
 
 A version 2 match MUST show the new screen regardless of the browser
-preference. A version 1 match MUST behave as before.
+preference. A version 1 match MUST behave as before. A screen MUST NOT guess the
+version after a network or server failure; it offers a retry. A fixture reported
+by hand, with no live match, is version 1.
 
 ### Requirement: MFV-3 · Way back
 

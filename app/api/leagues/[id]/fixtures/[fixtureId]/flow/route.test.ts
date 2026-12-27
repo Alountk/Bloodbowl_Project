@@ -62,6 +62,13 @@ describe("POST /api/leagues/[id]/fixtures/[fixtureId]/flow", () => {
     expect(prismaMock.liveMatch.updateMany).not.toHaveBeenCalled();
   });
 
+  it("returns 401 when the session has no user any more, like reset", async () => {
+    authMock.mockResolvedValue({ user: { id: "coach" } });
+    requirePermissionMock.mockResolvedValue({ ok: false, status: 401 });
+    expect((await post({ version: 1 })).status).toBe(401);
+    expect(prismaMock.liveMatch.updateMany).not.toHaveBeenCalled();
+  });
+
   it("returns 401 without a session", async () => {
     authMock.mockResolvedValue(null);
     expect((await post({ version: 1 })).status).toBe(401);
