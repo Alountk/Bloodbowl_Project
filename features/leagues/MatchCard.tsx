@@ -113,7 +113,7 @@ export function MatchCard({
   onLoadResult,
   onCorrectResult,
 }: MatchCardProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const isParticipant =
     fixture.homeOwner?.id === currentUserId || fixture.awayOwner?.id === currentUserId;
   const status = matchStatusLabel(fixture.status, t);
@@ -273,7 +273,7 @@ export function MatchCard({
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
-                aria-label="Más acciones"
+                aria-label={t("acta.card.moreActions")}
                 onClick={() => setMenuOpen((open) => !open)}
                 className="min-h-6 rounded-sm border border-white/40 px-2.5 py-1 text-[11px] font-semibold normal-case leading-none text-white hover:border-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
               >
@@ -282,7 +282,7 @@ export function MatchCard({
               {menuOpen ? (
                 <div
                   role="menu"
-                  aria-label="Más acciones"
+                  aria-label={t("acta.card.moreActions")}
                   onKeyDown={onMenuKeyDown}
                   className="absolute right-0 top-full z-20 mt-1 flex min-w-[11rem] flex-col border border-border bg-panel py-1 text-left shadow-card-hover"
                 >
@@ -314,7 +314,7 @@ export function MatchCard({
               className="min-h-6 rounded-sm border border-white/40 px-2.5 py-1 text-[11px] font-semibold normal-case text-white hover:border-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
             >
               {/* Copy is literal Spanish like MatchActaWizard; `acta.*` i18n keys land in s6b. */}
-              Acta del partido
+              {t("acta.card.report")}
             </button>
           ) : null}
         </span>
@@ -377,7 +377,7 @@ export function MatchCard({
       </div>
       <footer className="flex items-center justify-between gap-2 border-t border-border px-3 py-1.5 text-[11px] text-slate">
         {fixture.status === "scheduled" ? (
-          <span>{t("match.scheduledFooter", { date: formatMatchDate(fixture.scheduledAt) })}</span>
+          <span>{t("match.scheduledFooter", { date: formatMatchDate(fixture.scheduledAt, locale) })}</span>
         ) : (
           <span />
         )}

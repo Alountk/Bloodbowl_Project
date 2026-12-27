@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n";
+
 import { useState } from "react";
 import { positionName } from "../liveActionEntry";
 import type { RosterPlayerRef } from "../MatchResolveModal";
@@ -38,13 +40,14 @@ export function ClosingMvp({
   onPickedChange,
   onDraw,
 }: ClosingMvpProps) {
+  const { t } = useI18n();
   const [drawing, setDrawing] = useState(false);
   const [failed, setFailed] = useState(false);
   const nameOf = (id: string) => roster.find((player) => player.id === id)?.name ?? id;
   const positionOf = (player: RosterPlayerRef | undefined) => {
     if (!player?.positionalKey) return null;
     const position = positionName(raceId, player.positionalKey);
-    return player.journeyman ? `${position} · Sustituto` : position;
+    return player.journeyman ? `${position} · ${t("acta.closing.journeyman")}` : position;
   };
 
   const toggle = (id: string) => {
@@ -96,8 +99,7 @@ export function ClosingMvp({
       ) : (
         <>
           <p className="mt-1 text-xs text-slate-600">
-            Elige 6 jugadores que hayan jugado. El orden es su número en el 1D6 y el sorteo es
-            definitivo.
+            {t("acta.closing.pickSix")}
           </p>
           <ul className="mt-2 grid gap-1 sm:grid-cols-2 nocturno:gap-2">
             {roster.map((player) => {
@@ -135,7 +137,7 @@ export function ClosingMvp({
           </ul>
           {failed ? (
             <p role="alert" className="mt-2 text-sm font-semibold text-red">
-              No se pudo sortear el MVP. Revisa la selección e inténtalo de nuevo.
+              {t("acta.closing.drawFailed")}
             </p>
           ) : null}
           <div className="mt-2 flex items-center justify-between gap-3">
@@ -148,7 +150,7 @@ export function ClosingMvp({
               disabled={drawing || picked.length !== NOMINEES}
               className="min-h-11 rounded-sm bg-navy px-4 py-2 text-sm font-bold text-white hover:bg-navy-hover disabled:cursor-not-allowed disabled:opacity-50 nocturno:min-h-12 nocturno:rounded-xl nocturno:px-5"
             >
-              Sortear MVP
+              {t("acta.closing.draw")}
             </button>
           </div>
         </>

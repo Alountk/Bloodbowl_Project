@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import type { TFunc } from "./liveEventLabels";
 import { isOwnerEquivalent } from "./access";
 import {
   drawMvp,
@@ -165,14 +166,14 @@ function formatGold(amount: number): string {
 }
 
 /** «Factor fan: sube (3 → 4) · 1D6: 5»; older reports only know the value. */
-function fanFactorLine({ fansBefore, fans, fanRoll }: ClosingTeamReport): string {
+function fanFactorLine({ fansBefore, fans, fanRoll }: ClosingTeamReport, t: TFunc): string {
   const change =
     fansBefore == null
       ? `${fans}`
       : fans === fansBefore
-        ? `se mantiene (${fans})`
-        : `${(fans as number) > fansBefore ? "sube" : "baja"} (${fansBefore} → ${fans})`;
-  return `Factor fan: ${change}${fanRoll == null ? "" : ` · 1D6: ${fanRoll}`}`;
+        ? t("acta.closing.fansSame", { fans: fans as number })
+        : t((fans as number) > fansBefore ? "acta.closing.fansUp" : "acta.closing.fansDown", { before: fansBefore, after: fans as number });
+  return `${t("acta.closing.fanFactor", { change })}${fanRoll == null ? "" : ` · 1D6: ${fanRoll}`}`;
 }
 
 /** The acta derived from the live capture plus the recorded fan factor. */
@@ -300,21 +301,21 @@ export function ActaClosingSection({
 
   const pendingMine = mySides.some((side) => !draws[side]);
   const entryLabel = adjusting
-    ? "Ajustar cierre (administrador)"
+    ? t("acta.closing.adjust")
     : pendingMine
-      ? "Completar cierre"
-      : "Ver mi cierre";
+      ? t("acta.closing.complete")
+      : t("acta.closing.view");
 
   return (
     <section
-      aria-label="Después del partido"
+      aria-label={t("acta.closing.after")}
       data-testid="acta-closing"
       className="mt-4 border border-navy/20 bg-white p-4 nocturno:rounded-2xl nocturno:border-border nocturno:bg-panel nocturno:p-5"
     >
-      <h2 className="text-lg font-bold text-navy nocturno:font-display nocturno:text-[22px] nocturno:font-normal nocturno:uppercase nocturno:tracking-wide nocturno:text-ink">Después del partido</h2>
+      <h2 className="text-lg font-bold text-navy nocturno:font-display nocturno:text-[22px] nocturno:font-normal nocturno:uppercase nocturno:tracking-wide nocturno:text-ink">{t("acta.closing.after")}</h2>
       {report ? (
         <p role="status" className="text-sm font-bold text-navy">
-          Acta firmada
+          {t("acta.closing.signed")}
         </p>
       ) : null}
 
@@ -333,17 +334,17 @@ export function ActaClosingSection({
                     {die == null ? "" : ` · 1D6: ${die}`}
                   </>
                 ) : (
-                  <span className="text-slate">MVP pendiente</span>
+                  <span className="text-slate">{t("acta.closing.mvpPending")}</span>
                 )}
               </p>
               {team ? (
                 <ul className="mt-1 text-xs text-slate-700">
                   {team.winnings == null ? null : (
                     <li>
-                      Ganancias {formatGold(team.winnings)} {t("acta.gold")}
+                      {t("acta.closing.winnings")} {formatGold(team.winnings)} {t("acta.gold")}
                     </li>
                   )}
-                  {team.fans == null ? null : <li>{fanFactorLine(team)}</li>}
+                  {team.fans == null ? null : <li>{fanFactorLine(team, t)}</li>}
                   {team.injuries.map((injury, index) => (
                     <li key={`${injury.playerId}-${index}`}>
                       {playerName(side, injury.playerId)}: {t(`acta.band.${injury.kind}`)}
@@ -372,14 +373,14 @@ export function ActaClosingSection({
             onClick={() => void sign()}
             className="min-h-11 rounded-sm bg-red px-4 py-2 text-sm font-bold text-white hover:bg-red-hover nocturno:rounded-xl"
           >
-            Reintentar firma
+            {t("acta.closing.retry")}
           </button>
         </div>
       ) : (
         <p role="status" className="mt-2 text-xs text-slate-600">
           {bothDrawn
-            ? "Firmando el acta…"
-            : "El acta se firma sola cuando los dos equipos tengan MVP."}
+            ? t("acta.closing.signing")
+            : t("acta.closing.autoSign")}
         </p>
       )}
 
@@ -394,10 +395,10 @@ export function ActaClosingSection({
       ) : null}
 
       {open && allowed ? (
-        <PhaseDialog label="Cierre del partido" onClose={() => setOpen(false)}>
+        <PhaseDialog label={t("acta.closing.title")} onClose={() => setOpen(false)}>
           <div data-testid="acta-closure" className="space-y-3 px-3.5 py-4">
             <header className="flex items-start justify-between gap-3">
-              <h2 className="font-display text-xl font-bold text-navy">Cierre del partido</h2>
+              <h2 className="font-display text-xl font-bold text-navy">{t("acta.closing.title")}</h2>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -425,7 +426,7 @@ export function ActaClosingSection({
             ))}
             {mySides.every((side) => draws[side]) && !bothDrawn ? (
               <p role="status" className="text-sm text-navy">
-                Esperando al contrincante…
+                {t("acta.closing.waiting")}
               </p>
             ) : null}
           </div>

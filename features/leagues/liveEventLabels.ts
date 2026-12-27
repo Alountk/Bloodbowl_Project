@@ -316,6 +316,7 @@ export function formatTreasury(value: number, fn: TFunc = esT): string {
  */
 export function eventCategoryTab(
   event: LiveEventLabelInput,
+  fn: TFunc = esT,
 ): { label: string; injury?: boolean } | null {
   switch (event.kind) {
     case "casualty":
@@ -323,10 +324,10 @@ export function eventCategoryTab(
     case "td":
       return { label: "TD" };
     case "completion":
-      return { label: "Pase" };
+      return { label: fn("acta.tab.pass") };
     case "knockdown": {
       const face = typeof event.payload.face === "string" ? event.payload.face : null;
-      return { label: face === "bothDown" ? "Ambos derribados" : "Derribo" };
+      return { label: fn(face === "bothDown" ? "acta.tab.bothDown" : "acta.tab.knockdown") };
     }
     default:
       return null;
