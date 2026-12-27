@@ -1,3 +1,5 @@
+import { useI18n } from "@/lib/i18n";
+import type { TFunc } from "./liveEventLabels";
 import { useState } from "react";
 
 import { DieD6 } from "@/components/DieD6";
@@ -82,6 +84,7 @@ function GateDie({
   recorded: boolean;
   onRoll: () => void;
 }) {
+  const { t } = useI18n();
   const [rollSeq, setRollSeq] = useState(0);
   const rolled = rollSeq > 0;
   return (
@@ -94,7 +97,7 @@ function GateDie({
       <DieD6
         value={value}
         size={40}
-        label={`Dado 1D6 · ${label}`}
+        label={t("pre.die6", { label })}
         rollLabel={dieLabel}
         onRoll={
           recorded
@@ -112,17 +115,17 @@ function GateDie({
           recorded ? "text-red" : "text-ink/60"
         }${rolled ? " dice-reveal" : ""}`}
       >
-        {recorded ? "Registrado" : "Pendiente"}
+        {recorded ? t("pre.recorded") : t("pre.pending")}
       </span>
     </div>
   );
 }
 
 /** The per-event tie rule, verbatim in substance (6/7 highest, 11/12 lowest). */
-function tieRuleText(event: KickoffEvent): string {
+function tieRuleText(event: KickoffEvent, t: TFunc): string {
   return event.sum === 6 || event.sum === 7
-    ? "Regla: gana el total más alto (1D6) · empate → ambos ganan el beneficio"
-    : "Regla: sufre el total más bajo (1D6) · empate → ambos sufren el efecto";
+    ? t("kickoff.tieHigh")
+    : t("kickoff.tieLow");
 }
 
 /**
@@ -184,6 +187,7 @@ export function ActaKickoffGate({
   onSetDuelDie,
   onSkipDuel,
 }: ActaKickoffGateProps) {
+  const { t } = useI18n();
   const rolled = kickoff.d1 != null && kickoff.d2 != null;
   const event = rolled ? kickoffEventFor(kickoff.d1!, kickoff.d2!) : null;
   const sum = rolled ? kickoff.d1! + kickoff.d2! : null;
@@ -211,22 +215,22 @@ export function ActaKickoffGate({
 
   return (
     <section
-      aria-label="Patada inicial"
+      aria-label={t("kickoff.title")}
       data-testid="acta-kickoff-gate"
       className="mt-4 border border-navy/20 bg-white p-4 nocturno:rounded-2xl nocturno:border-border nocturno:p-5"
     >
-      {/* Header — «PATADA INICIAL · EVENTO 2D6» + Patea/Recibe chips. */}
+      {/* Header — «{t("kickoff.heading")}» + Patea/Recibe chips. */}
       <div className="border-l-2 border-red pl-3">
         <h3 className="font-display text-lg font-bold uppercase tracking-wide text-navy">
-          PATADA INICIAL · EVENTO 2D6
+          {t("kickoff.heading")}
         </h3>
         {kicking != null ? (
           <div className="mt-2 flex flex-wrap gap-2">
             <span className="rounded-sm bg-navy px-2 py-1 font-display text-xs font-bold uppercase tracking-wide text-white">
-              Patea · {nameOf(kicking)}
+              {t("kickoff.kicks")} · {nameOf(kicking)}
             </span>
             <span className="rounded-sm border border-red px-2 py-1 font-display text-xs font-bold uppercase tracking-wide text-red">
-              Recibe · {nameOf(kicking === "home" ? "away" : "home")}
+              {t("kickoff.receives")} · {nameOf(kicking === "home" ? "away" : "home")}
             </span>
           </div>
         ) : null}
@@ -235,16 +239,16 @@ export function ActaKickoffGate({
 
       {/* Row ① — the 2D6 roll: TWO die fields, automatic OR manual (U12 · L32). */}
       <div className={`${ROW} mt-3`}>
-        <p className={ROW_LABEL}>① Tirada 2D6</p>
+        <p className={ROW_LABEL}>{t("kickoff.rowRoll")}</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <ManualDie
-            label="Dado 1 del kickoff"
+            label={t("kickoff.die1")}
             value={kickoff.d1}
             disabled={kickoffLocked}
             onChange={(raw) => commitDie(1, raw)}
           />
           <ManualDie
-            label="Dado 2 del kickoff"
+            label={t("kickoff.die2")}
             value={kickoff.d2}
             disabled={kickoffLocked}
             onChange={(raw) => commitDie(2, raw)}
@@ -262,7 +266,7 @@ export function ActaKickoffGate({
               onRoll();
             }}
           >
-            Tirar 2D6
+            {t("kickoff.roll2d6")}
           </button>
           <span
             role="status"
@@ -271,15 +275,14 @@ export function ActaKickoffGate({
             }`}
           >
             {kickoff.registered
-              ? "Registrado"
+              ? t("pre.recorded")
               : rolled
-                ? "Tirada registrada"
-                : "Pendiente"}
+                ? t("kickoff.rollRecorded")
+                : t("pre.pending")}
           </span>
         </div>
         <p className="mt-2 text-xs text-ink">
-          Automático con la app o introduce cada dado (1-6) a mano — no es
-          obligatorio tirar.
+          {t("kickoff.rollHelp")}
         </p>
       </div>
 
@@ -287,7 +290,7 @@ export function ActaKickoffGate({
         <>
           {/* Row ② — the rolled event (sum + name + verbatim effect). */}
           <div className={`${ROW} mt-3`}>
-            <p className={ROW_LABEL}>② Evento</p>
+            <p className={ROW_LABEL}>{t("kickoff.rowEvent")}</p>
             <p className="mt-2 font-display text-xl font-bold text-red">
               {`2D6 = ${sum}`}
             </p>
@@ -297,12 +300,12 @@ export function ActaKickoffGate({
             <p className="mt-2 text-sm text-ink">{event.effect}</p>
             {event.resolution === "manual" ? (
               <p className="mt-2 inline-block border border-red/40 px-2 py-1 text-xs font-semibold text-red">
-                Aplicación manual en la demo
+                {t("kickoff.manual")}
               </p>
             ) : null}
             {event.resolution === "weather" ? (
               <p className="mt-2 inline-block border border-red/40 px-2 py-1 text-xs font-semibold text-red">
-                Nueva tirada de Clima al registrar (2D6 → tabla de Clima)
+                {t("kickoff.newWeather")}
               </p>
             ) : null}
           </div>
@@ -311,27 +314,26 @@ export function ActaKickoffGate({
               each coach throws (or types) their OWN 1D6 (U12 · L32). */}
           {event.resolution === "opposed" ? (
             <div className={`${ROW} mt-3`}>
-              <p className={ROW_LABEL}>③ Duelo 1D6</p>
+              <p className={ROW_LABEL}>{t("kickoff.rowDuel")}</p>
               <p className="mt-2 text-xs text-ink">
-                Cada entrenador tira su propio dado (o introduce el suyo) — la
-                tirada enfrentada es opcional.
+                {t("kickoff.duelHelp")}
               </p>
               {kickoff.duelManual ? (
                 <p className="mt-2 inline-block border border-red/40 px-2 py-1 text-xs font-semibold text-red">
-                  Duelo resuelto manualmente en la mesa
+                  {t("kickoff.duelTable")}
                 </p>
               ) : (
                 <>
                   <div className="mt-2">
                     <GateDie
-                      label={`TÚ · ${nameOf(viewerSide)}`}
+                      label={`${t("kickoff.you")} · ${nameOf(viewerSide)}`}
                       value={kickoff.followUp?.[viewerSide] ?? null}
-                      dieLabel="Tirar 1D6 · TÚ"
+                      dieLabel={t("kickoff.rollYou")}
                       recorded={kickoff.followUp?.[viewerSide] != null}
                       onRoll={() => onRollDuel(viewerSide)}
                     />
                     <ManualDie
-                      label="Dado TÚ (manual)"
+                      label={t("kickoff.dieYou")}
                       value={kickoff.followUp?.[viewerSide] ?? null}
                       disabled={kickoff.registered}
                       onChange={(raw) => commitDuelDie(viewerSide, raw)}
@@ -339,14 +341,14 @@ export function ActaKickoffGate({
                   </div>
                   <div className="mt-3">
                     <GateDie
-                      label={`RIVAL · ${nameOf(rivalSide)}`}
+                      label={`${t("kickoff.rival")} · ${nameOf(rivalSide)}`}
                       value={kickoff.followUp?.[rivalSide] ?? null}
-                      dieLabel="Tirar 1D6 · RIVAL"
+                      dieLabel={t("kickoff.rollRival")}
                       recorded={kickoff.followUp?.[rivalSide] != null}
                       onRoll={() => onRollDuel(rivalSide)}
                     />
                     <ManualDie
-                      label="Dado RIVAL (manual)"
+                      label={t("kickoff.dieRival")}
                       value={kickoff.followUp?.[rivalSide] ?? null}
                       disabled={kickoff.registered}
                       onChange={(raw) => commitDuelDie(rivalSide, raw)}
@@ -358,23 +360,23 @@ export function ActaKickoffGate({
                       className={`${BTN} mt-3`}
                       onClick={onSkipDuel}
                     >
-                      Duelo resuelto manualmente
+                      {t("kickoff.duelDone")}
                     </button>
                   ) : null}
                 </>
               )}
-              <p className="mt-3 text-xs text-ink">{tieRuleText(event)}</p>
+              <p className="mt-3 text-xs text-ink">{tieRuleText(event, t)}</p>
               <p className="mt-2 text-sm font-semibold text-navy">
-                {kickoffDuelLine(event, kickoff.followUp, names)}
+                {kickoffDuelLine(event, kickoff.followUp, names, t)}
               </p>
             </div>
           ) : null}
 
           {/* Row ④ — the registro line. */}
           <div className={`${ROW} mt-3`}>
-            <p className={ROW_LABEL}>④ Registro</p>
+            <p className={ROW_LABEL}>{t("kickoff.rowRecord")}</p>
             <p className="mt-2 font-display text-sm font-bold text-navy">
-              {kickoffRegisterLine(event, kickoff.followUp, names)}
+              {kickoffRegisterLine(event, kickoff.followUp, names, t)}
             </p>
           </div>
         </>
@@ -383,7 +385,7 @@ export function ActaKickoffGate({
       {/* The 11-event table as chips — the rolled sum is highlighted. */}
       <div className="mt-4">
         <p className="font-display text-xs font-bold uppercase tracking-[0.16em] text-navy">
-          Tabla de eventos de patada inicial (2D6)
+          {t("kickoff.table")}
         </p>
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {KICKOFF_EVENTS.map((face) => {
@@ -409,8 +411,7 @@ export function ActaKickoffGate({
       {/* Footnote — the ball lands AFTER the event; free reception if out. */}
       <div className="mt-4 border-t border-navy/10 pt-3">
         <p className="text-sm font-semibold text-navy">
-          El balón aterriza después del evento — Recepción libre si sale de
-          banda.
+          {t("kickoff.landing")}
         </p>
         <p className="mt-2 text-xs text-ink">{KICKOFF_LANDING_QUOTE}</p>
         <p className="mt-2 text-xs text-ink">{KICKOFF_FREE_RECEPTION_QUOTE}</p>
@@ -428,7 +429,7 @@ export function ActaKickoffGate({
           onRegister();
         }}
       >
-        REGISTRAR EN ACTA Y CONTINUAR
+        {t("kickoff.register")}
       </button>
     </section>
   );

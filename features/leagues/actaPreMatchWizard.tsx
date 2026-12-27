@@ -1,3 +1,6 @@
+import { useI18n } from "@/lib/i18n";
+import type { TFunc } from "./liveEventLabels";
+import { weatherLabel } from "./matchSummary";
 import { Fragment, useState, type ReactNode } from "react";
 
 import { DieD6 } from "@/components/DieD6";
@@ -148,7 +151,7 @@ export interface ActaPreMatchCaptureProps {
   /** Injectable dice (auto roll); defaults to the real dice in lib/random.
    *  T29 (L95): the «Plegarias a Nuffle» reveal step is the ONE MANUAL roll of
    *  this part (the coach throws the real 1D16) — no die button rides here.
-   *  T30 (L98): `d16` feeds ONLY the optional «Tirar automático» button that
+   *  T30 (L98): `d16` feeds ONLY the optional «{t("pre.prayer.auto")}» button that
    *  FILLS the manual input before «Aceptar» (manual stays the main path). */
   dice?: { d3: () => number; d6: () => number; d16?: () => number };
 }
@@ -166,7 +169,7 @@ export interface ActaPreMatchCaptureProps {
  * is no manual field (S7.2) — EXCEPT the T29 «Plegarias a Nuffle» reveal step
  * (L95): the prayer roll is the ONE manual entry of the sequence (the coach
  * throws the real dice, types the 1-16 result and «Aceptar» locks it; T30/L98
- * adds an optional «Tirar automático» that FILLS the input before «Aceptar» —
+ * adds an optional «{t("pre.prayer.auto")}» that FILLS the input before «Aceptar» —
  * manual remains the main path);
  * after the LAST step the modal closes and
  * everything derives into
@@ -189,44 +192,29 @@ type Side = "home" | "away";
 /** The four rulebook steps — plus the T28 reveal step, inserted right after
  *  Incentivos ONLY when the coach bought «Plegarias a Nuffle» (>0). */
 const STEPS = [
-  { name: "Los Hinchas", next: "Avanzar al Clima" },
-  { name: "El Clima", next: "Avanzar a Incentivos" },
-  { name: "Incentivos", next: "Avanzar al Equipo pateador" },
-  { name: "Equipo pateador", next: "Finalizar" },
+  { id: "fans", next: "pre.next.weather" },
+  { id: "weather", next: "pre.next.inducements" },
+  { id: "inducements", next: "pre.next.kicking" },
+  { id: "kicking", next: "pre.next.finish" },
 ] as const;
 
 /** R0 — the first step of every match: check the 11 available players. */
 const PLAYERS_STEP = {
-  name: "Los Jugadores",
-  next: "Avanzar a Los Hinchas",
+  id: "players",
+  next: "pre.next.fans",
 } as const;
 
 /** Expensive Mistakes: rolled when the match starts (D1), before anything is bought. */
 const MISTAKES_STEP = {
-  name: "Errores costosos",
-  next: "Avanzar a Los Hinchas",
+  id: "mistakes",
+  next: "pre.next.fans",
 } as const;
 
 const PRAYERS_STEP = {
-  name: "Plegarias a Nuffle",
-  next: "Avanzar al Equipo pateador",
+  id: "prayers",
+  next: "pre.next.kicking",
 } as const;
 
-/** Step descriptions (byte-identical pinned copy; the reveal step is the
- *  only new line). */
-const STEP_DESCRIPTIONS: Record<string, string> = {
-  "Los Jugadores":
-    "Comprueba tus 11 jugadores disponibles; si faltan, se completan con novatos.",
-  "Errores costosos":
-    "Con 100.000 M.O. o más y tras haber jugado, 1D6 puede costarte parte de la tesorería.",
-  "Los Hinchas": "La afición ocasional: aficionados dedicados + 1D3.",
-  "El Clima": "Cada entrenador lanza 1D6; la suma (2D6) resuelve el clima.",
-  Incentivos: "Compra lo que necesites con el dinero disponible",
-  [PRAYERS_STEP.name]:
-    "Tira 1D16 a mano por cada Plegaria, anota el resultado y pulsa «Aceptar» para fijarlo; un resultado repetido se vuelve a tirar.",
-  "Equipo pateador":
-    "1D6 enfrentado; el ganador del sorteo decide quién recibe (empate: se repite).",
-};
 
 /* ─── T28/T30 · «Plegarias a Nuffle» reveal copy ─────────────────────────
  *
@@ -234,15 +222,15 @@ const STEP_DESCRIPTIONS: Record<string, string> = {
  * model rows of `PRAYERS_OF_NUFFLE`, transcribed from the scanned rulebook
  * page 151 — T30, L98: FULL detail visible for every blessing). The engine
  * rows (10-13, the `id`-bearing ones) get the «+ SPP» chip; every other row
- * carries the honest note «Efecto en mesa (este motor no lo aplica)». A roll
+ * carries the honest note «{t("pre.prayer.tableEffect")}». A roll
  * outside 1-16 (junk data only — the input clamps) reveals NO name: an
  * honest manual fallback, never invented.
  */
 
 /** One roll's short label — the blessing's verbatim name, or an honest note
  *  for junk values (never invented). */
-function prayerLabel(roll: number): string {
-  return resolvePrayerRoll(roll)?.label ?? `🎲${roll} sin modelar`;
+function prayerLabel(roll: number, t: TFunc): string {
+  return resolvePrayerRoll(roll)?.label ?? t("pre.prayerUnknown", { roll });
 }
 
 /** T29 · the persisted rolls seed the MANUAL slots in order (hydration keeps
@@ -264,24 +252,25 @@ const PRIMARY =
 /** Official BB2025 weather table; the resolved row is marked. Names come from
  *  `weatherFromRoll`, so the table cannot drift from the applied weather. */
 const WEATHER_ROWS: { min: number; max: number; effect: string }[] = [
-  { min: 2, max: 2, effect: "Fin de entrada: 1D3 jugadores al banquillo" },
-  { min: 3, max: 3, effect: "−1 a los chequeos de Pase" },
-  { min: 4, max: 10, effect: "Sin modificadores" },
-  { min: 11, max: 11, effect: "−1 a atrapar, recoger o interceptar" },
-  { min: 12, max: 12, effect: "−1 a forzar la marcha; solo pase rápido o corto" },
+  { min: 2, max: 2, effect: "pre.weather.effect.2" },
+  { min: 3, max: 3, effect: "pre.weather.effect.3" },
+  { min: 4, max: 10, effect: "pre.weather.effect.4" },
+  { min: 11, max: 11, effect: "pre.weather.effect.11" },
+  { min: 12, max: 12, effect: "pre.weather.effect.12" },
 ];
 
 function WeatherTable({ sum }: { sum: number | null }) {
+  const { t } = useI18n();
   return (
     <table
-      aria-label="Tabla oficial de clima"
+      aria-label={t("pre.weatherTable")}
       className="mt-3 w-full border-collapse text-left text-xs text-ink"
     >
       <thead>
         <tr className="border-b border-navy/20 font-display uppercase tracking-wide text-navy">
           <th className="py-1 pr-2 font-bold">2D6</th>
-          <th className="py-1 pr-2 font-bold">Clima</th>
-          <th className="py-1 text-right font-bold">Modificador</th>
+          <th className="py-1 pr-2 font-bold">{t("pre.weather")}</th>
+          <th className="py-1 text-right font-bold">{t("pre.modifier")}</th>
         </tr>
       </thead>
       <tbody>
@@ -298,8 +287,8 @@ function WeatherTable({ sum }: { sum: number | null }) {
               <td className="py-1 pr-2 font-display font-bold">
                 {min === max ? min : `${min} – ${max}`}
               </td>
-              <td className="py-1 pr-2">{weatherFromRoll(min).label}</td>
-              <td className="py-1 text-right">{effect}</td>
+              <td className="py-1 pr-2">{weatherLabel(weatherFromRoll(min).kind, t)}</td>
+              <td className="py-1 text-right">{t(effect)}</td>
             </tr>
           );
         })}
@@ -310,7 +299,7 @@ function WeatherTable({ sum }: { sum: number | null }) {
 
 /** Editorial die card: face + dice BUTTON (roll records directly) with the
  * roll animation — LOCKED once recorded: a finished roll never re-rolls (the
- * only re-roll path is the kick tie's «Repetir tirada»).
+ * only re-roll path is the kick tie's «{t("pre.reroll")}»).
  *
  * T34 (L121) + T35 (L124): the die FACE visual is the shared controlled
  * DieD6 (PR #423), highlight at its default "none"; its own roll button
@@ -338,6 +327,7 @@ function DieCard({
   totalLine: ReactNode;
   rivalLine: ReactNode;
 }) {
+  const { t } = useI18n();
   const [rollSeq, setRollSeq] = useState(0);
   const rolled = rollSeq > 0;
   return (
@@ -372,7 +362,7 @@ function DieCard({
               : "font-display text-xs font-bold uppercase tracking-wide text-ink/60"
           }${rolled ? " dice-reveal" : ""}`}
         >
-          {recorded ? "Registrado" : "Pendiente"}
+          {recorded ? t("pre.recorded") : t("pre.pending")}
         </span>
       </div>
       <div className="mt-2 flex items-center gap-2">
@@ -385,10 +375,10 @@ function DieCard({
 
 /** T29/T30 · the MANUAL prayer card (L95/L98): the coach throws the real
  * 1D16 and enters its result in the 1-16 numeric control — the optional
- * «Tirar automático» button (T30, L98) sits BEFORE «Aceptar» and only FILLS
+ * «{t("pre.prayer.auto")}» button (T30, L98) sits BEFORE «Aceptar» and only FILLS
  * the input with a real 1D16 (injected rng); the coach can still edit it and
  * manual remains the main path. «Aceptar» commits and LOCKS the roll — the
- * input disappears into the revealed blessing («Bendición concedida» with
+ * input disappears into the revealed blessing («{t("pre.prayer.granted")}» with
  * the VERBATIM name + full effect + the «+ SPP» chip on the engine rows, or
  * the honest «Efecto en mesa» note) and there is no path back to editing it.
  * The rulebook repeat rule is enforced at «Aceptar» time: a result already
@@ -404,10 +394,11 @@ function PrayerManualCard({
   label: string;
   value: number | null;
   taken: number[];
-  /** Real 1D16 (lib/random, test-injectable) for «Tirar automático». */
+  /** Real 1D16 (lib/random, test-injectable) for «{t("pre.prayer.auto")}». */
   d16: () => number;
   onAccept: (roll: number) => void;
 }) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const accepted = value != null;
@@ -415,11 +406,11 @@ function PrayerManualCard({
   const accept = () => {
     const roll = Number(draft);
     if (draft.trim() === "" || !Number.isInteger(roll) || roll < 1 || roll > 16) {
-      setNotice("Introduce un número entero del 1 al 16.");
+      setNotice(t("pre.prayer.range"));
       return;
     }
     if (taken.includes(roll)) {
-      setNotice("Resultado repetido: vuelve a tirar el 1D16 en mesa.");
+      setNotice(t("pre.prayer.repeat"));
       return;
     }
     setNotice(null);
@@ -446,7 +437,7 @@ function PrayerManualCard({
           <DieD16
             value={value}
             animateOnMount
-            label={`Dado 1D16 · ${label}`}
+            label={t("pre.die16", { label })}
           />
         ) : (
           <>
@@ -456,7 +447,7 @@ function PrayerManualCard({
               min={1}
               max={16}
               step={1}
-              aria-label={`Resultado del 1D16 · ${label}`}
+              aria-label={t("pre.prayer.input", { label })}
               className="w-20 rounded-sm border border-navy/30 px-2 py-1.5 text-sm text-navy"
               value={draft}
               onChange={(event) => {
@@ -473,17 +464,17 @@ function PrayerManualCard({
                 // ya la tiene») and let them throw again.
                 const roll = d16();
                 if (taken.includes(roll)) {
-                  setNotice("Resultado repetido: vuelve a tirar el 1D16 en mesa.");
+                  setNotice(t("pre.prayer.repeat"));
                   return;
                 }
                 setNotice(null);
                 onAccept(roll);
               }}
             >
-              Tirar automático
+              {t("pre.prayer.auto")}
             </button>
             <button type="button" className={BTN} onClick={accept}>
-              Aceptar
+              {t("pre.accept")}
             </button>
           </>
         )}
@@ -493,7 +484,7 @@ function PrayerManualCard({
             accepted ? "text-red" : "text-ink/60"
           }`}
         >
-          {accepted ? "Registrado" : "Pendiente"}
+          {accepted ? t("pre.recorded") : t("pre.pending")}
         </span>
       </div>
       {notice != null ? (
@@ -507,7 +498,7 @@ function PrayerManualCard({
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-display text-xs font-bold uppercase tracking-[0.16em] text-red">
-                  Bendición concedida
+                  {t("pre.prayer.granted")}
                 </p>
                 {blessing.id != null ? (
                   <span className="border border-red px-1.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-wide text-red">
@@ -521,13 +512,13 @@ function PrayerManualCard({
               <p className="text-sm text-ink">{blessing.effect}</p>
               {blessing.id == null ? (
                 <p className="mt-1 text-xs text-ink/70">
-                  Efecto en mesa (este motor no lo aplica)
+                  {t("pre.prayer.tableEffect")}
                 </p>
               ) : null}
             </>
           ) : (
             <p className="text-sm text-ink">
-              🎲 {value} — Bendición no modelada; resolución manual en mesa.
+              🎲 {value} — {t("pre.prayer.unmodelled")}
             </p>
           )}
         </div>
@@ -540,19 +531,19 @@ function PrayerManualCard({
  * catalog parentheticals (docs/research/blood-bowl-2025-match.md:526-537,
  * «solo para equipos con la regla especial …») — never invented here. */
 const RULE_LABELS: Partial<Record<RuleId, string>> = {
-  "bribery-and-corruption": "Sobornos y corrupción",
-  "low-cost-linemen": "Líneas prescindibles",
-  "favoured-of-nurgle": "Elegidos de Nurgle",
-  "masters-of-undeath": "Señores de los No Muertos",
+  "bribery-and-corruption": "pre.rule.bribery-and-corruption",
+  "low-cost-linemen": "pre.rule.low-cost-linemen",
+  "favoured-of-nurgle": "pre.rule.favoured-of-nurgle",
+  "masters-of-undeath": "pre.rule.masters-of-undeath",
 };
 
 /** The «No elegible» reason line: «requiere {regla oficial}» when the digest
  * names the gate, else a plain team-scoped fallback (no invented names). */
-function eligibilityReason(entry: InducementEntry): string {
+function eligibilityReason(entry: InducementEntry, t: TFunc): string {
   const label = entry.eligibility ? RULE_LABELS[entry.eligibility] : undefined;
   return label != null
-    ? `No elegible: requiere ${label}`
-    : "No elegible para este equipo";
+    ? t("pre.notEligibleRule", { rule: t(label) })
+    : t("pre.notEligibleTeam");
 }
 
 /** Design A′ section bar: `NN · TITLE` navy header + right chip. */
@@ -589,46 +580,46 @@ function MoneyPanel({
   /** The rival has NOT confirmed their inducement spend yet. */
   rivalPending: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <div
       role="group"
-      aria-label="Dinero disponible"
+      aria-label={t("pre.money.group")}
       className="border border-navy/15 bg-white px-4 py-3"
     >
       <p className="font-display text-xs font-bold uppercase tracking-[0.16em] text-navy">
-        DISPONIBLE TOTAL
+        {t("pre.money.total")}
       </p>
       <p className="font-display text-2xl font-bold text-navy">
-        {formatMo(funds.potencial)} M.O.
+        {formatMo(funds.potencial)} {t("acta.gold")}
       </p>
       <p className="text-xs text-ink/70">
         {funds.kind === "menor"
-          ? "Presupuesto de Caja Menor"
+          ? t("pre.money.petty")
           : funds.kind === "mayor"
-            ? "De tu Tesorería"
-            : "VE igual — sin caja menor"}
+            ? t("pre.money.treasury")
+            : t("pre.money.equal")}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         <p className="border border-red/40 px-3 py-1.5 font-display text-sm font-bold text-red">
-          Gastado {formatMo(spent)} M.O.
+          {t("pre.money.spent")} {formatMo(spent)} {t("acta.gold")}
         </p>
         <p className="border border-success/40 px-3 py-1.5 font-display text-sm font-bold text-success-strong">
-          Restante {formatMo(funds.restante)} M.O.
+          {t("pre.money.left")} {formatMo(funds.restante)} {t("acta.gold")}
         </p>
       </div>
       {funds.kind === "menor" ? (
         <div className="mt-2 border-t border-navy/10 pt-2 text-xs text-ink">
-          <p>ΔVE (Diferencial): +{formatMo(funds.delta)}</p>
+          <p>{t("pre.money.delta")}: +{formatMo(funds.delta)}</p>
           <p>
-            + Gasto rival en Tesorería: +{formatMo(funds.rivalSpend)}
-            {rivalPending ? " · pendiente" : ""}
+            + {t("pre.money.rivalSpend")}: +{formatMo(funds.rivalSpend)}
+            {rivalPending ? ` · ${t("pre.pendingLower")}` : ""}
           </p>
           <p>
-            = Efectivo en Caja Menor: {formatMo(funds.delta + funds.rivalSpend)}
+            = {t("pre.money.pettyCash")}: {formatMo(funds.delta + funds.rivalSpend)}
           </p>
           <p>
-            + Aportación de tu Tesorería: +{formatMo(funds.treasuryUsed)} (máx.
-            50.000)
+            + {t("pre.money.topUp")}: +{formatMo(funds.treasuryUsed)} ({t("pre.money.cap")})
           </p>
         </div>
       ) : null}
@@ -651,6 +642,7 @@ function StarPlayerCard({
   onAdd: () => void;
   onRemove: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div
       role="group"
@@ -665,12 +657,12 @@ function StarPlayerCard({
           ) : null}
         </p>
         <span className="font-display text-sm font-bold text-navy">
-          {formatMo(star.costGp)} M.O.
+          {formatMo(star.costGp)} {t("acta.gold")}
         </span>
       </div>
       <p className="mt-0.5 text-xs text-ink/70">{star.position}</p>
       <table
-        aria-label={`Estadísticas de ${star.displayName}`}
+        aria-label={t("pre.star.stats", { name: star.displayName })}
         className="mt-2 w-full border-collapse text-left text-xs text-ink"
       >
         <thead>
@@ -709,37 +701,31 @@ function StarPlayerCard({
         <p className="text-xs italic text-ink">{star.special.text}</p>
       </div>
       <p className="mt-2 text-xs text-ink">
-        Juega por: {star.playsFor.join(" · ")}
+        {t("pre.star.playsFor")}: {star.playsFor.join(" · ")}
       </p>
       <button
         type="button"
-        aria-label={`Fichar ${star.displayName}`}
+        aria-label={t("pre.star.hire", { name: star.displayName })}
         className={`${PRIMARY} mt-2 w-full`}
         disabled={disabled}
         onClick={onAdd}
       >
-        Fichar {star.displayName}
+        {t("pre.star.hire", { name: star.displayName })}
       </button>
       {inCart ? (
         <button
           type="button"
-          aria-label={`Quitar ${star.displayName}`}
+          aria-label={t("pre.remove", { name: star.displayName })}
           className={`${BTN} mt-2 w-full`}
           onClick={onRemove}
         >
-          Quitar {star.displayName}
+          {t("pre.remove", { name: star.displayName })}
         </button>
       ) : null}
     </div>
   );
 }
 
-const MISTAKE_OUTCOMES: Record<string, string> = {
-  "crisis-evaded": "Crisis evitada",
-  "minor-incident": "Incidente menor",
-  "serious-incident": "Incidente grave",
-  catastrophe: "Catástrofe",
-};
 
 /** R0 · «Los Jugadores»: the coach's own line-up check. Short of 11 available
  * players, the missing ones are fielded as journeymen (rulebook p. 94): a
@@ -753,27 +739,26 @@ function LineupCheck({
   available: number;
   raceId: string;
 }) {
+  const { t } = useI18n();
   const missing = Math.max(0, MIN_PLAYERS - available);
   const lineman = linemanPositionalOf(getRaceById(raceId));
   const added = journeymenValue(raceId, missing);
   return (
-    <div className="mt-3 border border-navy/20 px-4 py-3" aria-label="Plantilla disponible">
+    <div className="mt-3 border border-navy/20 px-4 py-3" aria-label={t("pre.lineup.aria")}>
       <p className="font-display text-sm font-bold uppercase tracking-wide text-navy">
-        Tu plantilla · {teamLabel}
+        {t("pre.lineup.yours")} · {teamLabel}
       </p>
       <p className="mt-1 text-sm text-ink">
-        Jugadores disponibles: {Math.min(available, MIN_PLAYERS)} de {MIN_PLAYERS}
+        {t("pre.lineup.available", { available: Math.min(available, MIN_PLAYERS), total: MIN_PLAYERS })}
       </p>
       {missing > 0 ? (
         <p role="status" className="mt-2 text-sm font-semibold text-red">
-          Faltan {missing} {missing === 1 ? "jugador" : "jugadores"}: se{" "}
-          {missing === 1 ? "añade 1 novato" : `añaden ${missing} novatos`}
-          {lineman ? ` (${lineman.name}, Solitario 4+)` : ""}. Cuentan en el
-          valor del equipo
-          {added > 0 ? ` (+${formatMo(added)} M.O.)` : " (0 M.O.)"}.
+          {t(missing === 1 ? "pre.lineup.one" : "pre.lineup.many", { missing })}
+          {lineman ? ` (${lineman.name}, ${t("pre.lineup.loner")})` : ""}. {t("pre.lineup.counts")}
+          {added > 0 ? ` (+${formatMo(added)} ${t("acta.gold")})` : ` (0 ${t("acta.gold")})`}.
         </p>
       ) : (
-        <p className="mt-2 text-sm text-navy">Plantilla completa: sin novatos.</p>
+        <p className="mt-2 text-sm text-navy">{t("pre.lineup.full")}</p>
       )}
     </div>
   );
@@ -795,6 +780,7 @@ export function ActaPreMatchWizard({
   onDismiss,
   onFinish,
 }: ActaPreMatchWizardProps) {
+  const { t } = useI18n();
   const rivalSide: Side = viewerSide === "home" ? "away" : "home";
   // Step 4 (the toss) is done for MY side once my die is in and no shared
   // tie re-roll is pending — who receives is decided AFTER the wizard (S7.9).
@@ -816,14 +802,14 @@ export function ActaPreMatchWizard({
       ? [
           STEPS[0],
           STEPS[1],
-          { ...STEPS[2], next: `Avanzar a ${PRAYERS_STEP.name}` },
+          { ...STEPS[2], next: "pre.next.prayers" },
           PRAYERS_STEP,
           STEPS[3],
         ]
       : [...STEPS];
   const steps = [
     ...(lineup
-      ? [mistakes ? { ...PLAYERS_STEP, next: `Avanzar a ${MISTAKES_STEP.name}` } : PLAYERS_STEP]
+      ? [mistakes ? { ...PLAYERS_STEP, next: "pre.next.mistakes" } : PLAYERS_STEP]
       : []),
     ...(mistakes ? [MISTAKES_STEP] : []),
     ...coreSteps,
@@ -993,29 +979,29 @@ export function ActaPreMatchWizard({
   const myMistake = mistakes?.[viewerSide];
   const mistakeRoll = snapshot.mistakeRolls?.[viewerSide] ?? null;
   const canAdvance =
-    step.name === PLAYERS_STEP.name
+    step.id === PLAYERS_STEP.id
       ? true
-      : step.name === MISTAKES_STEP.name
+      : step.id === MISTAKES_STEP.id
         ? myMistake?.skip != null || mistakeRoll != null || mistakeRecorded != null
-      : step.name === "Los Hinchas"
+      : step.id === "fans"
       ? recordedFan
-      : step.name === "El Clima"
+      : step.id === "weather"
         ? recordedWeather
-        : step.name === "Incentivos"
+        : step.id === "inducements"
           ? !waitingForHigherValue
-          : step.name === PRAYERS_STEP.name
+          : step.id === PRAYERS_STEP.id
             ? prayersDone
             : recordedKick && !kickTie;
 
   const advance = () => {
     if (!canAdvance) return;
-    if (step.name === PLAYERS_STEP.name) {
+    if (step.id === PLAYERS_STEP.id) {
       onCommit({ step: "players", side: viewerSide });
     }
-    if (step.name === MISTAKES_STEP.name && myMistake?.skip != null) {
+    if (step.id === MISTAKES_STEP.id && myMistake?.skip != null) {
       onCommit({ step: "expensiveMistake", side: viewerSide, die: null });
     }
-    if (step.name === "Incentivos") {
+    if (step.id === "inducements") {
       onCommit({
         step: "inducements",
         side: viewerSide,
@@ -1036,30 +1022,29 @@ export function ActaPreMatchWizard({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Antes del partido"
+        aria-label={t("pre.title")}
         className="flex h-full w-full flex-col bg-panel"
       >
         <header className="flex items-start justify-between gap-4 border-b border-navy/15 px-5 py-4">
           <div>
             <p className="font-display text-xs font-bold uppercase tracking-[0.18em] text-red">
-              Secuencia oficial BB2025
+              {t("pre.sequence")}
             </p>
             <h2 className="font-display text-2xl font-bold text-navy">
-              Antes del partido
-            </h2>
+              {t("pre.title")}</h2>
           </div>
           <button type="button" className={BTN} onClick={onDismiss}>
-            Cerrar
+            {t("pre.close")}
           </button>
         </header>
 
         <ol
-          aria-label="Secuencia pre-partido"
+          aria-label={t("pre.sequenceAria")}
           className="flex divide-x divide-navy/15 border-b border-navy/15"
         >
           {steps.map((entry, index) => (
             <li
-              key={entry.name}
+              key={entry.id}
               aria-current={index === stepIndex ? "step" : undefined}
               className={`flex-1 px-3 py-2 font-display text-xs font-bold uppercase tracking-wide ${
                 index === stepIndex
@@ -1070,27 +1055,27 @@ export function ActaPreMatchWizard({
               }`}
             >
               {stepDone[index] ? "✓ " : ""}
-              {index + 1} · {entry.name}
+              {index + 1} · {t(`pre.step.${entry.id}`)}
             </li>
           ))}
         </ol>
 
         <section
           role="group"
-          aria-label={`Paso ${stepIndex + 1} · ${step.name}`}
+          aria-label={t("pre.stepAria", { step: stepIndex + 1, name: t(`pre.step.${step.id}`) })}
           className="flex-1 overflow-y-auto px-5 py-4"
         >
           <div className="border-l-2 border-red pl-3">
             <p className="font-display text-xs font-bold uppercase tracking-[0.16em] text-red">
-              Paso {stepIndex + 1} de {steps.length}
+              {t("pre.stepOf", { step: stepIndex + 1, total: steps.length })}
             </p>
             <h3 className="font-display text-lg font-bold text-navy">
-              {step.name}
+              {t(`pre.step.${step.id}`)}
             </h3>
-            <p className="text-sm text-ink">{STEP_DESCRIPTIONS[step.name]}</p>
+            <p className="text-sm text-ink">{t(`pre.desc.${step.id}`)}</p>
           </div>
 
-          {step.name === PLAYERS_STEP.name && lineup ? (
+          {step.id === PLAYERS_STEP.id && lineup ? (
             <LineupCheck
               teamLabel={nameOf(viewerSide)}
               available={lineup[viewerSide].available}
@@ -1098,18 +1083,18 @@ export function ActaPreMatchWizard({
             />
           ) : null}
 
-          {step.name === MISTAKES_STEP.name && myMistake ? (
+          {step.id === MISTAKES_STEP.id && myMistake ? (
             myMistake.skip != null ? (
               <p role="status" className="mt-3 border border-navy/20 px-4 py-3 text-sm text-navy">
                 {myMistake.skip === "first-match"
-                  ? "Es tu primer partido: todavía no hay error costoso."
-                  : `Tu tesorería (${formatMo(myMistake.treasury)} M.O.) está por debajo de 100.000 M.O.: no tiras.`}
+                  ? t("pre.mistake.first")
+                  : t("pre.mistake.below", { amount: formatMo(myMistake.treasury) })}
               </p>
             ) : (
               <DieCard
-                teamLabel={`Tu tirada · ${nameOf(viewerSide)}`}
+                teamLabel={t("pre.yourRoll", { team: nameOf(viewerSide) })}
                 value={mistakeRecorded ?? mistakeRoll?.roll ?? null}
-                dieLabel="Tirar 1D6"
+                dieLabel={t("pre.roll1d6")}
                 recorded={mistakeRecorded != null || mistakeRoll != null}
                 onRoll={() => {
                   const value = dice.d6();
@@ -1118,23 +1103,23 @@ export function ActaPreMatchWizard({
                 }}
                 totalLine={
                   mistakeRoll
-                    ? `${MISTAKE_OUTCOMES[mistakeRoll.outcome] ?? mistakeRoll.outcome} · ${
+                    ? `${t(`acta.kickoffOutcome.${mistakeRoll.outcome}`)} · ${
                         mistakeRoll.amountLost > 0
-                          ? `−${formatMo(mistakeRoll.amountLost)} M.O.`
-                          : "sin pérdida"
-                      } · Tesorería ${formatMo(mistakeRoll.treasuryBefore)} → ${formatMo(mistakeRoll.treasuryAfter)} M.O.`
-                    : `Tesorería ${formatMo(myMistake.treasury)} M.O.`
+                          ? `−${formatMo(mistakeRoll.amountLost)} ${t("acta.gold")}`
+                          : t("pre.mistake.noLoss")
+                      } · ${t("pre.treasuryChange", { before: formatMo(mistakeRoll.treasuryBefore), after: formatMo(mistakeRoll.treasuryAfter) })}`
+                    : t("pre.treasury", { amount: formatMo(myMistake.treasury) })
                 }
                 rivalLine={null}
               />
             )
           ) : null}
 
-          {step.name === "Los Hinchas" ? (
+          {step.id === "fans" ? (
             <DieCard
-              teamLabel={`Tu tirada · ${nameOf(viewerSide)}`}
+              teamLabel={t("pre.yourRoll", { team: nameOf(viewerSide) })}
               value={shownFan}
-              dieLabel="Tirar 1D3"
+              dieLabel={t("pre.roll1d3")}
               recorded={recordedFan}
               onRoll={() => {
                 const value = dice.d3();
@@ -1155,20 +1140,20 @@ export function ActaPreMatchWizard({
               rivalLine={
                 snapshot.fans[rivalSide] != null ? (
                   <p className="mt-2 text-sm text-ink">
-                    Afición rival · {nameOf(rivalSide)}:{" "}
-                    {snapshot.fans[rivalSide]!.total} · Confirmado
+                    {t("pre.rivalFans")} · {nameOf(rivalSide)}:{" "}
+                    {snapshot.fans[rivalSide]!.total} · {t("pre.confirmed")}
                   </p>
                 ) : null
               }
             />
           ) : null}
 
-          {step.name === "El Clima" ? (
+          {step.id === "weather" ? (
             <>
               <DieCard
-                teamLabel={`Tu tirada · ${nameOf(viewerSide)}`}
+                teamLabel={t("pre.yourRoll", { team: nameOf(viewerSide) })}
                 value={shownWeather}
-                dieLabel="Tirar 1D6"
+                dieLabel={t("pre.roll1d6")}
                 recorded={recordedWeather}
                 onRoll={() => {
                   const value = dice.d6();
@@ -1177,14 +1162,13 @@ export function ActaPreMatchWizard({
                 }}
                 totalLine={
                   weatherSum != null
-                    ? `2D6 = ${weatherSum} · ${weatherFromRoll(weatherSum).label}`
-                    : "2D6 = ? · falta el dado rival"
+                    ? `2D6 = ${weatherSum} · ${weatherLabel(weatherFromRoll(weatherSum).kind, t)}`
+                    : t("pre.weather.waiting")
                 }
                 rivalLine={
                   rivalWeatherDie != null ? (
                     <p className="mt-2 text-sm text-ink">
-                      Tirada rival · {nameOf(rivalSide)}: {rivalWeatherDie} ·
-                      Confirmado
+                      {t("pre.rivalRoll")} · {nameOf(rivalSide)}: {rivalWeatherDie} · {t("pre.confirmed")}
                     </p>
                   ) : null
                 }
@@ -1192,10 +1176,10 @@ export function ActaPreMatchWizard({
               {weatherSum != null ? (
                 <div className="mt-3 border border-red bg-red px-4 py-3 text-white">
                   <p className="font-display text-xs font-bold uppercase tracking-[0.16em]">
-                    Resolución oficial 2D6
+                    {t("pre.weather.resolution")}
                   </p>
                   <p className="font-display text-xl font-bold">
-                    2D6 = {weatherSum} · {weatherFromRoll(weatherSum).label}
+                    2D6 = {weatherSum} · {weatherLabel(weatherFromRoll(weatherSum).kind, t)}
                   </p>
                 </div>
               ) : null}
@@ -1203,11 +1187,11 @@ export function ActaPreMatchWizard({
             </>
           ) : null}
 
-          {step.name === "Incentivos" ? (
+          {step.id === "inducements" ? (
             <>
               <div
                 role="group"
-                aria-label={`Incentivos ${nameOf(viewerSide)}`}
+                aria-label={`${t("pre.step.inducements")} ${nameOf(viewerSide)}`}
                 className="mt-3"
               >
                 {/* S8 · §D money panel (design A′): disponible/gastado/
@@ -1219,21 +1203,19 @@ export function ActaPreMatchWizard({
                 />
                 {waitingForHigherValue ? (
                   <p className="mt-2 text-xs font-bold text-red">
-                    Esperando a que {nameOf(rivalSide)} confirme sus incentivos:
-                    su gasto se suma a tu dinero.
+                    {t("pre.waitingInducements", { team: nameOf(rivalSide) })}
                   </p>
                 ) : null}
                 {funds.kind === "menor" ? (
                   <p className="mt-2 text-xs text-ink">
-                    Lo que no gaste se pierde. Si el VE es igual, ninguno gasta
-                    de su Tesorería.
+                    {t("pre.useOrLose")}
                   </p>
                 ) : funds.kind === "empate" ? (
                   <p className="mt-2 text-xs text-ink">
-                    Si el VE es igual, ninguno gasta de su Tesorería.
+                    {t("pre.equalTv")}
                   </p>
                 ) : null}
-                {/* Team chips: LOCAL/VISITANTE + TU EQUIPO + VE comparison. */}
+                {/* Team chips: LOCAL/VISITANTE + {t("pre.yourTeam")} + VE comparison. */}
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {(["home", "away"] as const).map((side) => (
                     <div
@@ -1242,11 +1224,11 @@ export function ActaPreMatchWizard({
                     >
                       <p className="flex flex-wrap items-center gap-1">
                         <span className="bg-navy px-1.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-wide text-white">
-                          {side === "home" ? "LOCAL" : "VISITANTE"}
+                          {t(side === "home" ? "pre.home" : "pre.away")}
                         </span>
                         {side === viewerSide ? (
                           <span className="bg-red px-1.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-wide text-white">
-                            TU EQUIPO
+                            {t("pre.yourTeam")}
                           </span>
                         ) : null}
                         <span className="font-display text-sm font-bold text-navy">
@@ -1254,25 +1236,23 @@ export function ActaPreMatchWizard({
                         </span>
                       </p>
                       <p className="mt-1 text-xs text-ink">
-                        VE {formatMo(finance[side].value)}
+                        {t("pre.tv")} {formatMo(finance[side].value)}
                         {mayorSide === side
-                          ? " (mayor VE)"
+                          ? ` (${t("pre.higherTv")})`
                           : mayorSide != null
-                            ? " (menor VE)"
+                            ? ` (${t("pre.lowerTv")})`
                             : ""}
                       </p>
                       {mayorSide === side ? (
                         <p className="mt-1 text-xs text-ink/70">
-                          Tesorería {formatMo(finance[side].treasury)} M.O. ·
-                          Gastado {formatMo(committedOf(side))} M.O. ·
-                          Disponible{" "}
+                          {t("pre.treasury", { amount: formatMo(finance[side].treasury) })} · {t("pre.money.spent")} {formatMo(committedOf(side))} {t("acta.gold")} · {t("pre.money.available")}{" "}
                           {formatMo(
                             Math.max(
                               0,
                               finance[side].treasury - committedOf(side),
                             ),
                           )}{" "}
-                          M.O.
+                          {t("acta.gold")}
                         </p>
                       ) : null}
                     </div>
@@ -1280,14 +1260,13 @@ export function ActaPreMatchWizard({
                 </div>
                 {cart[viewerSide].length > 0 ? (
                   <p className="mt-3 text-sm text-ink">
-                    {`Carrito actual (${cart[viewerSide].reduce(
-                      (total, item) => total + item.count,
-                      0,
-                    )} artículos): ${cart[viewerSide]
-                      .map((item) => `${displayNameOf(item.id)} ×${item.count}`)
-                      .join(" · ")} = ${formatMo(
-                      standardCartCost(cart[viewerSide]),
-                    )} M.O.`}
+                    {t("pre.cart", {
+                      count: cart[viewerSide].reduce((total, item) => total + item.count, 0),
+                      items: cart[viewerSide]
+                        .map((item) => `${displayNameOf(item.id)} ×${item.count}`)
+                        .join(" · "),
+                      total: formatMo(standardCartCost(cart[viewerSide])),
+                    })}
                   </p>
                 ) : null}
                 {/* Design A′: 01-04 by section, then 05 · Star Players and
@@ -1297,16 +1276,16 @@ export function ActaPreMatchWizard({
                     <Fragment key={category.id}>
                       <div
                         role="group"
-                        aria-label="05 · Star Players"
+                        aria-label={t("pre.star.section")}
                         className="mt-4"
                       >
                         <SectionHeader
                           num="05"
-                          title="STAR PLAYERS"
-                          chip="MÁX. 2"
+                          title={t("pre.star.title")}
+                          chip={t("pre.star.max")}
                         />
                         <p className="px-3 py-1 text-xs text-ink/70">
-                          Jugadores Estrella · 0-2 por partido
+                          {t("pre.star.note")}
                         </p>
                         {STAR_PLAYERS.map((star) => {
                           const inCart = cart[viewerSide].some(
@@ -1328,8 +1307,7 @@ export function ActaPreMatchWizard({
                           );
                         })}
                         <p className="px-3 py-2 text-xs text-ink/70">
-                          Datos oficiales Blood Bowl Season 3 · máx. 2 por
-                          partido
+                          {t("pre.star.official")}
                         </p>
                       </div>
                       {/* The reserved dynamic-cost entry: NOT purchasable. */}
@@ -1341,20 +1319,20 @@ export function ActaPreMatchWizard({
                         <SectionHeader
                           num={category.num}
                           title={category.title}
-                          chip={category.optionsLabel ?? "0-3 permitidos"}
+                          chip={category.optionsLabel ?? t("pre.permitted")}
                         />
                         <div className="flex flex-wrap items-center gap-3 border border-navy/15 bg-white px-4 py-2 opacity-50">
                           <span className="flex-1 text-sm text-ink">
-                            Mercenarios de Alquiler
+                            {t("pre.merc.name")}
                           </span>
                           <span className="text-xs text-ink/60">
-                            0-3 permitidos
+                            {t("pre.permitted")}
                           </span>
                           <span className="bg-red px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wide text-white">
-                            EN DESARROLLO
+                            {t("pre.merc.wip")}
                           </span>
                           <span className="w-full text-xs text-ink/70">
-                            Precio dinámico · no disponible todavía
+                            {t("pre.merc.price")}
                           </span>
                         </div>
                       </div>
@@ -1371,11 +1349,9 @@ export function ActaPreMatchWizard({
                         title={category.title}
                         chip={
                           category.optionsLabel ??
-                          `${
-                            listInducements().filter(
+                          t("pre.options", { count: listInducements().filter(
                               (entry) => entry.category === category.id,
-                            ).length
-                          } OPCIONES`
+                            ).length })
                         }
                       />
                       <div className="border border-navy/15 bg-white">
@@ -1404,19 +1380,19 @@ export function ActaPreMatchWizard({
                                   ) : null}
                                 </span>
                                 <span className="font-display text-sm font-bold text-navy">
-                                  {formatMo(entry.price)} M.O.
+                                  {formatMo(entry.price)} {t("acta.gold")}
                                 </span>
                                 <span className="text-xs text-ink/60">
-                                  máx. {entry.max}
+                                  {t("pre.max", { max: entry.max })}
                                 </span>
                                 {!eligible ? (
                                   <span className="bg-red px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wide text-white">
-                                    No elegible
+                                    {t("pre.notEligible")}
                                   </span>
                                 ) : null}
                                 <button
                                   type="button"
-                                  aria-label={`Añadir ${entry.displayName}`}
+                                  aria-label={t("pre.add", { name: entry.displayName })}
                                   className={BTN}
                                   disabled={
                                     count >= entry.max ||
@@ -1429,7 +1405,7 @@ export function ActaPreMatchWizard({
                                 </button>
                                 <button
                                   type="button"
-                                  aria-label={`Quitar ${entry.displayName}`}
+                                  aria-label={t("pre.remove", { name: entry.displayName })}
                                   className={BTN}
                                   disabled={count <= 0}
                                   onClick={() => bumpCart(entry.id, -1)}
@@ -1438,7 +1414,7 @@ export function ActaPreMatchWizard({
                                 </button>
                                 {!eligible ? (
                                   <span className="w-full text-xs text-red">
-                                    {eligibilityReason(entry)}
+                                    {eligibilityReason(entry, t)}
                                   </span>
                                 ) : null}
                               </div>
@@ -1451,33 +1427,31 @@ export function ActaPreMatchWizard({
               </div>
               {snapshot.inducementsDone[rivalSide] ? (
                 <p className="mt-2 text-sm text-ink">
-                  Incentivos rival · {nameOf(rivalSide)}:{" "}
+                  {t("pre.rivalInducements")} · {nameOf(rivalSide)}:{" "}
                   {snapshot.inducements[rivalSide].length === 0
-                    ? "Ninguno"
+                    ? t("pre.none")
                     : snapshot.inducements[rivalSide]
                         .map(
                           (item) =>
                             `${displayNameOf(item.id)} ×${item.count}`,
                         )
                         .join(", ")}{" "}
-                  · Confirmado
+                  · {t("pre.confirmed")}
                 </p>
               ) : null}
             </>
           ) : null}
 
-          {step.name === PRAYERS_STEP.name ? (
+          {step.id === PRAYERS_STEP.id ? (
             <div
               role="group"
-              aria-label={`Plegarias a Nuffle ${nameOf(viewerSide)}`}
+              aria-label={`${t("pre.step.prayers")} ${nameOf(viewerSide)}`}
               className="mt-3"
             >
               {Array.from({ length: prayerSlots }, (_, index) => (
                 <PrayerManualCard
                   key={index}
-                  label={`Plegaria ${index + 1} de ${prayerSlots} · ${nameOf(
-                    viewerSide,
-                  )}`}
+                  label={t("pre.prayer.slot", { n: index + 1, total: prayerSlots, team: nameOf(viewerSide) })}
                   value={prayerResults[viewerSide][index] ?? null}
                   taken={acceptedRolls}
                   d16={dice.d16 ?? rollD16}
@@ -1501,11 +1475,11 @@ export function ActaPreMatchWizard({
             </div>
           ) : null}
 
-          {step.name === "Equipo pateador" ? (
+          {step.id === "kicking" ? (
             <DieCard
-              teamLabel={`Tu tirada · ${nameOf(viewerSide)}`}
+              teamLabel={t("pre.yourRoll", { team: nameOf(viewerSide) })}
               value={shownKick}
-              dieLabel="Tirar 1D6"
+              dieLabel={t("pre.roll1d6")}
               recorded={recordedKick}
               onRoll={() => {
                 const value = dice.d6();
@@ -1514,23 +1488,23 @@ export function ActaPreMatchWizard({
               }}
               totalLine={
                 kickTie
-                  ? `Empate: 🎲${snapshot.kickDice.home} — repetir tirada`
+                  ? t("pre.tie", { die: snapshot.kickDice.home! })
                   : kickWinner != null
-                    ? `Gana ${nameOf(kickWinner)}`
-                    : "1D6 enfrentado · pendiente"
+                    ? t("pre.wins", { team: nameOf(kickWinner) })
+                    : t("pre.rollOffPending")
               }
               rivalLine={
                 snapshot.kickDice[rivalSide] != null ? (
                   <p className="mt-2 text-sm text-ink">
-                    Tirada rival · {nameOf(rivalSide)}:{" "}
-                    {snapshot.kickDice[rivalSide]} · Confirmado
-                  </p>
+                    {t("pre.rivalRoll")} · {nameOf(rivalSide)}:{" "}
+                    {snapshot.kickDice[rivalSide]} · {t("pre.confirmed")}
+                </p>
                 ) : null
               }
             />
           ) : null}
 
-          {step.name === "Equipo pateador" && kickTie ? (
+          {step.id === "kicking" && kickTie ? (
             <button
               type="button"
               className={`${BTN} mt-3`}
@@ -1539,33 +1513,29 @@ export function ActaPreMatchWizard({
                 onCommit({ step: "kickTie" });
               }}
             >
-              Repetir tirada
+              {t("pre.reroll")}
             </button>
           ) : null}
 
-          {step.name === "Equipo pateador" && snapshot.kicking != null ? (
+          {step.id === "kicking" && snapshot.kicking != null ? (
             <p className="mt-3 text-sm font-semibold text-navy">
-              Sorteo resuelto — quién recibe se decide fuera del wizard
+              {t("pre.tossDone")}
             </p>
           ) : null}
         </section>
 
         {lineup ? null : (
           <p className="border-t border-navy/10 px-5 py-2 text-xs text-ink">
-            Sustitutos: solo en liga — no aplica en esta demo
+            {t("pre.noJourneymen")}
           </p>
         )}
 
         {/* S7: forward-only — once a step is behind you, there is no way back. */}
         <footer className="flex items-center justify-between gap-3 border-t border-navy/15 px-5 py-4">
           <p className="flex-1 text-center text-xs text-ink">
-            {step.name === "Incentivos"
-              ? `Paso ${stepIndex + 1} de ${
-                  steps.length
-                } · Gastado ${formatMo(spent)} M.O. · Disponible ${formatMo(
-                  funds.restante,
-                )} M.O.`
-              : `Paso ${stepIndex + 1} de ${steps.length}`}
+            {step.id === "inducements"
+              ? t("pre.footerMoney", { step: stepIndex + 1, total: steps.length, spent: formatMo(spent), left: formatMo(funds.restante) })
+              : t("pre.stepOf", { step: stepIndex + 1, total: steps.length })}
           </p>
           <button
             type="button"
@@ -1573,7 +1543,7 @@ export function ActaPreMatchWizard({
             disabled={!canAdvance}
             onClick={advance}
           >
-            {step.next}
+            {t(step.next)}
           </button>
         </footer>
       </div>
@@ -1591,13 +1561,14 @@ export function ActaPreMatchReport({
   awayName: string;
   snapshot: ActaPreMatchSnapshot;
 }) {
+  const { t } = useI18n();
   const nameOf = (side: Side) => (side === "home" ? homeName : awayName);
   const lines: ReactNode[] = [];
   if (snapshot.weather != null) {
     lines.push(
       <p key="weather" className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
-        Clima: 2D6 = {snapshot.weather.roll} ·{" "}
-        {weatherFromRoll(snapshot.weather.roll).label}
+        {t("pre.weather")}: 2D6 = {snapshot.weather.roll} ·{" "}
+        {weatherLabel(weatherFromRoll(snapshot.weather.roll).kind, t)}
       </p>,
     );
   }
@@ -1606,10 +1577,10 @@ export function ActaPreMatchReport({
     if (mistake != null) {
       lines.push(
         <p key={`mistake-${side}`} className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
-          Error costoso — {nameOf(side)}: 🎲{mistake.roll} ·{" "}
-          {MISTAKE_OUTCOMES[mistake.outcome] ?? mistake.outcome}
+          {t("pre.report.mistake")} — {nameOf(side)}: 🎲{mistake.roll} ·{" "}
+          {t(`acta.kickoffOutcome.${mistake.outcome}`)}
           {mistake.amountLost > 0
-            ? ` · Tesorería ${formatMo(mistake.treasuryBefore)} → ${formatMo(mistake.treasuryAfter)} M.O.`
+            ? ` · ${t("pre.treasuryChange", { before: formatMo(mistake.treasuryBefore), after: formatMo(mistake.treasuryAfter) })}`
             : ""}
         </p>,
       );
@@ -1620,7 +1591,7 @@ export function ActaPreMatchReport({
     if (fan != null) {
       lines.push(
         <p key={`fan-${side}`} className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
-          Afición — {nameOf(side)}: {fan.base} + 🎲{fan.dice} = {fan.total}
+          {t("pre.fans")} — {nameOf(side)}: {fan.base} + 🎲{fan.dice} = {fan.total}
         </p>,
       );
     }
@@ -1630,13 +1601,13 @@ export function ActaPreMatchReport({
     const items = snapshot.inducements[side];
     const joined =
       items.length === 0
-        ? "Ninguno"
+        ? t("pre.none")
         : items
             .map((item) => `${displayNameOf(item.id)} ×${item.count}`)
             .join(", ");
     lines.push(
       <p key={`ind-${side}`} className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
-        Incentivos — {nameOf(side)}: {joined}
+        {t("pre.step.inducements")} — {nameOf(side)}: {joined}
       </p>,
     );
   }
@@ -1647,7 +1618,7 @@ export function ActaPreMatchReport({
     if (rolls.length === 0) continue;
     lines.push(
       <p key={`prayers-${side}`} className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
-        Plegarias — {nameOf(side)}: {rolls.map(prayerLabel).join(", ")}
+        {t("pre.prayers")} — {nameOf(side)}: {rolls.map((roll) => prayerLabel(roll, t)).join(", ")}
       </p>,
     );
   }
@@ -1664,33 +1635,32 @@ export function ActaPreMatchReport({
   if (kickTie) {
     lines.push(
       <p key="kick" className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
-        Sorteo: empate 🎲{snapshot.kickDice.home} — repetir tirada
+        {t("pre.report.tie", { die: snapshot.kickDice.home! })}
       </p>,
     );
   } else if (kickWinner != null) {
     lines.push(
       <p key="kick" className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
-        Sorteo: 🎲{snapshot.kickDice.home} vs 🎲{snapshot.kickDice.away} — gana{" "}
-        {nameOf(kickWinner)}
+        {t("pre.report.won", { home: snapshot.kickDice.home!, away: snapshot.kickDice.away!, team: nameOf(kickWinner) })}
       </p>,
     );
   }
   if (snapshot.kicking != null) {
     lines.push(
       <p key="kicking" className="text-sm text-navy nocturno:rounded-xl nocturno:border nocturno:border-border nocturno:bg-fill-hover nocturno:px-3 nocturno:py-2.5 nocturno:text-ink">
-        Recibe: {nameOf(snapshot.kicking === "home" ? "away" : "home")}
+        {t("pre.receives", { team: nameOf(snapshot.kicking === "home" ? "away" : "home") })}
       </p>,
     );
   }
   return (
     <div
       role="region"
-      aria-label="Lo que ha sucedido"
+      aria-label={t("pre.report.title")}
       className="mt-4 border-t border-navy/15 pt-3 nocturno:flex nocturno:flex-col nocturno:gap-2 nocturno:border-border nocturno:pt-4"
     >
-      <h3 className="font-semibold text-navy nocturno:font-display nocturno:text-lg nocturno:font-normal nocturno:uppercase nocturno:tracking-wide nocturno:text-ink">Lo que ha sucedido</h3>
+      <h3 className="font-semibold text-navy nocturno:font-display nocturno:text-lg nocturno:font-normal nocturno:uppercase nocturno:tracking-wide nocturno:text-ink">{t("pre.report.title")}</h3>
       {lines.length === 0 ? (
-        <p className="text-sm text-navy">Aún no hay nada confirmado.</p>
+        <p className="text-sm text-navy">{t("pre.report.empty")}</p>
       ) : (
         lines
       )}
@@ -1713,6 +1683,7 @@ export function ActaPreMatchSummary({
   awayName: string;
   snapshot: ActaPreMatchSnapshot;
 }) {
+  const { t } = useI18n();
   const nameOf = (side: Side) => (side === "home" ? homeName : awayName);
   const fanCell = (side: Side) => {
     const fan = snapshot.fans[side];
@@ -1720,14 +1691,14 @@ export function ActaPreMatchSummary({
   };
   const cartLines = (side: Side) => {
     const items = snapshot.inducements[side];
-    if (items.length === 0) return ["Ninguno"];
+    if (items.length === 0) return [t("pre.none")];
     return items.map((item) => {
       // Star lines render by name with their fixed price (S8/U9).
       const price =
         getStarPlayer(item.id)?.costGp ?? getInducement(item.id)?.price;
       return price == null
         ? `${displayNameOf(item.id)} ×${item.count}`
-        : `${displayNameOf(item.id)} ×${item.count} — ${formatMo(price)} M.O.`;
+        : `${displayNameOf(item.id)} ×${item.count} — ${formatMo(price)} ${t("acta.gold")}`;
     });
   };
   const kickBoth =
@@ -1744,7 +1715,7 @@ export function ActaPreMatchSummary({
   // without prayers the grouped display stays byte-identical.
   const prayerCells = (side: Side) => {
     const rolls = snapshot.prayerRolls?.[side] ?? [];
-    return rolls.length === 0 ? ["—"] : rolls.map(prayerLabel);
+    return rolls.length === 0 ? ["—"] : rolls.map((roll) => prayerLabel(roll, t));
   };
   const anyPrayers = (["home", "away"] as const).some(
     (side) => (snapshot.prayerRolls?.[side] ?? []).length > 0,
@@ -1752,17 +1723,17 @@ export function ActaPreMatchSummary({
   return (
     <div
       role="region"
-      aria-label="Lo que ha sucedido"
+      aria-label={t("pre.report.title")}
       className="mt-4 border-t border-navy/15 pt-3 nocturno:flex nocturno:flex-col nocturno:gap-2 nocturno:border-border nocturno:pt-4"
     >
-      <h3 className="font-semibold text-navy nocturno:font-display nocturno:text-lg nocturno:font-normal nocturno:uppercase nocturno:tracking-wide nocturno:text-ink">Lo que ha sucedido</h3>
+      <h3 className="font-semibold text-navy nocturno:font-display nocturno:text-lg nocturno:font-normal nocturno:uppercase nocturno:tracking-wide nocturno:text-ink">{t("pre.report.title")}</h3>
       <table
-        aria-label="Resumen pre-partido"
+        aria-label={t("pre.summary")}
         className="mt-2 w-full border-collapse text-left text-xs text-ink"
       >
         <thead>
           <tr className="border-b border-navy/20 nocturno:border-border nocturno:text-slate font-display uppercase tracking-wide text-navy">
-            <th className="py-1 nocturno:py-2 pr-2 font-bold">Fase</th>
+            <th className="py-1 nocturno:py-2 pr-2 font-bold">{t("pre.phase")}</th>
             <th className="py-1 nocturno:py-2 pr-2 font-bold">{homeName}</th>
             <th className="py-1 nocturno:py-2 font-bold">{awayName}</th>
           </tr>
@@ -1773,7 +1744,7 @@ export function ActaPreMatchSummary({
               scope="row"
               className="py-1 pr-2 nocturno:py-2 font-display font-bold text-navy"
             >
-              Afición
+              {t("pre.fans")}
             </th>
             <td className="py-1 nocturno:py-2 pr-2">{fanCell("home")}</td>
             <td className="py-1 nocturno:py-2">{fanCell("away")}</td>
@@ -1783,13 +1754,13 @@ export function ActaPreMatchSummary({
               scope="row"
               className="py-1 pr-2 nocturno:py-2 font-display font-bold text-navy"
             >
-              Clima
+              {t("pre.weather")}
             </th>
             <td className="py-1 nocturno:py-2" colSpan={2}>
               {snapshot.weather == null
                 ? "—"
                 : `2D6 = ${snapshot.weather.roll} · ${
-                    weatherFromRoll(snapshot.weather.roll).label
+                    weatherLabel(weatherFromRoll(snapshot.weather.roll).kind, t)
                   }`}
             </td>
           </tr>
@@ -1798,7 +1769,7 @@ export function ActaPreMatchSummary({
               scope="row"
               className="py-1 pr-2 nocturno:py-2 font-display font-bold text-navy"
             >
-              Incentivos
+              {t("pre.step.inducements")}
             </th>
             <td className="py-1 nocturno:py-2 pr-2">
               {cartLines("home").map((line) => (
@@ -1817,7 +1788,7 @@ export function ActaPreMatchSummary({
                 scope="row"
                 className="py-1 pr-2 nocturno:py-2 font-display font-bold text-navy"
               >
-                Plegarias
+                {t("pre.prayers")}
               </th>
               <td className="py-1 nocturno:py-2 pr-2">
                 {prayerCells("home").map((line) => (
@@ -1833,8 +1804,7 @@ export function ActaPreMatchSummary({
           ) : null}
           <tr className="border-b border-navy/10 nocturno:border-border">
             <td className="py-1 text-xs text-ink/70" colSpan={3}>
-              Caja menor: diferencia de VAE + gasto rival en incentivos (máx.
-              +50.000 M.O. de tesorería).
+              {t("acta.header.pettyCash")}.
             </td>
           </tr>
           <tr>
@@ -1842,7 +1812,7 @@ export function ActaPreMatchSummary({
               scope="row"
               className="py-1 pr-2 nocturno:py-2 font-display font-bold text-navy"
             >
-              Sorteo
+              {t("pre.rollOff")}
             </th>
             <td className="py-1 nocturno:py-2 pr-2">🎲{snapshot.kickDice.home ?? "—"}</td>
             <td className="py-1 nocturno:py-2">🎲{snapshot.kickDice.away ?? "—"}</td>
@@ -1850,17 +1820,19 @@ export function ActaPreMatchSummary({
         </tbody>
       </table>
       <p className="mt-2 text-sm font-semibold text-navy">
-        Sorteo: 🎲{snapshot.kickDice.home ?? "?"} vs 🎲
-        {snapshot.kickDice.away ?? "?"} —{" "}
-        {kickTie
-          ? "empate (repetir tirada)"
-          : kickWinner != null
-            ? `gana ${nameOf(kickWinner)}`
-            : "pendiente"}
+        {t("pre.summaryToss", {
+          home: snapshot.kickDice.home ?? "?",
+          away: snapshot.kickDice.away ?? "?",
+          outcome: kickTie
+            ? t("pre.tossTie")
+            : kickWinner != null
+              ? t("pre.tossWinner", { team: nameOf(kickWinner) })
+              : t("pre.pendingLower"),
+        })}
       </p>
       {snapshot.kicking != null ? (
         <p className="text-sm font-semibold text-navy">
-          Recibe: {nameOf(snapshot.kicking === "home" ? "away" : "home")}
+          {t("pre.receives", { team: nameOf(snapshot.kicking === "home" ? "away" : "home") })}
         </p>
       ) : null}
     </div>
@@ -1883,19 +1855,20 @@ export function ActaReceiverPicker({
   awayName: string;
   onCommit: ActaPreMatchCaptureProps["onCommit"];
 }) {
+  const { t } = useI18n();
   const [receiver, setReceiver] = useState<Side | null>(null);
   const nameOf = (side: Side) => (side === "home" ? homeName : awayName);
   return (
     <div
       role="group"
-      aria-label="¿Quién recibe el balón?"
+      aria-label={t("pre.whoReceives")}
       className="mt-3 border border-red/40 px-4 py-4 nocturno:rounded-2xl nocturno:bg-error-fill"
     >
       <p className="font-display text-sm font-bold uppercase tracking-[0.16em] text-red">
-        ¿Quién recibe el balón?
+        {t("pre.whoReceives")}
       </p>
       <p className="mt-1 text-xs text-ink">
-        Ganaste el sorteo: elige el equipo que recibe el balón.
+        {t("pre.youWon")}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {(["home", "away"] as const).map((side) => (
@@ -1914,7 +1887,7 @@ export function ActaReceiverPicker({
               checked={receiver === side}
               onChange={() => setReceiver(side)}
             />
-            Recibe {nameOf(side)}
+            {t("pre.receivesOption", { team: nameOf(side) })}
           </label>
         ))}
       </div>
@@ -1930,8 +1903,8 @@ export function ActaReceiverPicker({
           });
         }}
       >
-        Aceptar
-      </button>
+        {t("pre.accept")}
+            </button>
     </div>
   );
 }
@@ -1940,7 +1913,7 @@ export function ActaReceiverPicker({
  * The acta's opening section — THREE states derived from the capture itself
  * (S7.3–S7.5, no new state flags; `sideCompleteOf` is the only gate):
  * - `!mine` — the current report + «Completar/Editar» trigger (wizard modal).
- * - `mine && !theirs` (S7.4) — «Esperando al contrincante…»; my finished
+ * - `mine && !theirs` (S7.4) — «{t("pre.waiting")}»; my finished
  *   sequence is CLOSED (S7.3: no edit trigger).
  * - `mine && theirs` (S7.5) — the final grouped display; no edit trigger.
  *   Plus S7.9: while the toss winner has not picked who receives, the winner
@@ -1955,6 +1928,7 @@ export interface ActaPreMatchSectionProps extends ActaPreMatchCaptureProps {
 }
 
 export function ActaPreMatchSection(props: ActaPreMatchSectionProps) {
+  const { t } = useI18n();
   const [internalOpen, setInternalOpen] = useState(false);
   const controlled = props.open !== undefined;
   const open = props.open ?? internalOpen;
@@ -1986,14 +1960,14 @@ export function ActaPreMatchSection(props: ActaPreMatchSectionProps) {
     snapshot.kicking != null;
   return (
     <section
-      aria-label="Antes del partido"
+      aria-label={t("pre.title")}
       className="mt-4 border border-navy/20 bg-white p-4 nocturno:rounded-2xl nocturno:border-border nocturno:bg-panel nocturno:p-5"
     >
-      <h2 className="text-lg font-bold text-navy nocturno:font-display nocturno:text-[22px] nocturno:font-normal nocturno:uppercase nocturno:tracking-wide nocturno:text-ink">Antes del partido</h2>
+      <h2 className="text-lg font-bold text-navy nocturno:font-display nocturno:text-[22px] nocturno:font-normal nocturno:uppercase nocturno:tracking-wide nocturno:text-ink">{t("pre.title")}</h2>
       {!mine ? (
         <>
           <p className="text-sm text-navy nocturno:text-slate">
-            Solo rellenas tu parte; el acta informa de lo que ha sucedido.
+            {t("pre.yourPart")}
           </p>
           <button
             type="button"
@@ -2001,8 +1975,8 @@ export function ActaPreMatchSection(props: ActaPreMatchSectionProps) {
             onClick={() => setOpen(true)}
           >
             {hasCapture
-              ? "Editar secuencia pre-partido"
-              : "Completar secuencia pre-partido"}
+              ? t("pre.edit")
+              : t("pre.complete")}
           </button>
           <ActaPreMatchReport
             homeName={props.homeName}
@@ -2014,11 +1988,11 @@ export function ActaPreMatchSection(props: ActaPreMatchSectionProps) {
         /* S7.4 — my sequence is finished and closed (S7.3): wait for the rival. */
         <div role="status" className="mt-3 border border-navy/20 px-4 py-6 nocturno:rounded-2xl nocturno:border-border nocturno:bg-background">
           <p className="font-display text-xl font-bold uppercase tracking-[0.16em] text-red">
-            Esperando al contrincante…
+            {t("pre.waiting")}
           </p>
-          <p className="mt-3 text-sm text-ink">Contrincante: {nameOf(rivalSide)}</p>
+          <p className="mt-3 text-sm text-ink">{t("pre.opponent", { team: nameOf(rivalSide) })}</p>
           <p className="mt-1 text-sm text-ink">
-            Su secuencia pre-partido todavía no está completa.
+            {t("pre.theirsIncomplete")}
           </p>
         </div>
       ) : (
@@ -2037,8 +2011,7 @@ export function ActaPreMatchSection(props: ActaPreMatchSectionProps) {
                 role="status"
                 className="mt-3 border border-navy/20 px-4 py-3 text-sm text-navy nocturno:rounded-xl nocturno:border-border nocturno:bg-background"
               >
-                Esperando a que {nameOf(kickWinner)} decida quién recibe el
-                balón.
+                {t("pre.waitingReceiver", { team: nameOf(kickWinner) })}
               </p>
             )
           ) : null}
