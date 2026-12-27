@@ -472,3 +472,11 @@
 }
 .dice-roll { animation: dice-roll 0.6s ease-in-out; }
 .dice-reveal { animation: dice-reveal 0.4s ease-out 0.35s both; }
+
+/* Keyboard focus: a navy ring inside a panel-coloured halo, so one of the two
+ * always stands out, on the navy header as on the light page. */
+:focus-visible {
+  outline: 2px solid var(--color-navy);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-panel);
+}
