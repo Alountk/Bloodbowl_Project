@@ -4,6 +4,5 @@
 - [ ] T0 Check pre-match rules R0-R13 against the rulebook.
 - [ ] T2 Mappings with table-driven tests.
 - [ ] T3 Guided pre-match.
-- [ ] T4 Kick-off command and screen; amend MVT-6.
-- [ ] T5 Concession and journeyman hire.
+- [x] T5 Concession and journeyman hire (MFV-6, MFV-7).
 - [ ] T6 Switch the default. Remove the previous flow in its own change.

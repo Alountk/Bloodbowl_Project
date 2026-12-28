@@ -44,3 +44,20 @@ command with 409 and roll at `begin` as before.
 On a version 2 match each coach MUST be able to record, once, that they checked
 their line-up. The rival side gets 403, a finished league or a version 1 match
 409. It MUST NOT block `begin`.
+
+### Requirement: MFV-6 · Concession on the new screen
+
+The new screen MUST offer the same concession controls and commands as the
+previous one. A conceded match without a report MUST be closed through the
+previous screen's resolution wizard, because its fixture already has a result.
+
+#### Scenario: the rival accepts
+- GIVEN a live match with a pending concession
+- WHEN the other coach accepts it
+- THEN the resolution wizard opens
+
+### Requirement: MFV-7 · Journeyman hire on the new screen
+
+Once the match is reported, the new screen MUST let each coach hire or release
+their own remaining journeymen with the existing command. A viewer without a
+side MUST NOT see the step.

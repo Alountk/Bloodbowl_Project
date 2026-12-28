@@ -12,11 +12,8 @@ the Blood Bowl 2025 rulebook, with a per-match way back.
    to timeline.
 3. Guided pre-match: journeymen, expensive mistakes, fans, weather, inducements,
    prayers, kick toss.
-4. Kick-off event, with a server command. This changes MVT-6 in
-   `openspec/specs/match-view/spec.md`, which currently forbids kick-off rows in
-   the production feed.
-5. Concession and post-match journeyman hire in the new screen.
-6. Switch the default, then remove the previous flow separately.
+4. Concession and post-match journeyman hire in the new screen.
+5. Switch the default, then remove the previous flow separately.
 
 ## Rollback
 
@@ -25,4 +22,5 @@ one. See `docs/match-flow-v2.md`.
 
 ## Out of scope
 
-The spectator view and matches reported by hand.
+The spectator view and matches reported by hand. The initial kick-off event is
+resolved outside the app, so MVT-6 stays as it is.

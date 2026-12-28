@@ -898,3 +898,119 @@ describe("MatchViewV2 — real pre-match", () => {
     await waitFor(() => expect(postBody(fetchMock, LIVE_URL)).toEqual({ type: "confirmInducements", side: "home" }));
   });
 });
+
+describe("MatchViewV2 — concession (same controls and commands as the old screen)", () => {
+  const liveUrl = "/api/leagues/l1/fixtures/f1/live";
+
+  it("offers the concession only after the inline confirm and POSTs concede", async () => {
+    const fetchMock = await mountV2Detail(detailWithLive(liveRow()));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Conceder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sí, conceder" }));
+
+    await waitFor(() => expect(postBody(fetchMock, liveUrl)).toEqual({ type: "concede" }));
+  });
+
+  it("lets the rival answer a pending proposal", async () => {
+    const fetchMock = await mountV2Detail(detailWithLive(liveRow({ concedeProposedBy: "away" })));
+
+    await screen.findByRole("dialog", { name: /Propuesta de rendición del rival/ });
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar" }));
+
+    await waitFor(() => expect(postBody(fetchMock, liveUrl)).toEqual({ type: "concedeRespond", accept: true }));
+  });
+
+  it("offers no concession to a viewer without a side", async () => {
+    vi.mocked(useSession).mockReturnValue(sessionStub("spectator"));
+    await mountV2Detail(detailWithLive(liveRow({ viewerSide: null })));
+
+    await screen.findByTestId("ui-v2-match-dock");
+    expect(screen.queryByRole("button", { name: "Conceder" })).toBeNull();
+    vi.mocked(useSession).mockReturnValue(sessionStub("u1"));
+  });
+});
+
+/** A conceded match: the server closes the fixture at once, the report is pending. */
+function concededDetail(): MatchDetail {
+  const base = detailWithLive(
+    liveRow({
+      status: "finished",
+      finishedAt: 999_000,
+      events: [
+        { seq: 3, kind: "concede", side: "away", playerRosterId: null, half: 1, turnNumber: 2, payload: { winnerSide: "home" }, at: 4000 },
+      ],
+    }),
+  );
+  return { ...base, fixture: { ...base.fixture, status: "played", homeScore: 2, awayScore: 0, winnerId: "t1" } };
+}
+
+describe("MatchViewV2 — closing a conceded match", () => {
+  it("reports it through the old screen's resolution wizard, not the acta closing", async () => {
+    await mountV2Detail(concededDetail());
+
+    expect(await screen.findByText("Informar del fin del partido")).toBeTruthy();
+    expect(screen.queryByTestId("acta-closing")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reanudar" }));
+
+    expect(await screen.findByRole("dialog", { name: "Resolver partido" })).toBeTruthy();
+  });
+
+  it("opens the wizard by itself when the concession is accepted on this screen", async () => {
+    const detail = detailWithLive(liveRow({ concedeProposedBy: "away" }));
+    const conceded = concededDetail();
+    conceded.live = { ...conceded.live!, seq: detail.live!.seq + 1 };
+    await mountV2Detail(detail, conceded.live);
+
+    const accept = await screen.findByRole("button", { name: "Aceptar" });
+    Object.assign(detail, conceded);
+    // A new object, so the refetch re-renders.
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      const url = String(input);
+      const body = init?.method === "POST"
+        ? { view: conceded.live }
+        : url === DETAIL_URL
+          ? conceded
+          : { id: "l1", name: "North Reikland", ownerId: "u1", status: "open" };
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) } as Response);
+    });
+    fireEvent.click(accept);
+
+    expect(await screen.findByRole("dialog", { name: "Resolver partido" })).toBeTruthy();
+  });
+});
+
+describe("MatchViewV2 — post-match journeyman hire", () => {
+  /** A signed report with one home journeyman still to decide. */
+  function signedDetail(): MatchDetail {
+    const base = detailWithLive(
+      liveRow({ status: "finished", finishedAt: 999_000, journeymen: { home: [{ id: "j1", name: "Novato 1" }], away: [] } }),
+    );
+    return { ...base, fixture: { ...base.fixture, status: "played" }, result: playedDetail().result };
+  }
+
+  it("hires the checked journeyman with the old screen's command", async () => {
+    const fetchMock = await mountV2Detail(signedDetail());
+
+    const step = await screen.findByTestId("journeymen-hire");
+    fireEvent.click(within(step).getByRole("checkbox"));
+    fireEvent.click(within(step).getByRole("button", { name: /Contratar marcados/ }));
+
+    await waitFor(() =>
+      expect(postBody(fetchMock, "/api/leagues/l1/fixtures/f1/live")).toEqual({
+        type: "hireJourneyman",
+        side: "home",
+        journeymanId: "j1",
+        hire: true,
+      }),
+    );
+  });
+
+  it("offers no hire to a viewer without a side", async () => {
+    vi.mocked(useSession).mockReturnValue(sessionStub("spectator"));
+    await mountV2Detail(signedDetail());
+
+    await screen.findByTestId("acta-closing");
+    expect(screen.queryByTestId("journeymen-hire")).toBeNull();
+    vi.mocked(useSession).mockReturnValue(sessionStub("u1"));
+  });
+});
