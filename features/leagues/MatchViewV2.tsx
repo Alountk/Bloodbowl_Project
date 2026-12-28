@@ -28,6 +28,9 @@ import { ActaClosingSection, type ActaClosureViewer } from "./actaClosure";
 import { ResetLiveMatchModal } from "./ResetLiveMatchModal";
 import { JourneymanLinemanChoice, type JourneymanChoice } from "./JourneymanLinemanChoice";
 import { JourneymenNotice, usePreMatchReady } from "./preMatchReady";
+import { ConcedeControls } from "./ConcedeControls";
+import { JourneymenHireStep } from "./JourneymenHire";
+import { ConcededClosing } from "./ConcededClosing";
 import { PreMatchGuide } from "./matchFlow/PreMatchGuide";
 import {
   buildMatchSummary,
@@ -56,8 +59,8 @@ interface MatchViewV2Props {
  * legacy state dispatch (pending/ready consent → live acta → finished summary,
  * walkover, reported sections) with `ui-v2-match-*` markers. Slice F (T5,
  * MAW-10): the finished-live closure is the ONE `ActaClosure` surface (derived
- * acta → missing data only → `submitResult`), so this surface never invokes
- * `MatchResolveModal`/`MatchActaWizard` — that duplication stays V1-only.
+ * acta → missing data only → `submitResult`). The exception is a conceded
+ * match, which `ConcededClosing` reports through the legacy wizard.
  * No direct network
  * calls here: the endpoint lives only in `features/leagues/api.ts`, which
  * legacy itself imports (presentation-only).
@@ -625,6 +628,18 @@ function ActiveMatchBody({
         </div>
       ) : (
         <>
+          {state.status === "live" && state.viewerSide != null ? (
+            // The legacy controls are styled for a navy bar.
+            <div className="flex justify-end bg-navy px-3 py-2">
+              <ConcedeControls
+                viewerSide={state.viewerSide}
+                proposedBy={state.concedeProposedBy}
+                submitting={submitting}
+                onPropose={() => void act({ type: "concede" })}
+                onRespond={(accept) => void act({ type: "concedeRespond", accept })}
+              />
+            </div>
+          ) : null}
           {events.length > 0 ? (
             <div data-testid="ui-v2-match-acta" className="bg-background">
               {/* MVA-3 timeline half + MVA-4: per-turn cards over the feed. */}
@@ -697,6 +712,10 @@ function ActiveMatchBody({
   );
 }
 
+function isConceded(live: NonNullable<MatchDetail["live"]>): boolean {
+  return live.events.some((event) => event.kind === "concede");
+}
+
 /** The finished state — summary rows + the ONE Acta closure surface (MAW-10). */
 function FinishedMatchBody({
   detail,
@@ -704,6 +723,7 @@ function FinishedMatchBody({
   viewerSide,
   viewer,
   onRefresh,
+  concededHere,
 }: {
   detail: MatchDetail;
   league: LeagueAccess;
@@ -711,6 +731,8 @@ function FinishedMatchBody({
   /** The session snapshot the MAW-1 actor guard mirrors (display only). */
   viewer: ActaClosureViewer;
   onRefresh: () => Promise<void>;
+  /** The match ended while this screen was up. */
+  concededHere: boolean;
 }) {
   const live = detail.live;
   // The parent only mounts this zone with a live row, so the fallback shape
@@ -724,6 +746,7 @@ function FinishedMatchBody({
     (row) => detail.result == null || (row.type !== "winnings" && row.type !== "fans"),
   );
   const weatherNow = latestWeather(live.events, detail.result?.weather ?? null);
+  const unreportedConcession = detail.result == null && isConceded(live);
 
   return (
     <>
@@ -758,13 +781,28 @@ function FinishedMatchBody({
       />
       {/* The closing phase tops the match: the chronology reads newest-first. */}
       <div className="bg-background px-3.5 pb-1">
-        <ActaClosingSection
-          detail={detail}
-          league={league}
-          viewer={viewer}
-          onRefresh={onRefresh}
-          onSigned={onRefresh}
-        />
+        {unreportedConcession ? (
+          <ConcededClosing detail={detail} defaultOpen={concededHere} onRefresh={onRefresh} />
+        ) : (
+          <ActaClosingSection
+            detail={detail}
+            league={league}
+            viewer={viewer}
+            onRefresh={onRefresh}
+            onSigned={onRefresh}
+          />
+        )}
+        {/* Once the report exists, each coach decides on their own journeymen. */}
+        {detail.result != null && viewerSide != null ? (
+          <JourneymenHireStep
+            leagueId={detail.fixture.leagueId}
+            fixtureId={detail.fixture.id}
+            side={viewerSide}
+            team={viewerSide === "home" ? detail.homeTeam : detail.awayTeam}
+            journeymen={live.journeymen?.[viewerSide] ?? []}
+            onUpdated={onRefresh}
+          />
+        ) : null}
       </div>
       {rows.length > 0 ? (
         <ul data-testid="ui-v2-match-summary" className="flex flex-col gap-0.5 bg-background py-1">
@@ -805,6 +843,10 @@ export function MatchViewV2({ leagueId, fixtureId }: MatchViewV2Props) {
   const [shareState, setShareState] = useState<"idle" | "copying" | "copied" | "error">("idle");
   const [resetOpen, setResetOpen] = useState(false);
   const league = useLeague(leagueId);
+  // Whether this screen saw the match before it ended: a conceded match then
+  // opens its closing by itself, as the old screen does.
+  const [sawUnfinished, setSawUnfinished] = useState(false);
+  if (!sawUnfinished && detail?.live != null && detail.live.status !== "finished") setSawUnfinished(true);
 
   const latestRefresh = useRef(0);
   const refresh = useCallback(async () => {
@@ -950,6 +992,7 @@ export function MatchViewV2({ leagueId, fixtureId }: MatchViewV2Props) {
           viewer={viewer}
           league={league}
           onRefresh={reload}
+          concededHere={sawUnfinished}
         />
       );
     } else {

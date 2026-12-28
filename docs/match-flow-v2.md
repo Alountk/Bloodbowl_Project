@@ -8,9 +8,10 @@ happens, every live match follows one of two versions.
 | 1 (default) | The previous flow. The `bb-ui` browser preference still picks the screen. |
 | 2 | The new match screen, for both coaches, whatever their preference. |
 
-Version 2 is not complete yet: it has no concession and no journeyman hire after
-the match. Do not switch it on for real matches until
+Do not switch version 2 on for real matches until
 `openspec/changes/match-flow-v2/tasks.md` says so.
+
+The initial kick-off event stays outside the app.
 
 ## How the version is chosen
 
@@ -38,6 +39,18 @@ the next one takes the current default.
 
 The database change only adds a column with a default, so rolling back the
 image needs no database step.
+
+## Concession and journeyman hire
+
+The new screen reuses the previous screen's controls, commands and routes.
+
+- While the match is live, each coach can propose a concession and the rival
+  accepts or rejects it.
+- A conceded match is reported through the resolution wizard, not the acta
+  closing: the server closes its fixture at once, so the result route refuses
+  it. The wizard includes the journeyman hire.
+- Any other match shows the hire under the closing section once the report is
+  signed, to each coach for their own side.
 
 ## Pre-match mappings
 
