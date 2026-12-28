@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getRaceById } from "@/features/teams/data/races";
+import { I18nProvider } from "@/lib/i18n";
 import { linemanPositionalOf } from "@/lib/journeymen";
 import type { PreMatchState } from "@/lib/preMatchState";
 import { rollD3, rollD6 } from "@/lib/random";
@@ -76,11 +77,14 @@ function server({
   flowVersion = 2 as 1 | 2,
   apply = () => ({}),
   conflicts = 0,
+  onConflict,
 }: {
   live?: Partial<LiveMatchView>;
   flowVersion?: 1 | 2;
   apply?: (command: Command, state: LiveMatchView) => Partial<LiveMatchView>;
   conflicts?: number;
+  /** What another tab had already stored when a command conflicted. */
+  onConflict?: () => Partial<LiveMatchView>;
 }) {
   let state = {
     seq: 1,
@@ -104,6 +108,7 @@ function server({
   const log: string[] = [];
   const commands: Command[] = [];
   let failures = conflicts;
+  let failingReads = 0;
   // Same object until the state changes: the bare `t` of the tests re-runs the
   // load effect on every render, which would loop on a fresh body.
   const bodies = new WeakMap<LiveMatchView, MatchDetail>();
@@ -133,6 +138,7 @@ function server({
         log.push(command.type);
         if (failures > 0) {
           failures -= 1;
+          if (onConflict) state = { ...state, ...onConflict(), seq: state.seq + 1 };
           return respond(409, { error: "seq conflict" });
         }
         state = { ...state, ...apply(command, state), seq: state.seq + 1 };
@@ -140,6 +146,10 @@ function server({
       }
       if (url === "/api/leagues/l1/fixtures/f1") {
         log.push("GET");
+        if (failingReads > 0) {
+          failingReads -= 1;
+          return respond(500, { error: "boom" });
+        }
         return respond(200, body());
       }
       if (url === "/api/leagues/l1") {
@@ -148,11 +158,36 @@ function server({
       return respond(404, { error: "Not found" });
     }),
   );
-  return { log, commands };
+  /** The rival acted: the live channel announces it, and the next fixture
+   * reads fail `reads` times before serving the new state. */
+  const rivalActs = (over: Partial<LiveMatchView>, reads = 0) => {
+    state = { ...state, ...over, seq: state.seq + 1 };
+    failingReads = reads;
+    return state;
+  };
+  return { log, commands, rivalActs };
 }
 
-async function mount() {
-  render(<MatchViewV2 leagueId="l1" fixtureId="f1" />);
+/** Captures the SSE subscription so a test can push frames. */
+function liveChannel() {
+  const listeners: Record<string, (event: { data: string }) => void> = {};
+  vi.stubGlobal(
+    "EventSource",
+    class {
+      addEventListener(type: string, listener: (event: { data: string }) => void) {
+        listeners[type] = listener;
+      }
+      close() {}
+    },
+  );
+  return (view: unknown) => listeners.snapshot({ data: JSON.stringify(view) });
+}
+
+/** `stableT` mounts the real provider: without it every render gets a new `t`,
+ * which re-runs effects and hides a missing retry. */
+async function mount({ stableT = false } = {}) {
+  const view = <MatchViewV2 leagueId="l1" fixtureId="f1" />;
+  render(stableT ? <I18nProvider initialLocale="es">{view}</I18nProvider> : view);
   await screen.findByTestId("ui-v2-match-consent");
 }
 
@@ -212,6 +247,34 @@ describe("guided pre-match (version 2)", () => {
     await waitFor(() => expect(commands).toHaveLength(2));
     const sent = log.slice(log.indexOf("purchaseInducements"));
     expect(sent.slice(0, 3)).toEqual(["purchaseInducements", "GET", "confirmInducements"]);
+  });
+
+  it("keeps refetching after a rival's action until the read succeeds", async () => {
+    const push = liveChannel();
+    const myKick = preMatch({ kickDice: { home: 5, away: null } });
+    const { rivalActs } = server({ live: { inducements: done, preMatch: myKick } });
+    await mount({ stableT: true });
+    expect(await screen.findByText(/Esperando a Dwarves/)).toBeTruthy();
+    const next = rivalActs({ preMatch: preMatch({ kickDice: { home: 5, away: 2 } }) }, 1);
+    await act(async () => push(next));
+    await waitFor(() => expect(screen.queryByText(/Esperando a Dwarves/)).toBeNull(), {
+      timeout: 3000,
+    });
+  });
+
+  it("does not resend a die that another tab already recorded", async () => {
+    const { commands } = server({
+      live: noFan,
+      conflicts: 1,
+      onConflict: () => ({ preMatch: preMatch() }),
+    });
+    await mount();
+    await click(OPEN);
+    await click("Tirar 1D3");
+    await waitFor(() => expect(commands).toHaveLength(1));
+    await act(async () => {});
+    expect(commands).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("remounts on a kick tie so the coach can roll again", async () => {

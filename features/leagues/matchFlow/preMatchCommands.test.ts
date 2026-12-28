@@ -58,6 +58,12 @@ const CASES: { [K in PreMatchCommit["step"]]: Case[] } = {
   ],
   weatherRoll: [
     {
+      name: "weather die already recorded",
+      commit: { step: "weatherRoll", side: "home", die: 4 },
+      live: { preMatch: { ...emptyPreMatch(), weatherDice: { home: 4, away: null } } },
+      expected: commands(),
+    },
+    {
       name: "weather die",
       commit: { step: "weatherRoll", side: "home", die: 4 },
       expected: commands({ type: "preMatchDie", side: "home", kind: "weather", die: 4 }),

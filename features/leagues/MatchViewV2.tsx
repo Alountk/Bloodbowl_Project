@@ -524,7 +524,22 @@ function ActiveMatchBody({
   const behind = guided && (hookLive?.seq ?? 0) > (detail.live?.seq ?? 0);
   const liveSeq = hookLive?.seq;
   useEffect(() => {
-    if (behind) void onRefresh();
+    if (!behind) return;
+    // A failed read retries with backoff: no further live frame may come
+    // while the rival waits on this coach.
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = async (delay: number) => {
+      const match = await onRefresh();
+      if (match === null && !cancelled) {
+        timer = setTimeout(() => void read(Math.min(delay * 2, 15_000)), delay);
+      }
+    };
+    void read(1_000);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [behind, liveSeq, onRefresh]);
 
   const events = hookLive != null && hookLive.events.length > 0 ? hookLive.events : detail.live?.events ?? [];

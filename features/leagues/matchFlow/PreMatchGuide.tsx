@@ -51,20 +51,26 @@ export function PreMatchGuide({
     latest.current = next;
   };
 
-  const run = async (commit: PreMatchCommit) => {
+  /** Sends what the commit still needs, judged from the latest fixture read. */
+  const attempt = async (commit: PreMatchCommit) => {
     const { live } = latest.current;
     if (live === null) return;
     const result = preMatchCommandsOf(commit, { viewerSide, live });
     if (result.kind === "unsupported") throw new Error(t("match.executeError"));
     for (const command of result.commands) {
-      try {
-        await send(command);
-      } catch (error) {
-        if (!isSeqConflict(error)) throw error;
-        await reload();
-        await send(command);
-      }
+      await send(command);
       await reload();
+    }
+  };
+
+  const run = async (commit: PreMatchCommit) => {
+    try {
+      await attempt(commit);
+    } catch (error) {
+      if (!isSeqConflict(error)) throw error;
+      // Retry once from the refetched state: another tab may have stored it.
+      await reload();
+      await attempt(commit);
     }
   };
 
