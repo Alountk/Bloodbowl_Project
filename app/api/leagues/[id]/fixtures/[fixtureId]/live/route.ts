@@ -728,6 +728,7 @@ type ControlCommand =
       roll: number;
     }
   | { type: "requestTurn" }
+  | { type: "takeTurn" }
   | { type: "timeOut" }
   | { type: "endMatch" }
   | { type: "concede" }
@@ -877,6 +878,7 @@ function isControlCommand(value: unknown): value is ControlCommand {
       return c.side === "home" || c.side === "away";
     case "begin":
     case "requestTurn":
+    case "takeTurn":
     case "timeOut":
       return true;
     case "endTurn":
@@ -1443,6 +1445,33 @@ export async function POST(
     }
 
     const next = applyRequestTurn(current, { side }, now);
+    try {
+      await applyTransition({ liveMatchId: row.id, fixtureId, current, next, now }, deps);
+    } catch (error) {
+      if ((error as { status?: number }).status === 409) {
+        return Response.json({ error: "Sequence conflict" }, { status: 409 });
+      }
+      throw error;
+    }
+    return Response.json({ view: toLiveViewState(next, now, { viewerSide: side }) }, { status: 200 });
+  }
+
+  // takeTurn (match-flow-v2): the NON-active coach takes the turn without
+  // asking. It is the active side's pass, recorded by the other coach.
+  if (command.type === "takeTurn") {
+    if (row.flowVersion !== 2) {
+      return Response.json({ error: "Not available for this match" }, { status: 409 });
+    }
+    if (side === null) {
+      return Response.json({ error: "No side to take the turn" }, { status: 409 });
+    }
+    if (side === current.activeSide) {
+      return Response.json({ error: "Already your turn" }, { status: 409 });
+    }
+    if (current.status !== "live") {
+      return Response.json({ error: "Match not live" }, { status: 409 });
+    }
+    const next = applyEndTurn(current, { side: current.activeSide, reason: "voluntary" }, now);
     try {
       await applyTransition({ liveMatchId: row.id, fixtureId, current, next, now }, deps);
     } catch (error) {

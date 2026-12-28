@@ -672,11 +672,12 @@ function ActiveMatchBody({
               {state.viewerSide !== null && state.viewerSide !== state.activeSide ? (
                 <button
                   type="button"
-                  onClick={() => void act({ type: "requestTurn" })}
+                  // Version 2: the waiting coach takes the turn, no request.
+                  onClick={() => void act({ type: guided ? "takeTurn" : "requestTurn" })}
                   disabled={state.status !== "live" || submitting}
                   className="rounded-md border border-navy px-4 py-2 text-sm font-semibold text-navy hover:bg-background"
                 >
-                  {t("match.requestTurn")}
+                  {t(guided ? "match.takeTurn" : "match.requestTurn")}
                 </button>
               ) : null}
             </div>

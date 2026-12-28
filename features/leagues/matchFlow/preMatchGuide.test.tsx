@@ -350,3 +350,35 @@ describe("guided pre-match (version 2)", () => {
     expect(button(OPEN)).toBeNull();
   });
 });
+
+describe("taking the turn (version 2)", () => {
+  const live = { status: "live" as const, startedAt: 1000, activeSide: "home" as const };
+
+  async function mountLive() {
+    render(<MatchViewV2 leagueId="l1" fixtureId="f1" />);
+    await screen.findByTestId("ui-v2-match-dock");
+  }
+
+  it("lets the waiting coach take it with one tap", async () => {
+    session.userId = "u2";
+    const { commands } = server({ live });
+    await mountLive();
+    await click("Coger el turno");
+    await waitFor(() => expect(commands).toEqual([{ type: "takeTurn" }]));
+    expect(button("Pedir turno")).toBeNull();
+  });
+
+  it("offers it only to the waiting coach", async () => {
+    server({ live });
+    await mountLive();
+    expect(button("Coger el turno")).toBeNull();
+  });
+
+  it("keeps the turn request on version 1", async () => {
+    session.userId = "u2";
+    server({ live, flowVersion: 1 });
+    await mountLive();
+    expect(button("Pedir turno")).not.toBeNull();
+    expect(button("Coger el turno")).toBeNull();
+  });
+});

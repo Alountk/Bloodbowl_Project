@@ -1575,6 +1575,47 @@ describe("POST .../live — requestTurn nudge + 60s cooldown (LM-13, D17)", () =
     );
   });
 
+  /** match-flow-v2: the waiting coach takes the turn without asking. */
+  function takeTurnSetup(sessionId: string, flowVersion = 2) {
+    liveSetup(sessionId);
+    prismaMock.liveMatch.findFirst.mockResolvedValue({
+      ...readyRow(3),
+      status: "live",
+      flowVersion,
+    });
+    applyTransitionMock.mockResolvedValue({ seq: 4, view: liveView({ status: "live" }) });
+  }
+  const takeTurn = () =>
+    POST(req({ type: "takeTurn" }), {
+      params: Promise.resolve({ id: "lg-1", fixtureId: "f-1" }),
+    } as never);
+
+  it("lets the NON-active coach take the turn in a version 2 match", async () => {
+    takeTurnSetup("coach-away");
+    const res = await takeTurn();
+    expect(res.status).toBe(200);
+    expect((await res.json()).view.activeSide).toBe("away");
+    const [{ next }] = applyTransitionMock.mock.calls[0] as unknown as [{ next: { activeSide: string; events: unknown[] } }];
+    expect(next.activeSide).toBe("away");
+    // The same events a passed turn records.
+    expect(next.events).toContainEqual(expect.objectContaining({ kind: "turnStart", side: "away" }));
+  });
+
+  it.each([
+    ["the ACTIVE coach", "coach-home", 2],
+    ["a version 1 match", "coach-away", 1],
+  ])("rejects takeTurn from %s with 409 and no mutation", async (_, session, flowVersion) => {
+    takeTurnSetup(session, flowVersion);
+    expect((await takeTurn()).status).toBe(409);
+    expect(applyTransitionMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 when the turn changed under takeTurn", async () => {
+    takeTurnSetup("coach-away");
+    applyTransitionMock.mockRejectedValue(Object.assign(new Error("seq conflict"), { status: 409 }));
+    expect((await takeTurn()).status).toBe(409);
+  });
+
   it("rejects a requestTurn from the ACTIVE coach (already their turn) with 409", async () => {
     liveSetup("coach-home"); // active
     const res = await POST(req({ type: "requestTurn" }), {
