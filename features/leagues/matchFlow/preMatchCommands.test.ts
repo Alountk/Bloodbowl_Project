@@ -45,7 +45,7 @@ const CASES: { [K in PreMatchCommit["step"]]: Case[] } = {
     {
       name: "fan die already recorded",
       commit: { step: "fanRoll", side: "home", line: { base: 1, dice: 2, total: 3 } },
-      live: { preMatch: { fanDice: { home: 2 } } },
+      live: { preMatch: { ...emptyPreMatch(), fanDice: { home: 2, away: null } } },
       expected: commands(),
     },
   ],
