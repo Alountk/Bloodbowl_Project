@@ -42,7 +42,14 @@ image needs no database step.
 ## Pre-match mappings
 
 `features/leagues/matchFlow/` connects the match to the demo's pre-match wizard.
-Nothing renders it yet.
+`PreMatchGuide` renders it on the version 2 screen while the match is `ready`:
+
+- Only the two coaches get it; spectators keep the dice cards.
+- Commits are sent one command at a time with a refetch after each. A sequence
+  conflict is retried once. Any other failure closes the wizard, shows the error
+  and drops the commits still queued.
+- The screen also refetches when the live channel is ahead of the fixture GET.
+- The toss winner picks who receives below the header, outside the wizard.
 
 - `preMatchViewOf(detail, viewerSide)` returns the stage, whether the coach is
   waiting for the rival, and the wizard props (none before both consents).
@@ -51,9 +58,9 @@ Nothing renders it yet.
 
 | Wizard commit | Live commands |
 |---|---|
-| `players` | unsupported: nothing records the line-up check |
+| `players` | `preMatchLineup`; none once checked |
 | `expensiveMistake` | unsupported: rolled by `begin` |
-| `fanRoll` | unsupported: rolled by `begin` |
+| `fanRoll` | `preMatchDie` (`fan`, 1D3) |
 | `weatherRoll` | `preMatchDie` (`weather`) |
 | `inducements` | `purchaseInducements`, then `confirmInducements`; only the confirmation with equal values; none once confirmed; unsupported with a star player |
 | `prayersRoll` | `recordPrayerRolls` with the recorded list plus the new roll |
@@ -63,18 +70,31 @@ Nothing renders it yet.
 
 The acta timeline already renders the server events and needs no mapping.
 
+## Version 2 pre-match commands
+
+Both go to the live route while the match is `ready` and are stored in
+`LiveMatch.preMatch`. A version 1 match answers 409.
+
+- `preMatchDie` with `kind: "fan"`: the coach's own 1D3, once. `begin` uses it
+  for that side's fan factor. A side without one is rolled by the server, so a
+  missing die never blocks `begin`.
+- `preMatchLineup`: the coach has checked their line-up, once. The rival side
+  gets 403.
+
 ## What the server cannot do yet for the wizard
 
-- **Fans:** there is no command. `begin` rolls them, so the wizard cannot mark
-  its fans step, and no side counts as complete before kickoff.
 - **Expensive mistakes:** there is no command. `begin` rolls them after the
   inducements are paid. The mappings leave the step out.
-- **Line-up check:** nothing stores it, and the journeyman position travels only
-  with `begin`, which no wizard commit sends.
+- **Journeyman position:** it travels only with `begin`, which no wizard commit
+  sends.
 - **Star players:** the server rejects them.
-- **Rival treasury:** it is not served. It is 0 until the higher-value rival
-  confirms, then it is the pot they had.
-- **Kick ties:** the server erases both dice, so the wizard never sees a tie
-  (only `preMatch.kickTies` counts them).
-- **Prices and limits:** the wizard uses standard prices and caps; the server
-  applies the race's discounts and raised caps.
+- **Rival treasury:** it is not served. It is hidden until the higher-value
+  rival confirms, then it is the pot they had.
+- **Kick ties:** the server erases both dice, so the wizard never sees a tie,
+  and it keeps its own copy of the die, which none of its props resets. The view
+  returns `kickTies`; the screen remounts the wizard (React `key`) when it
+  changes.
+
+The wizard gets `serverRules`: it hides the star players and holds the kick die
+until both carts are confirmed. Prices and limits follow each team's race, in the
+demo too.

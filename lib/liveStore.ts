@@ -92,11 +92,17 @@ import {
   emptyPreMatch,
   parsePreMatch,
   recordPreMatchDie as recordDie,
-  type PersistedPreMatch,
   type PreMatchDieKind,
   type PreMatchResult,
   preMatchWeather,
 } from "./rules/preMatch";
+import {
+  d6OfFanDie,
+  parsePreMatchState,
+  recordFanDie,
+  recordLineupCheck,
+  type PreMatchState,
+} from "./preMatchState";
 import {
   currentTeamValue,
   fieldedJourneymenOf,
@@ -905,6 +911,18 @@ export interface BeginLiveMatchInput {
   journeymen?: PersistedJourneymen;
 }
 
+/** R1: a coach's recorded fan die replaces that side's server roll. */
+function withCoachFanDice(
+  kickoff: BuildKickoffEventsInput,
+  preMatch: PreMatchState | null,
+): BuildKickoffEventsInput {
+  const diceOf = (side: TeamSide) => {
+    const die = preMatch?.fanDice?.[side];
+    return die == null ? kickoff.dice[side] : { ...kickoff.dice[side], fan: d6OfFanDie(die) };
+  };
+  return { ...kickoff, dice: { home: diceOf("home"), away: diceOf("away") } };
+}
+
 /**
  * Begins the first turn: `ready → live` ONLY via `beginMatch` (LM-3/LM-11).
  * When a kickoff input is supplied, builds the kickoff events via
@@ -921,12 +939,12 @@ export async function beginLiveMatch(
   if (!row) throw Object.assign(new Error("not found"), { status: 404 });
   const current = liveMatchRowToState(row);
 
+  const preMatch = parsePreMatchState(row.preMatch);
   const kickoff = input.kickoff
-    ? buildKickoffEvents(input.kickoff)
+    ? buildKickoffEvents(withCoachFanDice(input.kickoff, row.flowVersion === 2 ? preMatch : null))
     : { events: [], treasuryUpdates: [] as { teamId: string; amountLost: number }[] };
 
   // The weather rolled before the match stands as the opening weather event.
-  const preMatch = parsePreMatch(row.preMatch);
   const weather = preMatch ? preMatchWeather(preMatch) : null;
   const weatherEvents: LiveMatchTransitionEvent[] =
     preMatch && weather
@@ -1326,7 +1344,8 @@ export interface RecordPreMatchDieInput {
   fixtureId: string;
   /** The recording side — the ROUTE enforces the caller owns that team. */
   side: TeamSide;
-  kind: PreMatchDieKind;
+  /** `fan` (1D3, version 2 only), `weather` or `kick` (1D6). */
+  kind: PreMatchDieKind | "fan";
   die: number;
   now: number;
 }
@@ -1352,15 +1371,19 @@ async function writePreMatch(
   fixtureId: string,
   side: TeamSide,
   now: number,
-  apply: (current: PersistedPreMatch) => PreMatchWriteResult,
+  apply: (current: PreMatchState) => PreMatchWriteResult,
   deps: StoreDeps,
+  { version2Only = false }: { version2Only?: boolean } = {},
 ): Promise<{ seq: number; tie: boolean; view: ReturnType<typeof toLiveViewState> }> {
   const row = await deps.prisma.liveMatch.findFirst({ where: { fixtureId } });
   if (!row) throw Object.assign(new Error("not found"), { status: 404 });
   if (row.status !== "ready") {
     throw Object.assign(new Error("record only when ready"), { status: 409 });
   }
-  const result = apply(parsePreMatch(row.preMatch) ?? emptyPreMatch());
+  if (version2Only && row.flowVersion !== 2) {
+    throw Object.assign(new Error("Not available for this match"), { status: 409 });
+  }
+  const result = apply(parsePreMatchState(row.preMatch) ?? emptyPreMatch());
   if (!result.ok) throw Object.assign(new Error(result.error), { status: 409 });
 
   await deps.prisma.$transaction(async (tx) => {
@@ -1380,17 +1403,34 @@ async function writePreMatch(
 }
 
 /**
- * The ready-phase pre-match die: the caller records THEIR OWN weather or
- * kick-toss 1D6 (the book's manual mode). A recorded die never changes; a
- * kick-toss tie clears both kick dice so the toss is rolled again.
+ * The ready-phase pre-match die: the caller records THEIR OWN fan 1D3, weather
+ * 1D6 or kick-toss 1D6 (the book's manual mode). A recorded die never changes;
+ * a kick-toss tie clears both kick dice so the toss is rolled again.
  */
 export function recordPreMatchDie(input: RecordPreMatchDieInput, deps: StoreDeps) {
+  const { kind, side, die } = input;
+  return writePreMatch(
+    input.fixtureId,
+    side,
+    input.now,
+    (current) => (kind === "fan" ? recordFanDie(current, side, die) : recordDie(current, side, kind, die)),
+    deps,
+    { version2Only: kind === "fan" },
+  );
+}
+
+/** The caller has checked their own line-up (version 2 matches only). */
+export function checkPreMatchLineup(
+  input: { fixtureId: string; side: TeamSide; now: number },
+  deps: StoreDeps,
+) {
   return writePreMatch(
     input.fixtureId,
     input.side,
     input.now,
-    (current) => recordDie(current, input.side, input.kind, input.die),
+    (current) => recordLineupCheck(current, input.side),
     deps,
+    { version2Only: true },
   );
 }
 

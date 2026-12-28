@@ -5,18 +5,16 @@ import type { LiveCommand, LiveMatchView } from "../api";
 
 /**
  * The demo pre-match wizard's commits → the live commands the server accepts
- * today (match-flow-v2, S3). Pure; the caller sends the commands ONE BY ONE, in
+ * for a version 2 match (match-flow-v2, S3). Pure; the caller sends the commands ONE BY ONE, in
  * order (each write is seq-guarded) and refreshes the state between commits.
  */
 
 export interface PreMatchCommandContext {
   viewerSide: "home" | "away";
-  live: Partial<Pick<LiveMatchView, "inducements" | "inducementPlan" | "prayerRolls">>;
+  live: Partial<Pick<LiveMatchView, "inducements" | "inducementPlan" | "prayerRolls" | "preMatch">>;
 }
 
 export type UnsupportedReason =
-  /** Nothing on the server records it. */
-  | "no-server-state"
   /** The server rolls it itself inside `begin`; a coach cannot send it. */
   | "server-rolls-at-begin"
   /** `validateCart` rejects star ids. */
@@ -40,10 +38,15 @@ export function preMatchCommandsOf(
   });
   switch (commit.step) {
     case "players":
-      return unsupported("no-server-state");
+      // The wizard commits each time the step is passed.
+      if (live.preMatch?.playersChecked?.[commit.side]) return send();
+      return send({ type: "preMatchLineup", side: commit.side });
     case "expensiveMistake":
-    case "fanRoll":
       return unsupported("server-rolls-at-begin");
+    case "fanRoll":
+      // The server accepts one fan die per side.
+      if (live.preMatch?.fanDice?.[commit.side] != null) return send();
+      return send({ type: "preMatchDie", side: commit.side, kind: "fan", die: commit.line.dice });
     case "weatherRoll":
       return send({ type: "preMatchDie", side: commit.side, kind: "weather", die: commit.die });
     case "kickRoll":

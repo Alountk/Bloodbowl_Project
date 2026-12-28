@@ -134,6 +134,10 @@ jobs:
             args: --project=chromium-sse-heavy e2e/live-resolution.spec.ts
           - id: full-match-journey
             args: --project=chromium-sse-heavy e2e/full-match-journey.spec.ts
+          # The spec skips itself unless the server creates version 2 matches.
+          - id: match-flow-v2
+            args: --project=chromium e2e/match-flow-v2.spec.ts
+            match_flow: "2"
     env:
       # `docker compose up -d postgres` (inside `pnpm run test:e2e:auth`)
       # interpolates the WHOLE compose file, and the `web` service declares
@@ -142,6 +146,8 @@ jobs:
       # app never reads this: playwright.config.auth.ts supplies its own test
       # secret to the dev server.
       AUTH_SECRET: ci-e2e-auth-secret-for-tests-only
+      # Empty on every other leg, which keeps the default flow (version 1).
+      MATCH_FLOW: ${{ matrix.match_flow }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

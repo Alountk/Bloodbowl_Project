@@ -33,6 +33,7 @@ const confirmInducementsLiveMatchMock = vi.hoisted(() => vi.fn());
 const recordPreMatchDieLiveMatchMock = vi.hoisted(() => vi.fn());
 const chooseKickerLiveMatchMock = vi.hoisted(() => vi.fn());
 const recordPrayerRollsLiveMatchMock = vi.hoisted(() => vi.fn());
+const checkPreMatchLineupMock = vi.hoisted(() => vi.fn());
 const acknowledgeEventLiveMatchMock = vi.hoisted(() => vi.fn());
 const liveEventRowToDtoMock = vi.hoisted(() => vi.fn((row: Record<string, unknown>) => ({
   seq: row.seq,
@@ -87,6 +88,7 @@ vi.mock("@/lib/liveStore", () => ({
   hireJourneymanLiveMatch: hireJourneymanLiveMatchMock,
   purchaseInducements: purchaseInducementsLiveMatchMock,
   confirmInducements: confirmInducementsLiveMatchMock,
+  checkPreMatchLineup: checkPreMatchLineupMock,
   recordPreMatchDie: recordPreMatchDieLiveMatchMock,
   chooseKicker: chooseKickerLiveMatchMock,
   recordPrayerRolls: recordPrayerRollsLiveMatchMock,
@@ -3068,6 +3070,67 @@ describe("POST .../live — pre-match dice and kicker choice (preMatchDie, choos
     const res = await POST(req({ type: "preMatchDie", side: "home", kind: "weather", die: 9 }), ctx);
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "Invalid pre-match die" });
+  });
+
+  it("wires the caller's fan die through the store", async () => {
+    authMock.mockResolvedValue(authSession("coach-home"));
+    recordPreMatchDieLiveMatchMock.mockResolvedValue(storeResult());
+    const res = await POST(req({ type: "preMatchDie", side: "home", kind: "fan", die: 2 }), ctx);
+    expect(res.status).toBe(200);
+    expect(recordPreMatchDieLiveMatchMock).toHaveBeenCalledWith(
+      { fixtureId: "f-1", side: "home", kind: "fan", die: 2, now: expect.any(Number) },
+      expect.anything(),
+    );
+  });
+
+  it("wires the caller's line-up check through the store", async () => {
+    authMock.mockResolvedValue(authSession("coach-away"));
+    checkPreMatchLineupMock.mockResolvedValue(storeResult());
+    const res = await POST(req({ type: "preMatchLineup", side: "away" }), ctx);
+    expect(res.status).toBe(200);
+    expect((await res.json()).view.viewerSide).toBe("away");
+    expect(checkPreMatchLineupMock).toHaveBeenCalledWith(
+      { fixtureId: "f-1", side: "away", now: expect.any(Number) },
+      expect.anything(),
+    );
+  });
+
+  it("403s a line-up check for the rival side and for a side-less admin", async () => {
+    for (const user of ["coach-home", "owner-1"]) {
+      authMock.mockResolvedValue(authSession(user));
+      const res = await POST(req({ type: "preMatchLineup", side: "away" }), ctx);
+      expect([user, res.status]).toEqual([user, 403]);
+    }
+    expect(checkPreMatchLineupMock).not.toHaveBeenCalled();
+  });
+
+  it("401s a line-up check without a session and 400s a malformed side", async () => {
+    authMock.mockResolvedValue(null);
+    expect((await POST(req({ type: "preMatchLineup", side: "home" }), ctx)).status).toBe(401);
+    authMock.mockResolvedValue(authSession("coach-home"));
+    expect((await POST(req({ type: "preMatchLineup", side: "midfield" }), ctx)).status).toBe(400);
+    expect(checkPreMatchLineupMock).not.toHaveBeenCalled();
+  });
+
+  it("passes the line-up store 409 through with its message", async () => {
+    authMock.mockResolvedValue(authSession("coach-home"));
+    checkPreMatchLineupMock.mockRejectedValue(Object.assign(new Error("Line-up already checked"), { status: 409 }));
+    const res = await POST(req({ type: "preMatchLineup", side: "home" }), ctx);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Line-up already checked" });
+  });
+
+  it("409s a line-up check in a finished league", async () => {
+    authMock.mockResolvedValue(authSession("coach-home"));
+    const fixture = startedFixture("f-1", "lg-1");
+    prismaMock.fixture.findFirst.mockResolvedValue({
+      ...fixture,
+      league: { ...(fixture.league as Record<string, unknown>), status: "finished" },
+    });
+    const res = await POST(req({ type: "preMatchLineup", side: "home" }), ctx);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "League is finished" });
+    expect(checkPreMatchLineupMock).not.toHaveBeenCalled();
   });
 
   it("400s a malformed shape (unknown kind, missing die, bad kicking) before any store call", async () => {

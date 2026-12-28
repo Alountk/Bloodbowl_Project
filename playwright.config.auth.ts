@@ -43,6 +43,7 @@ export default defineConfig({
     "**/roster-table.spec.ts",
     "**/hire-fire.spec.ts",
     "**/match-view.spec.ts",
+    "**/match-flow-v2.spec.ts",
     "**/live-match.spec.ts",
     "**/live-resolution.spec.ts",
     "**/full-match-journey.spec.ts",

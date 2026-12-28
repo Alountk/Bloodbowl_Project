@@ -26,3 +26,21 @@ The league owner or a `live.manage` holder MUST be able to move a match to
 version 1. Any other member gets 403, a non-member 404, no session 401, a
 fixture without a live match 409, and any other version 400. No request can move
 a match to version 2.
+
+### Requirement: MFV-4 · Coaches roll their own fan die
+
+On a version 2 match each coach MUST be able to record one 1D3 fan die for their
+own side while the match is `ready`. `begin` MUST use it for that side's fan
+factor and MUST roll for a side without one. A version 1 match MUST reject the
+command with 409 and roll at `begin` as before.
+
+#### Scenario: one coach rolled
+- GIVEN a version 2 match where only the home coach recorded a 3
+- WHEN the match begins
+- THEN the home fan factor uses 3 and the server rolls the away one
+
+### Requirement: MFV-5 · Line-up check
+
+On a version 2 match each coach MUST be able to record, once, that they checked
+their line-up. The rival side gets 403, a finished league or a version 1 match
+409. It MUST NOT block `begin`.

@@ -1188,6 +1188,7 @@ const es: Dict = {
   "match.preMatch.choosing": "{team} elige si patea o recibe.",
   "match.preMatch.receives": "Recibe: {team}",
   "match.preMatch.beginBlocked": "El partido empieza cuando estén las tiradas de clima y saque.",
+  "match.preMatch.waitingRival": "Esperando a {team}.",
   "match.inducements.finished": "Incentivos confirmados. Ya no se pueden cambiar.",
   "match.inducements.breakdown": "Diferencia {delta} + gasto del rival {rival} + tu Tesorería {treasury} (M.O.)",
 
@@ -2575,6 +2576,7 @@ const en: Dict = {
   "match.preMatch.choosing": "{team} chooses to kick or receive.",
   "match.preMatch.receives": "Receiving: {team}",
   "match.preMatch.beginBlocked": "The match starts once the weather and kick-off rolls are done.",
+  "match.preMatch.waitingRival": "Waiting for {team}.",
   "match.inducements.finished": "Inducements confirmed. They can no longer be changed.",
   "match.inducements.breakdown": "Difference {delta} + rival spend {rival} + your treasury {treasury} (GP)",
 
