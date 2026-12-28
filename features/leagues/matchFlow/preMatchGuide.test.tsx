@@ -138,7 +138,7 @@ function server({
         log.push(command.type);
         if (failures > 0) {
           failures -= 1;
-          if (onConflict) state = { ...state, ...onConflict(), seq: state.seq + 1 };
+          if (onConflict) state = { ...state, seq: state.seq + 1, ...onConflict() };
           return respond(409, { error: "seq conflict" });
         }
         state = { ...state, ...apply(command, state), seq: state.seq + 1 };
@@ -275,6 +275,20 @@ describe("guided pre-match (version 2)", () => {
     await act(async () => {});
     expect(commands).toHaveLength(1);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("ignores a read older than what it already has", async () => {
+    const { commands } = server({
+      live: noFan,
+      apply: recordFan,
+      conflicts: 1,
+      // The retry reads a stale answer that claims the die is already stored.
+      onConflict: () => ({ preMatch: preMatch(), seq: 0 }),
+    });
+    await mount();
+    await click(OPEN);
+    await click("Tirar 1D3");
+    await waitFor(() => expect(commands).toHaveLength(2));
   });
 
   it("remounts on a kick tie so the coach can roll again", async () => {

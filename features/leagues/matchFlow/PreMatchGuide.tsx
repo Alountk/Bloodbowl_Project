@@ -48,7 +48,8 @@ export function PreMatchGuide({
   const reload = async () => {
     const next = await refresh();
     if (next === null) throw new Error(t("match.loadError"));
-    latest.current = next;
+    // A slower, older answer must not replace a newer state.
+    if ((next.live?.seq ?? 0) >= (latest.current.live?.seq ?? 0)) latest.current = next;
   };
 
   /** Sends what the commit still needs, judged from the latest fixture read. */
