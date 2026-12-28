@@ -368,6 +368,14 @@ describe("taking the turn (version 2)", () => {
     expect(button("Pedir turno")).toBeNull();
   });
 
+  it("explains in the coach's language that there is no turn to take", async () => {
+    session.userId = "u2";
+    server({ live, conflicts: 1 });
+    await mountLive();
+    await click("Coger el turno");
+    expect((await screen.findByRole("alert")).textContent).toContain("No hay turno que coger");
+  });
+
   it("offers it only to the waiting coach", async () => {
     server({ live });
     await mountLive();

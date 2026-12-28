@@ -486,7 +486,12 @@ function ActiveMatchBody({
     try {
       await sendCommand(cmd);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("match.executeError"));
+      // Any refused take means the same to the coach: the turn is not theirs to take.
+      if (cmd.type === "takeTurn" && (e as { status?: number }).status === 409) {
+        setError(t("match.noTurnToTake"));
+      } else {
+        setError(e instanceof Error ? e.message : t("match.executeError"));
+      }
     } finally {
       busyRef.current = false;
       setSubmitting(false);

@@ -68,7 +68,8 @@ In a version 2 live match the waiting coach MUST be able to take the turn with
 the `takeTurn` command, without a request or the rival's approval. It MUST have
 the same effect as the active coach passing the turn. The active coach, a
 caller without a side, a version 1 match and a match that is not live MUST get
-409 with no mutation. Version 1 keeps the turn request.
+409 with no mutation. So MUST a take that would not leave the caller playing: at
+the end of half 1 and on the last turn of the match. Version 1 keeps the turn request.
 
 #### Scenario: The waiting coach takes the turn
 

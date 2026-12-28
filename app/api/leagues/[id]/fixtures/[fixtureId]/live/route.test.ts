@@ -1610,6 +1610,20 @@ describe("POST .../live — requestTurn nudge + 60s cooldown (LM-13, D17)", () =
     expect(applyTransitionMock).not.toHaveBeenCalled();
   });
 
+  // Passing the active turn would not hand it to the caller: at the end of
+  // half 1 the same side opens half 2, and the last turn ends the match.
+  it.each([
+    ["the last turn of half 1", { half: 1, turnNumber: 8, activeSide: "away" as const }, "coach-home"],
+    ["the last turn of the match", { half: 2, turnNumber: 8, activeSide: "home" as const }, "coach-away"],
+    ["a match that is not live", { status: "finished" as const }, "coach-away"],
+    ["a side-less owner", {}, "owner-1"],
+  ])("rejects takeTurn on %s", async (_, over, session) => {
+    takeTurnSetup(session);
+    liveMatchRowToStateMock.mockReturnValue({ ...liveState, ...over });
+    expect((await takeTurn()).status).toBeGreaterThanOrEqual(403);
+    expect(applyTransitionMock).not.toHaveBeenCalled();
+  });
+
   it("answers 409 when the turn changed under takeTurn", async () => {
     takeTurnSetup("coach-away");
     applyTransitionMock.mockRejectedValue(Object.assign(new Error("seq conflict"), { status: 409 }));

@@ -1472,6 +1472,11 @@ export async function POST(
       return Response.json({ error: "Match not live" }, { status: 409 });
     }
     const next = applyEndTurn(current, { side: current.activeSide, reason: "voluntary" }, now);
+    // At a half boundary the same side plays again, and the last turn ends the
+    // match: passing would not give the caller a turn.
+    if (next.status !== "live" || next.activeSide !== side) {
+      return Response.json({ error: "No turn to take" }, { status: 409 });
+    }
     try {
       await applyTransition({ liveMatchId: row.id, fixtureId, current, next, now }, deps);
     } catch (error) {
