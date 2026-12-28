@@ -169,9 +169,13 @@ describe("CreateTeamForm", () => {
     const plantilla = screen.getByRole("region", { name: "Plantilla" });
     const nameInput = within(plantilla).getByRole("textbox") as HTMLInputElement;
     expectComposedHumanName(nameInput.value);
-    const previous = nameInput.value;
-
+    // Pinned dice: two random rolls can otherwise compose the same name.
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
     fireEvent.click(screen.getByRole("button", { name: /tirar nombre al azar/i }));
+    const previous = nameInput.value;
+    random.mockReturnValue(0.99);
+    fireEvent.click(screen.getByRole("button", { name: /tirar nombre al azar/i }));
+    random.mockRestore();
     expect(nameInput.value).not.toBe(previous);
     expectComposedHumanName(nameInput.value);
   });
