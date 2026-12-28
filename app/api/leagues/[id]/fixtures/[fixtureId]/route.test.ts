@@ -715,7 +715,7 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
       homeConsented: true, awayConsented: true, startedAt: null, homeTurnMs: 0, awayTurnMs: 0,
       homeScore: 0, awayScore: 0, seq: 2, paused: false, clockStartedAt: null, finishedAt: null,
       journeymen: { home: [], away: [] },
-      // away (the HIGHER side) already confirmed 1 bribe @ 100k from its treasury.
+      // away (the HIGHER side, Dwarves) already confirmed 1 bribe @ 50k from its treasury.
       inducements: { home: [], away: [{ id: "bribes", count: 1 }], done: { home: false, away: true } },
       events: [],
     };
@@ -741,11 +741,11 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
     );
 
     let body = await (await callGet()).json();
-    // home is the lower side: Δ 50k + rival spend 100k + min(50k, 200k) = 200k.
+    // home is the lower side: Δ 50k + rival spend 50k + min(50k, 200k) = 150k.
     expect(body.live.inducementPlan).toMatchObject({
       higher: "away",
       lowerMustWait: false,
-      funds: { kind: "menor", delta: 50_000, rivalSpend: 100_000, treasuryUsed: 50_000, potencial: 200_000 },
+      funds: { kind: "menor", delta: 50_000, rivalSpend: 50_000, treasuryUsed: 50_000, potencial: 150_000 },
     });
     expect(body.live.inducements.done).toEqual({ home: false, away: true });
     // No treasury leaks through the served teams or the plan.
@@ -808,8 +808,8 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
       homeConsented: true, awayConsented: true, startedAt: null, homeTurnMs: 0, awayTurnMs: 0,
       homeScore: 0, awayScore: 0, seq: 2, paused: false, clockStartedAt: null, finishedAt: null,
       journeymen: { home: [], away: [] },
-      // away (higher) confirmed 100k from a 900k treasury → 800k left.
-      inducements: { home: [], away: [{ id: "bribes", count: 1 }], done: { home: false, away: true }, paid: { home: 0, away: 100_000 } },
+      // away (higher) confirmed 50k from a 900k treasury → 850k left.
+      inducements: { home: [], away: [{ id: "bribes", count: 1 }], done: { home: false, away: true }, paid: { home: 0, away: 50_000 } },
       events: [],
     };
     const side = (id: string, userId: string, raceId: string, key: string, treasury: number) => ({
@@ -826,12 +826,12 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
         homeScore: null, awayScore: null, liveMatch: live,
         league: { ownerId: "user-admin", teams: [{ userId: "user-1" }, { userId: "user-2" }] },
         homeTeam: side("t1", "user-1", "human", "lineman", 200_000),
-        awayTeam: side("t2", "user-2", "dwarf", "blitzer", 800_000),
+        awayTeam: side("t2", "user-2", "dwarf", "blitzer", 850_000),
       } as never),
     );
     const body = await (await callGet()).json();
-    // The confirmed higher side still sees the pot it bought with (800k + 100k).
-    expect(body.live.inducementPlan.funds).toMatchObject({ kind: "mayor", potencial: 900_000, spent: 100_000 });
+    // The confirmed higher side still sees the pot it bought with (850k + 50k).
+    expect(body.live.inducementPlan.funds).toMatchObject({ kind: "mayor", potencial: 900_000, spent: 50_000 });
   });
 
   it("serves the persisted pre-match dice (null when none were recorded)", async () => {
