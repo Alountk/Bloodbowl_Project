@@ -28,6 +28,7 @@ import { ActaClosingSection, type ActaClosureViewer } from "./actaClosure";
 import { ResetLiveMatchModal } from "./ResetLiveMatchModal";
 import { JourneymanLinemanChoice, type JourneymanChoice } from "./JourneymanLinemanChoice";
 import { JourneymenNotice, usePreMatchReady } from "./preMatchReady";
+import { PreMatchGuide } from "./matchFlow/PreMatchGuide";
 import {
   buildMatchSummary,
   buildSummaryFeedRows,
@@ -442,7 +443,7 @@ function ActiveMatchBody({
   viewerSide: "home" | "away" | null;
   scheduled: boolean;
   league: LeagueAccess;
-  onRefresh: () => Promise<void>;
+  onRefresh: () => Promise<MatchDetail | null>;
 }) {
   const { t } = useI18n();
   const { live: hookLive, sendCommand } = useLiveMatch({ leagueId, fixtureId });
@@ -517,6 +518,15 @@ function ActiveMatchBody({
     onRefetch: () => void onRefresh(),
   });
 
+  // Version 2: the guided pre-match reads the fixture GET (funds, rosters), so
+  // refetch it whenever the live channel is ahead of it (the rival acted).
+  const guided = detail.flowVersion === 2;
+  const behind = guided && (hookLive?.seq ?? 0) > (detail.live?.seq ?? 0);
+  const liveSeq = hookLive?.seq;
+  useEffect(() => {
+    if (behind) void onRefresh();
+  }, [behind, liveSeq, onRefresh]);
+
   const events = hookLive != null && hookLive.events.length > 0 ? hookLive.events : detail.live?.events ?? [];
   const now = state.startedAt != null ? state.startedAt + clock.elapsed : 0;
   const names = { home: detail.homeTeam.name, away: detail.awayTeam.name };
@@ -581,7 +591,17 @@ function ActiveMatchBody({
             blockedReason={preMatch.blockedReason}
             submitting={submitting}
           />
-          {preMatch.steps}
+          {guided && state.viewerSide != null ? (
+            <PreMatchGuide
+              detail={detail}
+              viewerSide={state.viewerSide}
+              send={sendCommand}
+              refresh={onRefresh}
+              onError={setError}
+            />
+          ) : (
+            preMatch.steps
+          )}
           {error ? (
             <p role="alert" className="px-4 py-3 text-sm text-red-600">
               {error}
@@ -771,12 +791,17 @@ export function MatchViewV2({ leagueId, fixtureId }: MatchViewV2Props) {
   const [resetOpen, setResetOpen] = useState(false);
   const league = useLeague(leagueId);
 
+  const latestRefresh = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++latestRefresh.current;
     try {
       const match = await getMatchDetail(leagueId, fixtureId);
+      // A slower, older answer must not overwrite a newer one.
+      if (request !== latestRefresh.current) return match;
       setDetail(match);
       setError(null);
       setNotFound(false);
+      return match;
     } catch (e: unknown) {
       const status = (e as { status?: number }).status;
       if (status === 404) {
@@ -784,8 +809,12 @@ export function MatchViewV2({ leagueId, fixtureId }: MatchViewV2Props) {
       } else {
         setError(e instanceof Error ? e.message : t("match.loadError"));
       }
+      return null;
     }
   }, [leagueId, fixtureId, t]);
+  const reload = useCallback(async () => {
+    await refresh();
+  }, [refresh]);
 
   useEffect(() => {
     // Cancelled-flag guard: a stale response must not regress the state
@@ -905,7 +934,7 @@ export function MatchViewV2({ leagueId, fixtureId }: MatchViewV2Props) {
           viewerSide={viewerSide}
           viewer={viewer}
           league={league}
-          onRefresh={refresh}
+          onRefresh={reload}
         />
       );
     } else {

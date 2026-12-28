@@ -45,7 +45,7 @@ export function preMatchCommandsOf(
       return unsupported("server-rolls-at-begin");
     case "fanRoll":
       // The server accepts one fan die per side.
-      if (live.preMatch?.fanDice?.[commit.side] !== undefined) return send();
+      if (live.preMatch?.fanDice?.[commit.side] != null) return send();
       return send({ type: "preMatchDie", side: commit.side, kind: "fan", die: commit.line.dice });
     case "weatherRoll":
       return send({ type: "preMatchDie", side: commit.side, kind: "weather", die: commit.die });

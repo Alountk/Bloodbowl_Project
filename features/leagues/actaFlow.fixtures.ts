@@ -77,10 +77,10 @@ export const awayTeam: MatchTeamDetail = {
  * treasury (10.000) pins the §D worked example: 80.000 ΔVE + 50.000 gasto
  * rival + 10.000 aportación propia = 140.000 de caja menor. These are CURRENT
  * values: the home value already includes its journeymen (see PRE_MATCH_LINEUP). */
-export const PRE_MATCH_FINANCE: PreMatchFinance = {
+export const PRE_MATCH_FINANCE = {
   home: { value: 1_240_000, treasury: 1_000_000, raceId: "tomb-kings" },
   away: { value: 1_160_000, treasury: 10_000, raceId: "orc" },
-};
+} satisfies PreMatchFinance;
 
 /** R0 demo line-up: the home team is two players short after the previous match
  * (two unavailable), so it fields two journeymen; the away team is complete. */

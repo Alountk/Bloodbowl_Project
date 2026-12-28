@@ -250,7 +250,7 @@ describe("preMatchViewOf — wizard props", () => {
       side: "home" as const,
       funds: { kind: "mayor" as const, potencial: 120_000, spent: 0, restante: 120_000 },
       budget: undefined,
-      expected: { home: 120_000, away: 0 },
+      expected: { home: 120_000, away: null },
     },
     {
       name: "lower side reads its capped top-up and the rival's confirmed pot",
@@ -272,7 +272,7 @@ describe("preMatchViewOf — wizard props", () => {
       side: "home" as const,
       funds: null,
       budget: undefined,
-      expected: { home: 0, away: 0 },
+      expected: { home: 0, away: null },
     },
   ];
 

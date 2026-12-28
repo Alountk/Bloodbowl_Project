@@ -15,9 +15,11 @@ import {
   INDUCEMENT_CATEGORIES,
   isEligible,
   listInducements,
+  cartCost,
+  effectiveCost,
+  maxAllowed,
   resolvePrayerRoll,
   STAR_MAX_PER_MATCH,
-  standardCartCost,
   type InducementCartItem,
   type InducementEntry,
   type PersistedInducements,
@@ -95,8 +97,8 @@ export type PreMatchCommit =
 export interface PreMatchFinanceSide {
   /** Team value (VAE) in M.O. */
   value: number;
-  /** Treasury in M.O. */
-  treasury: number;
+  /** Treasury in M.O.; null when the server withholds it (a rival's). */
+  treasury: number | null;
   /** Roster race id — IND-5 eligibility resolves against it. */
   raceId: string;
 }
@@ -149,6 +151,9 @@ export interface ActaPreMatchCaptureProps {
   finance: PreMatchFinance;
   snapshot: ActaPreMatchSnapshot;
   onCommit: (commit: PreMatchCommit) => void;
+  /** A real match: the server rejects star players, and kick dice while either
+   *  cart is open. */
+  serverRules?: boolean;
   /** Injectable dice (auto roll); defaults to the real dice in lib/random.
    *  T29 (L95): the «Plegarias a Nuffle» reveal step is the ONE MANUAL roll of
    *  this part (the coach throws the real 1D16) — no die button rides here.
@@ -318,6 +323,7 @@ function DieCard({
   value,
   dieLabel,
   recorded,
+  locked = false,
   onRoll,
   totalLine,
   rivalLine,
@@ -326,6 +332,8 @@ function DieCard({
   value: number | null;
   dieLabel: string;
   recorded: boolean;
+  /** Not rollable yet. */
+  locked?: boolean;
   onRoll: () => void;
   totalLine: ReactNode;
   rivalLine: ReactNode;
@@ -348,7 +356,7 @@ function DieCard({
           size={40}
           rollLabel={dieLabel}
           onRoll={
-            recorded
+            recorded || locked
               ? undefined
               : () => {
                   setRollSeq((seq) => seq + 1);
@@ -778,6 +786,7 @@ export function ActaPreMatchWizard({
   mistakes,
   snapshot,
   onCommit,
+  serverRules = false,
   dice = { d3: rollD3, d6: rollD6 },
   open,
   onDismiss,
@@ -895,17 +904,17 @@ export function ActaPreMatchWizard({
   // plain {value, treasury} — raceId stays UI-side (IND-5 gates).
   const sideRaceId = finance[viewerSide].raceId;
   const rivalSpend = snapshot.inducementsDone[rivalSide]
-    ? standardCartCost(snapshot.inducements[rivalSide])
+    ? cartCost(snapshot.inducements[rivalSide], finance[rivalSide].raceId)
     : 0;
-  const spent = standardCartCost(cart[viewerSide]);
+  const spent = cartCost(cart[viewerSide], sideRaceId);
   const funds = fundsForSide({
     own: {
       value: finance[viewerSide].value,
-      treasury: finance[viewerSide].treasury,
+      treasury: finance[viewerSide].treasury ?? 0,
     },
     rival: {
       value: finance[rivalSide].value,
-      treasury: finance[rivalSide].treasury,
+      treasury: finance[rivalSide].treasury ?? 0,
     },
     rivalSpend,
     ownSpend: spent,
@@ -913,9 +922,9 @@ export function ActaPreMatchWizard({
   /** Committed cart cost per side (the mayor-VE chip's «Gastado»). */
   const committedOf = (side: Side): number =>
     side === viewerSide
-      ? standardCartCost(cart[side])
+      ? cartCost(cart[side], sideRaceId)
       : snapshot.inducementsDone[side]
-        ? standardCartCost(snapshot.inducements[side])
+        ? cartCost(snapshot.inducements[side], finance[side].raceId)
         : 0;
   const mayorSide: Side | null =
     finance.home.value === finance.away.value
@@ -930,9 +939,8 @@ export function ActaPreMatchWizard({
 
   const bumpCart = (id: string, delta: number) => {
     const star = getStarPlayer(id);
-    const max = star
-      ? 1
-      : listInducements().find((entry) => entry.id === id)?.max ?? 1;
+    const entry = getInducement(id);
+    const max = star || !entry ? 1 : maxAllowed(entry, sideRaceId);
     setCart((prev) => {
       const items: InducementCartItem[] = prev[viewerSide].map((item) => ({
         ...item,
@@ -948,7 +956,7 @@ export function ActaPreMatchWizard({
       }
       if (delta > 0) {
         // S8/U9 · §D: the pot is HARD — never commit beyond potencial.
-        if (standardCartCost(items) > funds.potencial) return prev;
+        if (cartCost(items, sideRaceId) > funds.potencial) return prev;
         // IND-1: «0-2 Jugadores Estrella» per match (max 1 each, above).
         if (star) {
           const totalStars = items.reduce(
@@ -979,6 +987,10 @@ export function ActaPreMatchWizard({
     mayorSide != null &&
     mayorSide !== viewerSide &&
     !snapshot.inducementsDone[mayorSide];
+  const kickLocked =
+    serverRules &&
+    mayorSide != null &&
+    !(snapshot.inducementsDone.home && snapshot.inducementsDone.away);
   const myMistake = mistakes?.[viewerSide];
   const mistakeRoll = snapshot.mistakeRolls?.[viewerSide] ?? null;
   const canAdvance =
@@ -1246,7 +1258,7 @@ export function ActaPreMatchWizard({
                             ? ` (${t("pre.lowerTv")})`
                             : ""}
                       </p>
-                      {mayorSide === side ? (
+                      {mayorSide === side && finance[side].treasury != null ? (
                         <p className="mt-1 text-xs text-ink/70">
                           {t("pre.treasury", { amount: formatMo(finance[side].treasury) })} · {t("pre.money.spent")} {formatMo(committedOf(side))} {t("acta.gold")} · {t("pre.money.available")}{" "}
                           {formatMo(
@@ -1268,7 +1280,7 @@ export function ActaPreMatchWizard({
                       items: cart[viewerSide]
                         .map((item) => `${inducementLabel(displayNameOf(item.id), t)} ×${item.count}`)
                         .join(" · "),
-                      total: formatMo(standardCartCost(cart[viewerSide])),
+                      total: formatMo(spent),
                     })}
                   </p>
                 ) : null}
@@ -1277,6 +1289,7 @@ export function ActaPreMatchWizard({
                 {INDUCEMENT_CATEGORIES.map((category) =>
                   category.id === "plantilla" ? (
                     <Fragment key={category.id}>
+                      {serverRules ? null : (
                       <div
                         role="group"
                         aria-label={t("pre.star.section")}
@@ -1313,6 +1326,7 @@ export function ActaPreMatchWizard({
                           {t("pre.star.official")}
                         </p>
                       </div>
+                      )}
                       {/* The reserved dynamic-cost entry: NOT purchasable. */}
                       <div
                         role="group"
@@ -1366,6 +1380,8 @@ export function ActaPreMatchWizard({
                                 (item) => item.id === entry.id,
                               )?.count ?? 0;
                             const eligible = isEligible(entry, sideRaceId);
+                            const price = effectiveCost(entry, sideRaceId);
+                            const max = maxAllowed(entry, sideRaceId);
                             return (
                               <div
                                 key={entry.id}
@@ -1383,10 +1399,10 @@ export function ActaPreMatchWizard({
                                   ) : null}
                                 </span>
                                 <span className="font-display text-sm font-bold text-navy">
-                                  {formatMo(entry.price)} {t("acta.gold")}
+                                  {formatMo(price)} {t("acta.gold")}
                                 </span>
                                 <span className="text-xs text-ink/60">
-                                  {t("pre.max", { max: entry.max })}
+                                  {t("pre.max", { max })}
                                 </span>
                                 {!eligible ? (
                                   <span className="bg-red px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wide text-white">
@@ -1398,8 +1414,8 @@ export function ActaPreMatchWizard({
                                   aria-label={t("pre.add", { name: t(`rules.inducement.${entry.id}`) })}
                                   className={BTN}
                                   disabled={
-                                    count >= entry.max ||
-                                    entry.price > funds.restante ||
+                                    count >= max ||
+                                    price > funds.restante ||
                                     !eligible
                                   }
                                   onClick={() => bumpCart(entry.id, 1)}
@@ -1484,13 +1500,16 @@ export function ActaPreMatchWizard({
               value={shownKick}
               dieLabel={t("pre.roll1d6")}
               recorded={recordedKick}
+              locked={kickLocked}
               onRoll={() => {
                 const value = dice.d6();
                 setKickRecorded(value);
                 onCommit({ step: "kickRoll", side: viewerSide, die: value });
               }}
               totalLine={
-                kickTie
+                kickLocked
+                  ? t("pre.waitingInducements", { team: nameOf(rivalSide) })
+                  : kickTie
                   ? t("pre.tie", { die: snapshot.kickDice.home! })
                   : kickWinner != null
                     ? t("pre.wins", { team: nameOf(kickWinner) })

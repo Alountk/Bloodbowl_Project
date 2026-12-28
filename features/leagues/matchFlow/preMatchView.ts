@@ -86,11 +86,13 @@ function valueOf(team: Team, live: LiveMatchView, side: Side): number {
 
 /**
  * Only the viewer's treasury is served (`inducementPlan.funds`). The rival's is
- * known once they confirm, as the pot their cart was bought with; until then 0.
+ * known only as the pot a higher-value rival confirmed; otherwise null.
  */
-function treasuryOf(live: LiveMatchView, side: Side, viewerSide: Side): number {
-  const pot = live.inducements?.budget?.[side] ?? 0;
-  if (side !== viewerSide) return live.inducementPlan?.higher === side ? pot : 0;
+function treasuryOf(live: LiveMatchView, side: Side, viewerSide: Side): number | null {
+  if (side !== viewerSide) {
+    const pot = live.inducements?.budget?.[side];
+    return live.inducementPlan?.higher === side ? (pot ?? null) : null;
+  }
   if (live.viewerSide !== viewerSide) return 0;
   const funds = live.inducementPlan?.funds;
   if (funds?.kind === "mayor") return funds.potencial;

@@ -42,7 +42,14 @@ image needs no database step.
 ## Pre-match mappings
 
 `features/leagues/matchFlow/` connects the match to the demo's pre-match wizard.
-Nothing renders it yet.
+`PreMatchGuide` renders it on the version 2 screen while the match is `ready`:
+
+- Only the two coaches get it; spectators keep the dice cards.
+- Commits are sent one command at a time with a refetch after each. A sequence
+  conflict is retried once. Any other failure closes the wizard, shows the error
+  and drops the commits still queued.
+- The screen also refetches when the live channel is ahead of the fixture GET.
+- The toss winner picks who receives below the header, outside the wizard.
 
 - `preMatchViewOf(detail, viewerSide)` returns the stage, whether the coach is
   waiting for the rival, and the wizard props (none before both consents).
@@ -81,11 +88,13 @@ Both go to the live route while the match is `ready` and are stored in
 - **Journeyman position:** it travels only with `begin`, which no wizard commit
   sends.
 - **Star players:** the server rejects them.
-- **Rival treasury:** it is not served. It is 0 until the higher-value rival
-  confirms, then it is the pot they had.
+- **Rival treasury:** it is not served. It is hidden until the higher-value
+  rival confirms, then it is the pot they had.
 - **Kick ties:** the server erases both dice, so the wizard never sees a tie,
   and it keeps its own copy of the die, which none of its props resets. The view
-  returns `kickTies`; the screen must remount the wizard (React `key`) when it
+  returns `kickTies`; the screen remounts the wizard (React `key`) when it
   changes.
-- **Prices and limits:** the wizard uses standard prices and caps; the server
-  applies the race's discounts and raised caps.
+
+The wizard gets `serverRules`: it hides the star players and holds the kick die
+until both carts are confirmed. Prices and limits follow each team's race, in the
+demo too.

@@ -48,6 +48,13 @@ const CASES: { [K in PreMatchCommit["step"]]: Case[] } = {
       live: { preMatch: { ...emptyPreMatch(), fanDice: { home: 2, away: null } } },
       expected: commands(),
     },
+    {
+      // The server stores null for this side once the rival has rolled.
+      name: "fan die after the rival's",
+      commit: { step: "fanRoll", side: "home", line: { base: 1, dice: 2, total: 3 } },
+      live: { preMatch: { ...emptyPreMatch(), fanDice: { home: null, away: 1 } } },
+      expected: commands({ type: "preMatchDie", side: "home", kind: "fan", die: 2 }),
+    },
   ],
   weatherRoll: [
     {
