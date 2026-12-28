@@ -52,6 +52,12 @@ The new screen reuses the previous screen's controls, commands and routes.
 - Any other match shows the hire under the closing section once the report is
   signed, to each coach for their own side.
 
+## Taking the turn
+
+In version 2 the waiting coach takes the turn with one tap (`takeTurn`), without
+asking; the active coach can still pass it. It replaces the turn request, which
+version 1 keeps.
+
 ## Pre-match mappings
 
 `features/leagues/matchFlow/` connects the match to the demo's pre-match wizard.

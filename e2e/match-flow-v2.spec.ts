@@ -325,9 +325,16 @@ test("v2 guided pre-match: two coaches from consent to start match", async ({ br
       await expect(page.getByText(`T1 · ${higher.team}`)).toBeVisible();
     }
     await expect(higher.page.getByRole("button", { name: "Fin Turno" })).toBeVisible();
-    await expect(higher.page.getByRole("button", { name: "Pedir turno" })).toHaveCount(0);
-    await expect(lower.page.getByRole("button", { name: "Pedir turno" })).toBeVisible();
+    await expect(higher.page.getByRole("button", { name: "Coger el turno" })).toHaveCount(0);
     await expect(lower.page.getByRole("button", { name: "Fin Turno" })).toHaveCount(0);
+
+    // The waiting coach takes the turn without asking; both screens follow.
+    await lower.page.getByRole("button", { name: "Coger el turno" }).click();
+    for (const { page } of [lower, higher]) {
+      await expect(page.getByText(`T1 · ${lower.team}`)).toBeVisible();
+    }
+    await expect(lower.page.getByRole("button", { name: "Fin Turno" })).toBeVisible();
+    await expect(higher.page.getByRole("button", { name: "Coger el turno" })).toBeVisible();
   } finally {
     await match.close();
   }

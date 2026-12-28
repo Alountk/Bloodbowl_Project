@@ -61,3 +61,18 @@ previous screen's resolution wizard, because its fixture already has a result.
 Once the match is reported, the new screen MUST let each coach hire or release
 their own remaining journeymen with the existing command. A viewer without a
 side MUST NOT see the step.
+
+### Requirement: MFV-8 · Taking the turn
+
+In a version 2 live match the waiting coach MUST be able to take the turn with
+the `takeTurn` command, without a request or the rival's approval. It MUST have
+the same effect as the active coach passing the turn. The active coach, a
+caller without a side, a version 1 match and a match that is not live MUST get
+409 with no mutation. So MUST a take that would not leave the caller playing: at
+the end of half 1 and on the last turn of the match. Version 1 keeps the turn request.
+
+#### Scenario: The waiting coach takes the turn
+
+- GIVEN a version 2 live match on the home turn
+- WHEN the away coach takes the turn
+- THEN the away side is active and the timeline records the home pass
