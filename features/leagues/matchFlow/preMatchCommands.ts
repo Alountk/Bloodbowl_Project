@@ -48,8 +48,11 @@ export function preMatchCommandsOf(
       if (live.preMatch?.fanDice?.[commit.side] != null) return send();
       return send({ type: "preMatchDie", side: commit.side, kind: "fan", die: commit.line.dice });
     case "weatherRoll":
+      // The server records one die per side; a kick tie clears the kick dice.
+      if (live.preMatch?.weatherDice?.[commit.side] != null) return send();
       return send({ type: "preMatchDie", side: commit.side, kind: "weather", die: commit.die });
     case "kickRoll":
+      if (live.preMatch?.kickDice?.[commit.side] != null) return send();
       return send({ type: "preMatchDie", side: commit.side, kind: "kick", die: commit.die });
     case "kickTie":
       // The server clears both kick dice on a tie by itself.
