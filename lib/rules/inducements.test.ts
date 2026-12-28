@@ -326,7 +326,7 @@ describe("inducementBudgetOf (S2 — server-derived eligible side for the ready 
 
 describe("maxAllowed (IND-1 limits)", () => {
   it("respects the entry's maxPerMatch for any race", () => {
-    expect(maxAllowed(getInducement("bribes")!, "goblin")).toBe(3);
+    expect(maxAllowed(getInducement("bribes")!, "human")).toBe(3);
     expect(maxAllowed(getInducement("temporary-cheerleaders")!, "human")).toBe(5);
     expect(maxAllowed(getInducement("team-mascot")!, "orc")).toBe(1);
   });
@@ -388,7 +388,7 @@ describe("validateCart (IND-3)", () => {
   });
 
   it("rejects a count above maxPerMatch", () => {
-    expect(validateCart({ items: [item("bribes", 4)], raceId: "goblin", budget: 1_000_000 }).ok).toBe(false);
+    expect(validateCart({ items: [item("bribes", 4)], raceId: "human", budget: 1_000_000 }).ok).toBe(false);
     expect(
       validateCart({ items: [item("temporary-cheerleaders", 6)], raceId: "orc", budget: 1_000_000 }).ok,
     ).toBe(false);

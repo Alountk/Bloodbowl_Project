@@ -631,14 +631,14 @@ describe("ActaPreMatchWizard — S8 · dinero disponible, categorías y Star Pla
 
   it("TRIANGULATE: ineligible rows are dimmed, badged and reasoned — never purchasable", () => {
     renderWizard({ snapshot: step3Snapshot(), viewerSide: "home" });
-    // tomb-kings no lleva «Señores de los No Muertos» (IND-5, digest md:532).
+    // tomb-kings no lleva «Elegidos de Nurgle».
     const add = screen.getByRole("button", {
-      name: "Añadir Asistente de Morgue",
+      name: "Añadir Médico de la Peste",
     }) as HTMLButtonElement;
     expect(add.disabled).toBe(true);
     expect(screen.getAllByText("No elegible").length).toBeGreaterThan(0);
     expect(
-      screen.getByText(/No elegible: requiere Señores de los No Muertos/),
+      screen.getByText(/No elegible: requiere Elegidos de Nurgle/),
     ).toBeTruthy();
   });
 });

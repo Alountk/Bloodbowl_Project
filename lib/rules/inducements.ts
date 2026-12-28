@@ -85,6 +85,8 @@ export interface InducementEntry {
   eligibility?: RuleId;
   /** Per-rule price overrides keyed by special-rule id (IND-1/IND-5). */
   costOverrides?: Partial<Record<RuleId, number>>;
+  /** Per-rule purchase limits that replace `maxPerMatch` (p. 142). */
+  maxOverrides?: Partial<Record<RuleId, number>>;
   /** TRUE for mercenaries ONLY: the price is dynamic (base player cost + 30k
    * surcharge + optional 50k skill) and the entry is EXCLUDED from purchase
    * (reserved id, follow-up). */
@@ -210,6 +212,7 @@ const CATALOG: CatalogEntryInput[] = [
     costGp: 100_000,
     maxPerMatch: 3,
     costOverrides: { "bribery-and-corruption": 50_000 },
+    maxOverrides: { "bribery-and-corruption": 6 },
   },
   { id: "extra-training", displayName: "Entrenamiento Adicional", costGp: 100_000, maxPerMatch: 8 },
   {
@@ -284,6 +287,8 @@ export const COMMON_INDUCEMENTS: readonly InducementEntry[] = CATALOG.map(withDi
  * NOT model inducement rules; this map owns the vocabulary. */
 export const RACE_SPECIAL_RULES: Readonly<Record<string, readonly RuleId[]>> = {
   goblin: ["bribery-and-corruption"],
+  "black-orc": ["bribery-and-corruption"],
+  dwarf: ["bribery-and-corruption"],
   snotling: ["bribery-and-corruption", "low-cost-linemen"],
   "underworld-denizens": ["bribery-and-corruption"],
   halfling: ["halfling-chef"],
@@ -291,6 +296,8 @@ export const RACE_SPECIAL_RULES: Readonly<Record<string, readonly RuleId[]>> = {
   nurgle: ["favoured-of-nurgle"],
   "shambling-undead": ["masters-of-undeath"],
   "necromantic-horror": ["masters-of-undeath"],
+  "tomb-kings": ["masters-of-undeath"],
+  vampire: ["masters-of-undeath"],
 };
 
 /** Races whose team list reads «Apotecario: NO» → the WANDERING apothecary
@@ -352,15 +359,14 @@ export function isEligible(entry: InducementEntry, raceId: string): boolean {
   return raceRules(raceId).includes(entry.eligibility);
 }
 
-/** Reserved per-race purchase-limit overrides (e.g. a future B&C-style higher
- * bribe cap). EMPTY today — the catalog's `maxPerMatch` is authoritative
- * (IND-1); the map reserves the seam for a follow-up that adds per-race caps. */
-const RACE_MAX_OVERRIDES: Readonly<Record<string, Partial<Record<InducementId, number>>>> = {};
-
-/** The max copies of an entry a race may buy (IND-1 maxPerMatch, unless a
- * per-race override exists — none do in the initial catalog). */
+/** The max copies of an entry a race may buy: its `maxPerMatch`, unless one of
+ * the race's special rules raises it (`maxOverrides`). */
 export function maxAllowed(entry: InducementEntry, raceId: string): number {
-  return RACE_MAX_OVERRIDES[raceId]?.[entry.id] ?? entry.maxPerMatch;
+  const rules = raceRules(raceId);
+  const override = Object.entries(entry.maxOverrides ?? {}).find(([ruleId]) =>
+    rules.includes(ruleId as RuleId),
+  );
+  return override?.[1] ?? entry.maxPerMatch;
 }
 
 /** The inducement budget split (IND-2): the |ΔTV| budget belongs to the
@@ -515,8 +521,9 @@ export function validateCart(input: {
     if (!Number.isInteger(item.count) || item.count < 1) {
       return { ok: false, error: `invalid count for ${item.id}` };
     }
-    if (item.count > entry.maxPerMatch) {
-      return { ok: false, error: `${item.id} exceeds the max ${entry.maxPerMatch} per match` };
+    const max = maxAllowed(entry, input.raceId);
+    if (item.count > max) {
+      return { ok: false, error: `${item.id} exceeds the max ${max} per match` };
     }
     if (!isEligible(entry, input.raceId)) {
       return { ok: false, error: `${item.id} is not eligible for race ${input.raceId}` };

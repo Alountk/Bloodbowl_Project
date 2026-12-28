@@ -2061,10 +2061,13 @@ describe("purchaseInducements — ready-phase cart write (LM-30)", () => {
       readyRow(5, { home: [{ id: "bribes", count: 1 }], away: [], done: HOME_DONE }),
     );
     teamFindMany.mockResolvedValue([orcTeam, goblinTeam]);
-    // 6 bribes @ 50k (goblin) = 300k fits exactly; one more would not.
+    // Goblins may buy up to 6 bribes @ 50k = 300k, which fits exactly.
     await expect(
       purchaseInducements({ ...baseInput, items: [{ id: "bribes", count: 6 }] }, deps),
-    ).rejects.toMatchObject({ status: 400 }); // max per match, not budget
+    ).resolves.toMatchObject({ seq: 6 });
+    await expect(
+      purchaseInducements({ ...baseInput, items: [{ id: "bribes", count: 7 }] }, deps),
+    ).rejects.toMatchObject({ status: 400 });
     await expect(
       purchaseInducements({ ...baseInput, items: [{ id: "extra-training", count: 3 }] }, deps),
     ).resolves.toMatchObject({ seq: 6 }); // 3 × 100k = 300k
