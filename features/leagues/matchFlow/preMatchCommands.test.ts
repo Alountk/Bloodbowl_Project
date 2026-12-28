@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { emptyPreMatch } from "@/lib/rules/preMatch";
+
 import type { PreMatchCommit } from "../actaPreMatchWizard";
 import { preMatchCommandsOf, type PreMatchCommandContext, type PreMatchCommandResult } from "./preMatchCommands";
 
@@ -20,7 +22,13 @@ const CASES: { [K in PreMatchCommit["step"]]: Case[] } = {
     {
       name: "line-up check",
       commit: { step: "players", side: "home" },
-      expected: { kind: "unsupported", step: "players", reason: "no-server-state" },
+      expected: commands({ type: "preMatchLineup", side: "home" }),
+    },
+    {
+      name: "a recorded check is not sent again",
+      commit: { step: "players", side: "home" },
+      live: { preMatch: { ...emptyPreMatch(), playersChecked: { home: true, away: false } } },
+      expected: commands(),
     },
   ],
   expensiveMistake: [2, null].map((die) => ({
@@ -30,9 +38,9 @@ const CASES: { [K in PreMatchCommit["step"]]: Case[] } = {
   })),
   fanRoll: [
     {
-      name: "fan roll",
+      name: "fan die",
       commit: { step: "fanRoll", side: "home", line: { base: 1, dice: 2, total: 3 } },
-      expected: { kind: "unsupported", step: "fanRoll", reason: "server-rolls-at-begin" },
+      expected: commands({ type: "preMatchDie", side: "home", kind: "fan", die: 2 }),
     },
   ],
   weatherRoll: [

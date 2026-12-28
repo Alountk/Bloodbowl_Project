@@ -34,10 +34,12 @@ import {
   chooseKicker,
   confirmInducements,
   recordPreMatchDie,
+  checkPreMatchLineup,
   recordPrayerRolls,
 } from "@/lib/liveStore";
 import { inducementsConfirmed, parsePersistedInducements, parsePrayerRolls } from "@/lib/rules/inducements";
 import { parsePreMatch, preMatchComplete } from "@/lib/rules/preMatch";
+import { parsePreMatchState } from "@/lib/preMatchState";
 import { BLOCK_DIE_FACES, type BlockDieFace } from "@/lib/rules/blocks";
 import { fieldedJourneymenOf, inducementPlanOf, inducementsPending, matchTreasuryOf } from "@/lib/teamValue";
 import {
@@ -596,7 +598,7 @@ export async function GET(
               // (null when nothing was ever recorded).
               prayerRolls: parsePrayerRolls(liveRow?.prayerRolls ?? null),
               // The snapshot also exposes the pre-match dice (null = none).
-              preMatch: parsePreMatch(liveRow?.preMatch ?? null),
+              preMatch: parsePreMatchState(liveRow?.preMatch ?? null),
             }),
             seq: snapshotSeq,
             events: toEventDtos(persistedEvents),
@@ -785,14 +787,20 @@ type ControlCommand =
       side: TeamSide;
     }
   | {
-      /** Pre-match dice (rulebook): the caller records THEIR OWN 1D6 for the
-       * weather (the 2D6 sum sets it) or for the kick toss while `ready`. The
-       * route enforces the side; the store enforces ready-only, the 1-6 range
-       * and that a recorded die never changes (a kick-toss tie clears both). */
+      /** Pre-match dice (rulebook): the caller records THEIR OWN die while
+       * `ready`: 1D3 for the fan factor (version 2 only), 1D6 for the weather
+       * (the 2D6 sum sets it) or for the kick toss. The route enforces the
+       * side; the store enforces ready-only, the range and that a recorded die
+       * never changes (a kick-toss tie clears both). */
       type: "preMatchDie";
       side: TeamSide;
-      kind: "weather" | "kick";
+      kind: "fan" | "weather" | "kick";
       die: number;
+    }
+  | {
+      /** Version 2 only: the caller has checked their own line-up. */
+      type: "preMatchLineup";
+      side: TeamSide;
     }
   | {
       /** The kick-toss winner chooses which side kicks (the other receives and
@@ -978,13 +986,15 @@ function isControlCommand(value: unknown): value is ControlCommand {
     case "confirmInducements":
       return c.side === "home" || c.side === "away";
     case "preMatchDie":
-      // SHAPE only: the 1-6 range is the store's job (its 409 string is the UI
+      // SHAPE only: the die's range is the store's job (its 409 string is the UI
       // contract), so an out-of-range die must REACH the store.
       return (
         (c.side === "home" || c.side === "away") &&
-        (c.kind === "weather" || c.kind === "kick") &&
+        (c.kind === "fan" || c.kind === "weather" || c.kind === "kick") &&
         typeof c.die === "number"
       );
+    case "preMatchLineup":
+      return c.side === "home" || c.side === "away";
     case "chooseKicker":
       return (c.side === "home" || c.side === "away") && (c.kicking === "home" || c.kicking === "away");
     case "recordPrayerRolls":
@@ -1308,6 +1318,25 @@ export async function POST(
       if (status === 409) {
         const message = error instanceof Error ? error.message : "Cannot confirm in current state";
         return Response.json({ error: message }, { status: 409 });
+      }
+      throw error;
+    }
+  }
+
+  // Version 2 line-up check — own side only (403); the store enforces
+  // ready-only, the flow version and that it is recorded once.
+  if (command.type === "preMatchLineup") {
+    if (command.side !== side) {
+      return Response.json({ error: "Not your team" }, { status: 403 });
+    }
+    try {
+      const result = await checkPreMatchLineup({ fixtureId, side: command.side, now }, deps);
+      return Response.json({ view: { ...result.view, viewerSide: side } }, { status: 200 });
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      const message = error instanceof Error ? error.message : "Cannot check the line-up";
+      if (status === 404 || status === 409) {
+        return Response.json({ error: message }, { status });
       }
       throw error;
     }

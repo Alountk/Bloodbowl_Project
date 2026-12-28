@@ -851,6 +851,11 @@ describe("GET /api/leagues/[id]/fixtures/[fixtureId]", () => {
       buildFixture({ homeScore: null, awayScore: null, liveMatch: { ...live, preMatch: null } } as never),
     );
     expect((await (await callGet()).json()).live.preMatch).toBeNull();
+    const checked = { ...preMatch, fanDice: { home: 2, away: null }, playersChecked: { home: true, away: false } };
+    prismaMock.fixture.findFirst.mockResolvedValue(
+      buildFixture({ homeScore: null, awayScore: null, liveMatch: { ...live, preMatch: checked } } as never),
+    );
+    expect((await (await callGet()).json()).live.preMatch).toEqual(checked);
   });
 
   it("returns 200 for an OPEN league to any authenticated user (defensive)", async () => {

@@ -2,7 +2,7 @@ import type { MatchFlowVersion } from "@/lib/matchFlow";
 import type { Team } from "@/features/teams/types";
 import type { CasualtyCause } from "@/lib/livePhase";
 import type { RulesetDto } from "@/lib/rulesets";
-import type { PersistedPreMatch } from "@/lib/rules/preMatch";
+import type { PreMatchState } from "@/lib/preMatchState";
 import type { InducementBudget, PersistedInducements, PersistedPrayerRolls, SideFunds } from "@/lib/rules/inducements";
 import type { InducementSnapshot } from "@/lib/liveStore";
 
@@ -738,7 +738,7 @@ inducements?: PersistedInducements | null;
 prayerRolls?: PersistedPrayerRolls | null;
 /** The pre-match dice (weather + kick toss + who kicks), exposed on the dice POST
  * views + SSE snapshot. Optional: omitted by frames that do not touch them. */
-preMatch?: PersistedPreMatch | null;
+preMatch?: PreMatchState | null;
 }
 
 /** The per-side resolution wizard step cursor (see the store's `ResolutionState`
@@ -864,13 +864,19 @@ export type LiveCommand =
       side: "home" | "away";
     }
   | {
-      /** Pre-match dice (rulebook): the caller records THEIR OWN 1D6 for the
-       * weather or the kick toss while `ready`. 409 on an out-of-range or
+      /** Pre-match dice (rulebook): the caller records THEIR OWN die while
+       * `ready` (fan 1D3, version 2 only; weather or kick 1D6). 409 on an out-of-range or
        * already-recorded die; a kick-toss tie clears both kick dice. */
       type: "preMatchDie";
       side: "home" | "away";
-      kind: "weather" | "kick";
+      kind: "fan" | "weather" | "kick";
       die: number;
+    }
+  | {
+      /** Version 2 only: the caller has checked their own line-up. 403 for the
+       * rival side, 409 when already checked. */
+      type: "preMatchLineup";
+      side: "home" | "away";
     }
   | {
       /** The kick-toss winner chooses which side kicks. 409 for the loser or

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { getRaceById } from "@/features/teams/data/races";
 import { linemanPositionalOf } from "@/lib/journeymen";
-import type { PersistedPreMatch } from "@/lib/rules/preMatch";
+import type { PreMatchState } from "@/lib/preMatchState";
 import { inducementPlanOf } from "@/lib/teamValue";
 
 import type { LiveMatchView } from "../api";
@@ -37,7 +37,10 @@ function team(id: string, size: number, dedicatedFans = 1) {
   };
 }
 
-const preMatch = (over: Partial<PersistedPreMatch> = {}): PersistedPreMatch => ({
+/** Both coaches already past the line-up check and the fan die. */
+const preMatch = (over: Partial<PreMatchState> = {}): PreMatchState => ({
+  playersChecked: { home: true, away: true },
+  fanDice: { home: 2, away: 1 },
   weatherDice: { home: null, away: null },
   kickDice: { home: null, away: null },
   kicking: null,
@@ -61,7 +64,7 @@ function detail(live: Partial<LiveMatchView> | null = {}, awaySize = 11, awayFan
             events: [],
             inducements: null,
             prayerRolls: null,
-            preMatch: null,
+            preMatch: preMatch(),
             ...live,
           } as LiveMatchView),
   };
@@ -74,6 +77,11 @@ const STAGES: Record<PreMatchStage, Case[]> = {
     { live: null, waiting: false },
     { live: { status: "pending" }, waiting: false },
   ],
+  players: [
+    { live: { preMatch: null }, waiting: false },
+    { live: { preMatch: preMatch({ playersChecked: { home: false, away: true } }) }, waiting: false },
+  ],
+  fans: [{ live: { preMatch: preMatch({ fanDice: { home: null, away: 3 } }) }, waiting: false }],
   weather: [
     { live: {}, waiting: false },
     // Everything else is decided but the rival never rolled their weather die.
@@ -134,6 +142,20 @@ const STAGES: Record<PreMatchStage, Case[]> = {
     },
   ],
   ready: [
+    // A missing fan die or line-up check never holds back a finished sequence.
+    {
+      live: {
+        preMatch: preMatch({
+          playersChecked: undefined,
+          fanDice: undefined,
+          weatherDice: bothWeather,
+          kickDice: { home: 5, away: 2 },
+          kicking: "away",
+        }),
+        inducements: bothDone,
+      },
+      waiting: false,
+    },
     {
       live: {
         preMatch: preMatch({ weatherDice: bothWeather, kickDice: { home: 5, away: 2 }, kicking: "away" }),
@@ -171,6 +193,8 @@ describe("preMatchViewOf — stage", () => {
   it("maps every stage to a wizard step", () => {
     expect(WIZARD_STEP_OF).toEqual({
       consent: null,
+      players: "players",
+      fans: "fans",
       weather: "weather",
       inducements: "inducements",
       prayers: "prayers",
@@ -288,6 +312,7 @@ describe("preMatchViewOf — wizard props", () => {
     ).props!;
     expect(props.snapshot).toEqual({
       fans: { home: fan, away: fan },
+      playersChecked: { home: true, away: true },
       weather: { roll: 2, value: "heat" },
       weatherDice: { home: 1, away: 1 },
       inducements: { home: [{ id: "bribe", count: 1 }], away: [] },
@@ -298,9 +323,20 @@ describe("preMatchViewOf — wizard props", () => {
     });
   });
 
+  it("builds the fan lines from the coaches' dice before kickoff", () => {
+    const view = preMatchViewOf(detail({ preMatch: preMatch({ fanDice: { home: 2, away: null } }) }), "home");
+    expect(view.props!.snapshot.fans).toEqual({ home: { base: 3, dice: 2, total: 5 }, away: null });
+  });
+
+  it("counts the cleared kick ties", () => {
+    expect(preMatchViewOf(detail(), "home").kickTies).toBe(0);
+    expect(preMatchViewOf(detail({ preMatch: preMatch({ kickTies: 2 }) }), "home").kickTies).toBe(2);
+  });
+
   it("maps a match with nothing recorded to an empty snapshot", () => {
-    expect(preMatchViewOf(detail(), "home").props!.snapshot).toEqual({
+    expect(preMatchViewOf(detail({ preMatch: null }), "home").props!.snapshot).toEqual({
       fans: { home: null, away: null },
+      playersChecked: { home: false, away: false },
       weather: null,
       weatherDice: { home: null, away: null },
       inducements: { home: [], away: [] },

@@ -23,7 +23,7 @@ import { weatherFromRoll } from "./rules/weather";
 import { resolveInjury, permanentAttribute as permanentAttributeOf } from "./rules/injuries";
 import type { InjuryOutcomeKind, PermanentAttribute } from "./rules/injuries";
 import type { PersistedInducements, PersistedPrayerRolls } from "./rules/inducements";
-import type { PersistedPreMatch } from "./rules/preMatch";
+import type { PreMatchState } from "./preMatchState";
 
 export type TeamSide = "home" | "away";
 export type LiveMatchStatus = "pending" | "ready" | "live" | "finished";
@@ -436,7 +436,7 @@ export interface LiveMatchViewState {
   /** The persisted pre-match dice (weather + kick toss + who kicks), exposed so
    * the ready phase and the SSE snapshot can render them. OPTIONAL: omitted by
    * transitions that never touch them; null = nothing recorded. */
-  preMatch?: PersistedPreMatch | null;
+  preMatch?: PreMatchState | null;
 }
 
 const TURNS_PER_HALF = 8;
@@ -1223,7 +1223,7 @@ export function toLiveViewState(
      * omitted; null → nothing was ever recorded. */
     prayerRolls?: PersistedPrayerRolls | null;
     /** The persisted pre-match dice to expose on this view (omit-when-undefined). */
-    preMatch?: PersistedPreMatch | null;
+    preMatch?: PreMatchState | null;
   } = {},
 ): LiveMatchViewState {
   const clock = deriveLiveClock(state, now);
