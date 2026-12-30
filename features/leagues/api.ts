@@ -586,7 +586,7 @@ export interface MatchScoreboard {
     winnings?: number | null;
     casualties: { team: "home" | "away"; rosterPlayerId: string; outcome: { kind: string } }[];
     pe: { rosterPlayerId: string; pe: number }[];
-    inducements?: { budget: number; cards: { name: string; count: number }[] } | null;
+    inducements?: { budget: number; spent?: number; cards: { name: string; count: number }[] } | null;
     // Wizard snapshot additions (RAU-122, additive — absent on legacy rows so
     // correct-mode prefill degrades to partial): FINAL FF, neverHeld, post-match
     // fan 1D6, per-victim 1D16/permanent rolls (aligned with this side's

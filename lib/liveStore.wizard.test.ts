@@ -674,6 +674,7 @@ describe("resolveLiveMatch — the both-sides close (wizard path)", () => {
     // and the result POST for the same input (shared helper → parity).
     expect(scores.away.inducements).toEqual({
       budget: 150_000,
+      spent: 150_000,
       cards: [{ name: "Mago", count: 1 }],
     });
   });

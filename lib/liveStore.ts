@@ -24,7 +24,9 @@
  */
 
 import { defaultFlowVersion } from "@/lib/matchFlow";
-import { matchActivePrayersFromRolls } from "@/lib/rules/inducements";
+import { matchActivePrayersFromRolls,
+  cartCost,
+} from "@/lib/rules/inducements";
 import { Prisma, type LiveMatch, type LiveEvent, type Player } from "@prisma/client";
 import {
   beginMatch,
@@ -1773,6 +1775,8 @@ function parseWinningsJson(value: Prisma.JsonValue | null): { home: number; away
  */
 export interface InducementSnapshotSide {
   budget: number;
+  /** Cost of the cart. Absent on rows closed before it was recorded. */
+  spent?: number;
   cards: { name: string; count: number }[];
 }
 
@@ -1834,6 +1838,7 @@ export function buildInducementSnapshot(
       // The pot recorded when the side confirmed (p. 94); rows written before
       // that fall back to the |ΔTV| entitlement.
       budget: persisted.budget?.[side] ?? (split.side === side ? split.budget : 0),
+      spent: cartCost(items, (side === "home" ? homeTeam : awayTeam).raceId),
       cards: items.map((item) => ({
         name: getInducement(item.id)?.displayName ?? item.id,
         count: item.count,

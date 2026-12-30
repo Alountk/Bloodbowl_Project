@@ -801,6 +801,7 @@ describe("POST /api/.../[fixtureId]/result — MVP live-event write (LM-mvp, D20
     expect(scores.home).not.toHaveProperty("inducements");
     expect(scores.away.inducements).toEqual({
       budget: 150_000,
+      spent: 150_000,
       cards: [{ name: "Mago", count: 1 }],
     });
   });

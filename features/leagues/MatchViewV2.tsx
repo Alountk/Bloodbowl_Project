@@ -297,7 +297,13 @@ function SummaryRowView({ row, names }: { row: SummaryFeedRow; names: { home: st
           <span className="flex-1">
             <span className="block font-bold uppercase tracking-wide text-slate-500">{t("match.incentives")}</span>
             <span className="block text-[11px] font-semibold text-slate-600 tabular-nums">
-              {names[row.team]}: {formatCoins(row.budget)}
+              {names[row.team]}:{" "}
+              {row.spent != null
+                ? t("match.incentives.spentOfBudget", {
+                    spent: formatCoins(row.spent),
+                    budget: formatCoins(row.budget),
+                  })
+                : formatCoins(row.budget)}
             </span>
           </span>
           {row.cards.length > 0 ? (

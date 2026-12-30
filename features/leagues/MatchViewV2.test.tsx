@@ -625,6 +625,19 @@ describe("MatchViewV2 full surface (slice 2, task 2.1 — consent/acta/timeline/
     expect(document.querySelector('[data-testid="summary-row"]')).toBeNull();
   });
 
+  it("finished summary rows: inducements show the spend next to the budget", async () => {
+    const detail = playedDetail();
+    detail.result!.scores.home.inducements = {
+      budget: 120_000,
+      spent: 50_000,
+      cards: [{ name: "Chef", count: 1 }],
+    };
+    await mountV2Detail({ ...detail, live: liveRow({ status: "finished", finishedAt: 999_000 }) });
+
+    const zone = await screen.findByTestId("ui-v2-match-summary");
+    expect(zone.textContent).toContain("gastado 50.000 · presupuesto 120.000");
+  });
+
   it("finished unresolved: the match's closing section opens the coach's own part, never the resolve modal", async () => {
     const base = detailWithLive(liveRow({ status: "finished", finishedAt: 999_000 }));
     await mountV2Detail({ ...base, result: null });

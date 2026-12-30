@@ -2089,6 +2089,22 @@ describe("MatchView — finished-live snapshot summary rows (MVT-4)", () => {
   });
 });
 
+describe("MatchView — inducement spend", () => {
+  it("shows the spend next to the budget when the snapshot recorded it", async () => {
+    const detail = finishedLiveDetail();
+    detail.result!.scores.home.inducements = {
+      budget: 120_000,
+      spent: 50_000,
+      cards: [{ name: "Chef", count: 1 }],
+    };
+    stubMatch(detail);
+    const { container } = renderPlayed();
+    await waitFor(() =>
+      expect(container.textContent).toContain("gastado 50.000 gp. · presupuesto 120.000 gp."),
+    );
+  });
+});
+
 describe("MatchView — copy + tokens + notFound (MV-7)", () => {
   it("renders Spanish league-section copy and rulebook-light tokens only", async () => {
     stubMatch(playedDetail());

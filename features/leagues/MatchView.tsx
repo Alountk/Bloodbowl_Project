@@ -1115,7 +1115,14 @@ function SummaryFeedRowView({ row, names }: { row: SummaryFeedRow; names: { home
                 legacy fallback row (single home pettyCash) has cards: [] → no
                 chips, exactly like the pre-S4 rendering. */}
             <span className="block text-[11px] font-semibold text-slate-600 tabular-nums">
-              {names[row.team]}: {t("match.incentives.pot", { amount: formatCoins(row.budget) })}
+              {names[row.team]}:{" "}
+              {row.spent != null
+                ? t("match.incentives.spentOfBudget", {
+                    // A cost is not a gain: no leading "+".
+                    spent: formatCoins(row.spent).replace(/^\+/, ""),
+                    budget: formatCoins(row.budget).replace(/^\+/, ""),
+                  })
+                : t("match.incentives.pot", { amount: formatCoins(row.budget) })}
             </span>
           </span>
           {row.cards.length > 0 ? (
