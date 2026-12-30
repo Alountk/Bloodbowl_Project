@@ -53,14 +53,18 @@ async function clearSession(): Promise<void> {
  * Router Cache replaying the signed-in payload.
  */
 export async function logout(destination = "/"): Promise<void> {
-  await clearSession();
-
-  for (let attempt = 0; attempt < MAX_CLEAR_ATTEMPTS; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, SESSION_READ_DRAIN_MS));
+  try {
     await clearSession();
-    // `broadcast: false`: this read is a private check, it must not ping other
-    // tabs into re-reading the session.
-    if ((await getSession({ broadcast: false })) === null) break;
+
+    for (let attempt = 0; attempt < MAX_CLEAR_ATTEMPTS; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, SESSION_READ_DRAIN_MS));
+      await clearSession();
+      // `broadcast: false`: this read is a private check, it must not ping other
+      // tabs into re-reading the session.
+      if ((await getSession({ broadcast: false })) === null) break;
+    }
+  } catch {
+    // Offline or a failed request: navigate anyway and let the server decide.
   }
 
   hardNavigate(destination);
