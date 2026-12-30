@@ -17,6 +17,10 @@ const getStatsMock = vi.hoisted(() => vi.fn());
 const changePasswordMock = vi.hoisted(() => vi.fn());
 const patchMeMock = vi.hoisted(() => vi.fn());
 
+const logoutMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/auth/logout", () => ({ logout: logoutMock }));
+
 vi.mock("./api", () => ({
   getMe: (...args: unknown[]) => getMeMock(...args),
   getStats: (...args: unknown[]) => getStatsMock(...args),
@@ -34,6 +38,7 @@ beforeEach(() => {
   getMeMock.mockReset();
   getStatsMock.mockReset();
   changePasswordMock.mockReset();
+  logoutMock.mockReset();
   patchMeMock.mockReset();
   getMeMock.mockResolvedValue(profile());
   getStatsMock.mockResolvedValue(zeroStats());
@@ -249,6 +254,27 @@ describe("ProfilePanel — change password", () => {
       expect(inputValue("Nueva contraseña")).toBe("");
       expect(inputValue("Confirmar nueva contraseña")).toBe("");
     });
+  });
+
+  // The server invalidates every session on a password change, this one
+  // included, so the user has to sign in again and be told why.
+  it("sends the user to sign in again after a successful change", async () => {
+    render(<ProfilePanel />);
+    await screen.findByRole("heading", { name: "Cambiar contraseña" });
+    fillPasswordForm("old-password", "new-password-1", "new-password-1");
+
+    await waitFor(() => expect(logoutMock).toHaveBeenCalledWith("/login?passwordChanged=1"));
+  });
+
+  it("keeps the session when the change is refused", async () => {
+    changePasswordMock.mockRejectedValue(new Error("network"));
+
+    render(<ProfilePanel />);
+    await screen.findByRole("heading", { name: "Cambiar contraseña" });
+    fillPasswordForm("old-password", "new-password-1", "new-password-1");
+
+    await screen.findByRole("alert");
+    expect(logoutMock).not.toHaveBeenCalled();
   });
 
   it("falls back to a generic Spanish error for any other failure", async () => {

@@ -53,6 +53,16 @@ describe("logout", () => {
     expect(navigateMock).toHaveBeenCalledWith("/");
   });
 
+  it("lands on the given path", async () => {
+    getSessionMock.mockResolvedValue(null);
+
+    const done = logout("/login?passwordChanged=1");
+    await vi.advanceTimersByTimeAsync(400);
+    await done;
+
+    expect(navigateMock).toHaveBeenCalledWith("/login?passwordChanged=1");
+  });
+
   it("clears again when a late write re-issued the session", async () => {
     getSessionMock
       .mockResolvedValueOnce({ user: { id: "u1" } })

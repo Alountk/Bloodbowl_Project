@@ -46,17 +46,6 @@ async function login(page: Page, email: string, password: string) {
   await expect(page).toHaveURL("/");
 }
 
-/** Logs out through the avatar user menu (Spanish copy). */
-async function logout(page: Page) {
-  await page.getByRole("button", { name: "Menú de usuario" }).click();
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
-  // This spec runs with `locale: "es-ES"` → the public landing renders the
-  // SPANISH hero title (asserting the English copy here was a test bug).
-  await expect(
-    page.getByRole("heading", { name: "Tu liga, en tu bolsillo." }),
-  ).toBeVisible();
-}
-
 /** Fills the /profile change-password form and submits. */
 async function fillPasswordForm(
   page: Page,
@@ -149,11 +138,12 @@ test("change password: wrong/weak/mismatch errors → success → login with the
 
   // Correct current + valid new → success status.
   await fillPasswordForm(page, PASSWORD, NEW_PASSWORD);
-  await expect(page.getByText("Contraseña actualizada.")).toBeVisible();
+  // Every session dies with the old password, this one included: the user
+  // lands on the sign-in page and is told why.
+  await expect(page).toHaveURL(/\/login\?passwordChanged=1$/);
+  await expect(page.getByText("Contraseña actualizada, vuelve a entrar.")).toBeVisible();
 
   // The OLD password no longer authenticates…
-  await logout(page);
-  await page.goto("/login");
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña").fill(PASSWORD);
   await page.getByRole("button", { name: "Iniciar sesión" }).last().click();
