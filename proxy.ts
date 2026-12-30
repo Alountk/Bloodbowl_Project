@@ -8,7 +8,8 @@ import { stripSessionReissue } from "./lib/auth/proxyCookies";
 // `migration.spec.ts:117` flake, and a real "Cerrar sesión" no-op in
 // production). Keep the Auth.js proxy for gating/authorized behavior, but
 // drop the re-issue at the boundary — session refresh stays on
-// `/api/auth/session` (excluded from the matcher) via `useSession()`.
+// `/api/auth/session` (excluded from the matcher), which SessionAppProvider
+// reads once per page load.
 export async function proxy(
   request: NextRequest,
   context: unknown,
