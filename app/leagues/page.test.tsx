@@ -21,6 +21,8 @@ describe("Leagues page route", () => {
     );
 
     render(<Page />);
+    // The night theme paints only marked surfaces.
+    expect(document.querySelector('[data-surface="league"]')).toBeTruthy();
 
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 1, name: "Mis Ligas" })).toBeTruthy(),
