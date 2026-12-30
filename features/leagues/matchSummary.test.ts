@@ -302,6 +302,18 @@ describe("buildSummaryFeedRows — snapshot feed rows (MVT-4)", () => {
     ]);
   });
 
+  it("carries the spend of a snapshot that recorded it", () => {
+    const detail = playedDetail();
+    if (detail.result) {
+      detail.result.scores.away.inducements = { budget: 120_000, spent: 50_000, cards: [] };
+    }
+    const incentives = buildSummaryFeedRows(detail).filter((r) => r.type === "incentives");
+    expect(incentives).toEqual([
+      { type: "incentives", team: "home", budget: 0, cards: [] },
+      { type: "incentives", team: "away", budget: 120_000, spent: 50_000, cards: [] },
+    ]);
+  });
+
   it("returns an empty array for a walkover (no snapshot, MV-2 guard)", () => {
     const detail: MatchDetail = { ...playedDetail(), result: null };
     expect(buildSummaryFeedRows(detail)).toEqual([]);

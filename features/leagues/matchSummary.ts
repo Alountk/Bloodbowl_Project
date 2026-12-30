@@ -263,7 +263,13 @@ export type SummaryFeedRow =
   | { type: "reported"; date: string }
   | { type: "winnings"; home: number; away: number }
   | { type: "fans"; home: number; away: number }
-  | { type: "incentives"; team: "home" | "away"; budget: number; cards: { name: string; count: number }[] };
+  | {
+      type: "incentives";
+      team: "home" | "away";
+      budget: number;
+      spent?: number;
+      cards: { name: string; count: number }[];
+    };
 
 /**
  * Formats a persisted ISO datetime as the zero-padded Spanish `dd/MM/yyyy`
@@ -340,12 +346,14 @@ export function buildSummaryFeedRows(detail: MatchDetail): SummaryFeedRow[] {
       type: "incentives",
       team: "home",
       budget: homeInducements?.budget ?? 0,
+      ...(homeInducements?.spent != null ? { spent: homeInducements.spent } : {}),
       cards: homeInducements?.cards ?? [],
     });
     rows.push({
       type: "incentives",
       team: "away",
       budget: awayInducements?.budget ?? 0,
+      ...(awayInducements?.spent != null ? { spent: awayInducements.spent } : {}),
       cards: awayInducements?.cards ?? [],
     });
   } else if (result.pettyCash != null) {

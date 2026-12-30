@@ -58,6 +58,7 @@ describe("buildInducementSnapshot (LM-30/S3)", () => {
     expect(snap.home).toBeNull();
     expect(snap.away).toEqual({
       budget: 150_000,
+      spent: 125_000,
       cards: [
         { name: "Sobornos", count: 1 },
         { name: "Mascota del Equipo", count: 1 },
@@ -77,6 +78,7 @@ describe("buildInducementSnapshot (LM-30/S3)", () => {
     expect(snap.away).toBeNull();
     expect(snap.home).toEqual({
       budget: 150_000,
+      spent: 150_000,
       cards: [{ name: "Mago", count: 1 }],
     });
   });
@@ -123,6 +125,7 @@ describe("buildInducementSnapshot (LM-30/S3)", () => {
     );
     expect(snap.home).toEqual({
       budget: 0,
+      spent: 120_000,
       cards: [{ name: "Árbitro Sobornado", count: 1 }],
     });
     expect(snap.away).toBeNull();
@@ -136,6 +139,7 @@ describe("buildInducementSnapshot (LM-30/S3)", () => {
     );
     expect(snap.away).toEqual({
       budget: 100_000,
+      spent: 0,
       cards: [{ name: "ghost-inducement", count: 2 }],
     });
   });
