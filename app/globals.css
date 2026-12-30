@@ -172,18 +172,19 @@
 }
 
 /*
- * Modo "Nocturno" (dark live match). Outside the match surface it is the
- * scoreboard palette above, so every other page keeps its contrast. Inside an
- * element marked `data-surface="match"` the tokens switch to a dark palette,
+ * Modo "Nocturno" (dark). A screen opts in with `data-surface` (match and
+ * league screens so far); everywhere else it is the scoreboard palette above,
+ * so unconverted pages keep their contrast. Inside a marked element the tokens
+ * switch to a dark palette,
  * semantic tokens included (their light fills would glare on a dark ground).
  * `navy`/`red` become light tints because the match views use them mostly as
  * TEXT; the few solid fills that carry white text get deep tones below.
  * The `nocturno:` variant styles an element only inside that surface, so the
  * vintage and scoreboard themes never see those classes.
  */
-@custom-variant nocturno (&:where([data-theme="nocturno"] [data-surface="match"], [data-theme="nocturno"] [data-surface="match"] *));
+@custom-variant nocturno (&:where([data-theme="nocturno"] [data-surface], [data-theme="nocturno"] [data-surface] *));
 
-[data-theme="nocturno"] [data-surface="match"] {
+[data-theme="nocturno"] [data-surface] {
   color-scheme: dark;
   --color-navy: #8fa6ff;
   --color-navy-hover: #b4c3ff;
@@ -246,41 +247,50 @@
   color: var(--color-ink);
 }
 
-/* A page that holds the match surface paints its whole ground dark, so the
+/* A page that holds a dark surface paints its whole ground dark, so the
  * surface is not framed by the light shell background. */
-[data-theme="nocturno"]:has([data-surface="match"]) body {
+[data-theme="nocturno"]:has([data-surface]) body {
   background-color: #0a0f1f;
 }
 
 /* Solid fills that carry white text keep a deep tone, and the few Tailwind
  * default neutrals in the match views follow the dark palette. An element
  * with its own `nocturno:bg-*` class opts out of these fills. */
-[data-theme="nocturno"] [data-surface="match"] :is(.bg-navy, .bg-navy-grad):not([class*="nocturno:bg-"]) { background-color: #2f4bd1; }
-[data-theme="nocturno"] [data-surface="match"] .hover\:bg-navy-hover:hover { background-color: #3d5ce0; }
-[data-theme="nocturno"] [data-surface="match"] .hover\:bg-navy:hover { background-color: #2f4bd1; }
+[data-theme="nocturno"] [data-surface] :is(.bg-navy, .bg-navy-grad):not([class*="nocturno:bg-"]) { background-color: #2f4bd1; }
+[data-theme="nocturno"] [data-surface] .hover\:bg-navy-hover:hover { background-color: #3d5ce0; }
+[data-theme="nocturno"] [data-surface] .hover\:bg-navy:hover { background-color: #2f4bd1; }
 /* Inactive turn cells of the legacy header: a dark fill under their light number. */
-[data-theme="nocturno"] [data-surface="match"] .bg-navy-tint:not([class*="nocturno:bg-"]) { background-color: var(--color-fill-hover); }
+[data-theme="nocturno"] [data-surface] .bg-navy-tint:not([class*="nocturno:bg-"]) { background-color: var(--color-fill-hover); }
 /* `border-subtle` stays a dark border token; used as text it needs a light tone. */
-[data-theme="nocturno"] [data-surface="match"] .text-border-subtle { color: #dbe3ff; }
-[data-theme="nocturno"] [data-surface="match"] .bg-red:not([class*="nocturno:bg-"]) { background-color: #d92d4b; }
-[data-theme="nocturno"] [data-surface="match"] .hover\:bg-red-hover:hover { background-color: #e5405c; }
-[data-theme="nocturno"] [data-surface="match"] .bg-white:not([class*="nocturno:bg-"]) { background-color: var(--color-panel); }
-[data-theme="nocturno"] [data-surface="match"] .bg-green-50 { background-color: var(--color-success-fill); }
-[data-theme="nocturno"] [data-surface="match"] :is(.text-slate-500, .text-slate-600) { color: var(--color-slate); }
-[data-theme="nocturno"] [data-surface="match"] :is(.text-slate-700, .text-slate-800) { color: var(--color-slate-strong); }
-[data-theme="nocturno"] [data-surface="match"] .text-green-700 { color: var(--color-success-strong); }
-[data-theme="nocturno"] [data-surface="match"] .text-red-600 { color: var(--color-red); }
+[data-theme="nocturno"] [data-surface] .text-border-subtle { color: #dbe3ff; }
+[data-theme="nocturno"] [data-surface] .bg-red:not([class*="nocturno:bg-"]) { background-color: #d92d4b; }
+[data-theme="nocturno"] [data-surface] .hover\:bg-red-hover:hover { background-color: #e5405c; }
+[data-theme="nocturno"] [data-surface] .bg-white:not([class*="nocturno:bg-"]) { background-color: var(--color-panel); }
+[data-theme="nocturno"] [data-surface] .bg-green-50 { background-color: var(--color-success-fill); }
+[data-theme="nocturno"] [data-surface] :is(.text-slate-500, .text-slate-600) { color: var(--color-slate); }
+[data-theme="nocturno"] [data-surface] :is(.text-slate-700, .text-slate-800) { color: var(--color-slate-strong); }
+[data-theme="nocturno"] [data-surface] .text-green-700 { color: var(--color-success-strong); }
+[data-theme="nocturno"] [data-surface] .text-red-600 { color: var(--color-red); }
+/* `navy` is a light tint here, unreadable on the gold badge fill. */
+[data-theme="nocturno"] [data-surface] .bg-warning.text-navy { color: #1a1300; }
+[data-theme="nocturno"] [data-surface] .text-slate-900 { color: var(--color-ink); }
+[data-theme="nocturno"] [data-surface] .text-green-600 { color: var(--color-success-strong); }
+[data-theme="nocturno"] [data-surface] .bg-slate-100 { background-color: var(--color-fill-hover); }
+[data-theme="nocturno"] [data-surface] .bg-\[\#fef9c3\] { background-color: var(--color-warning-fill); }
+[data-theme="nocturno"] [data-surface] :is(.border-slate-100, .border-slate-200) { border-color: var(--color-border); }
+[data-theme="nocturno"] [data-surface] .border-slate-300 { border-color: var(--color-border-subtle); }
+[data-theme="nocturno"] [data-surface] .hover\:border-slate-400:hover { border-color: var(--color-slate); }
 
 /* Touchdowns are the highlight of the timeline: a gold card and gold tab. */
-[data-theme="nocturno"] [data-surface="match"] [data-testid="acta-event-row"][data-kind="td"] {
+[data-theme="nocturno"] [data-surface] [data-testid="acta-event-row"][data-kind="td"] {
   border-color: rgba(245, 192, 74, 0.45);
   background: linear-gradient(135deg, rgba(245, 192, 74, 0.16), var(--color-panel) 60%);
 }
-[data-theme="nocturno"] [data-surface="match"] [data-kind="td"] [data-testid="acta-event-tab"] {
+[data-theme="nocturno"] [data-surface] [data-kind="td"] [data-testid="acta-event-tab"] {
   background-color: #f5c04a;
   color: #1a1300;
 }
-[data-theme="nocturno"] [data-surface="match"] [data-kind="td"] [data-testid="acta-bubble-icon"] {
+[data-theme="nocturno"] [data-surface] [data-kind="td"] [data-testid="acta-bubble-icon"] {
   background-color: rgba(245, 192, 74, 0.18);
   color: #f5c04a;
 }
