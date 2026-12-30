@@ -2,9 +2,9 @@
 
 import { useI18n } from "@/lib/i18n";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { getSession, useSession } from "next-auth/react";
 import { AppShell } from "@/components/AppShell";
 import { logout } from "@/lib/auth/logout";
 import { ApiTeamStore } from "@/features/teams/store/ApiTeamStore";
@@ -46,6 +46,11 @@ export function SessionAppProvider({ children }: { children: ReactNode }) {
   const [migrationReload, setMigrationReload] = useState(0);
 
   const authenticated = status === "authenticated";
+  // Slides the session expiry: the proxy no longer re-signs the cookie (#318)
+  // and the server-seeded SessionProvider does not read it on mount.
+  useEffect(() => {
+    if (authenticated) void getSession({ broadcast: false });
+  }, [authenticated]);
   // This layout-level component is the ONE stable host for the one-shot legacy
   // migration: unlike the home page it survives the post-login `router.refresh`
   // that remounts the dashboard, so the migration's async run is never cancelled

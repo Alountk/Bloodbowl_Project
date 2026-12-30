@@ -1,4 +1,35 @@
-export { auth as proxy } from "./auth";
+import type { NextRequest } from "next/server";
+import { auth } from "./auth";
+import { stripSessionReissue } from "./lib/auth/proxyCookies";
+
+// #318: Auth.js re-signs the session cookie on every response this proxy
+// wraps. An in-flight response arriving after logout's cookie clear then
+// rewrote `authjs.session-token` and revived the session (the
+// `migration.spec.ts:117` flake, and a real "Cerrar sesión" no-op in
+// production). Keep the Auth.js proxy for gating/authorized behavior, but
+// drop the re-issue at the boundary — session refresh stays on
+// `/api/auth/session` (excluded from the matcher), which SessionAppProvider
+// reads once per page load.
+export async function proxy(
+  request: NextRequest,
+  context: unknown,
+): Promise<Response> {
+  const authProxy = auth as unknown as (
+    req: NextRequest,
+    ctx: unknown,
+  ) => Promise<Response>;
+  const response = await authProxy(request, context);
+  const setCookies =
+    typeof response.headers.getSetCookie === "function"
+      ? response.headers.getSetCookie()
+      : [];
+  const kept = stripSessionReissue(setCookies);
+  if (kept.length !== setCookies.length) {
+    response.headers.delete("set-cookie");
+    for (const entry of kept) response.headers.append("set-cookie", entry);
+  }
+  return response;
+}
 
 // Proxy matcher (Next 16 convention). Gate every route EXCEPT the intentionally
 // public Auth.js API (`/api/auth/*`), the capability-token share reads

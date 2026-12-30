@@ -6,6 +6,7 @@ import { __resetMigrationGuardForTests } from "@/features/migration/useTeamMigra
 
 const useSessionMock = vi.hoisted(() => vi.fn());
 const logoutMock = vi.hoisted(() => vi.fn());
+const getSessionMock = vi.hoisted(() => vi.fn(() => Promise.resolve(null)));
 
 const navigateMock = vi.hoisted(() => vi.fn());
 // Non-root by default: the shell behaviors below only apply off the home route
@@ -29,6 +30,7 @@ vi.mock("@/lib/navigation", () => ({
 
 vi.mock("next-auth/react", () => ({
   useSession: () => useSessionMock(),
+  getSession: getSessionMock,
 }));
 
 // The ApiTeamStore talks to fetch; we assert on the fetch calls to prove an
@@ -216,5 +218,25 @@ describe("SessionAppProvider — legacy localStorage migration", () => {
     await waitFor(() => expect(window.localStorage.getItem("bb_teams_migrated_v1")).toBe("1"));
     // After migration, at least 2 GETs happen: the initial hydration + the re-hydration.
     await waitFor(() => expect(gets().length).toBeGreaterThanOrEqual(2));
+  });
+});
+
+// #318: proxied responses no longer re-sign the cookie, and SessionProvider is
+// seeded by the server so it does not read on mount. This read slides expiry.
+describe("SessionAppProvider session refresh", () => {
+  beforeEach(() => getSessionMock.mockClear());
+
+  it.each(["/teams", "/"])("reads the session once per load on %s", (pathname) => {
+    nav.pathname = pathname;
+    fetchMock.mockResolvedValue(new Response(JSON.stringify([])));
+    renderGate("authenticated");
+    expect(getSessionMock).toHaveBeenCalledTimes(1);
+    expect(getSessionMock).toHaveBeenCalledWith({ broadcast: false });
+    nav.pathname = "/teams";
+  });
+
+  it("does not read it without a session", () => {
+    renderGate("unauthenticated");
+    expect(getSessionMock).not.toHaveBeenCalled();
   });
 });
