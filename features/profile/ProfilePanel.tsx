@@ -14,6 +14,7 @@ import { cropImageToBlob } from "./crop";
 import { CropDialog } from "./CropDialog";
 import { UserAvatar } from "@/components/UserAvatar";
 import { useI18n } from "@/lib/i18n";
+import { logout } from "@/lib/auth/logout";
 import type { Locale } from "@/lib/i18n/dictionaries";
 import { useTheme } from "@/lib/theme";
 import { THEME_OPTIONS, type Theme } from "@/lib/theme/theme";
@@ -118,10 +119,6 @@ export function ProfilePanel() {
     setPasswordPending(true);
     try {
       await changePassword({ currentPassword, newPassword });
-      setPasswordSuccess(true);
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
     } catch (err) {
       const code = (err as { code?: string }).code;
       if (code === WRONG_CURRENT_PASSWORD_CODE) {
@@ -133,9 +130,16 @@ export function ProfilePanel() {
       } else {
         setPasswordError(t("profile.password.error"));
       }
-    } finally {
       setPasswordPending(false);
+      return;
     }
+    setPasswordSuccess(true);
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    // The server has just invalidated every session, this one included. The
+    // button stays disabled until the sign-in page replaces this one.
+    await logout("/login?passwordChanged=1");
   }
 
   // The selector reflects the ACCOUNT locale (a fresh GET /api/me read), not the

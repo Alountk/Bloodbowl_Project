@@ -49,6 +49,28 @@ describe("GET /api/logout", () => {
     expect(signOutMock).toHaveBeenCalledWith({ redirect: false });
   });
 
+  // Browsers ignore any change to a `__Secure-` cookie without `Secure`, so a
+  // bare deletion left the session in place over HTTPS (production).
+  it("deletes a __Secure- session cookie, chunks included, with its attributes", async () => {
+    const options = { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 0 };
+    signOutMock.mockResolvedValue({
+      cookies: ["", ".1"].map((chunk) => ({
+        name: `__Secure-authjs.session-token${chunk}`,
+        value: "",
+        options,
+      })),
+    });
+
+    const res = await GET(logoutRequest());
+
+    const deletions = res.headers.getSetCookie();
+    expect(deletions).toHaveLength(2);
+    for (const cookie of deletions) {
+      expect(cookie).toContain("Secure;");
+      expect(cookie).toContain("Expires=Thu, 01 Jan 1970");
+    }
+  });
+
   it("refuses a cross-site logout without touching the session", async () => {
     const res = await GET(logoutRequest({ "sec-fetch-site": "cross-site" }));
 

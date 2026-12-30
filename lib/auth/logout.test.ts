@@ -53,6 +53,26 @@ describe("logout", () => {
     expect(navigateMock).toHaveBeenCalledWith("/");
   });
 
+  it("lands on the given path", async () => {
+    getSessionMock.mockResolvedValue(null);
+
+    const done = logout("/login?passwordChanged=1");
+    await vi.advanceTimersByTimeAsync(400);
+    await done;
+
+    expect(navigateMock).toHaveBeenCalledWith("/login?passwordChanged=1");
+  });
+
+  // A dropped connection must not strand the caller on a dead screen: the
+  // server decides what the next document load may see.
+  it("still navigates when clearing the cookie fails", async () => {
+    fetchMock.mockRejectedValue(new TypeError("network"));
+
+    await logout("/login");
+
+    expect(navigateMock).toHaveBeenCalledWith("/login");
+  });
+
   it("clears again when a late write re-issued the session", async () => {
     getSessionMock
       .mockResolvedValueOnce({ user: { id: "u1" } })

@@ -14,6 +14,8 @@ interface AuthModalProps {
   initialMode?: AuthMode;
   /** Set when the dialog IS the page (`/login`, `/signup`): its title becomes the `h1`. */
   asPage?: boolean;
+  /** Why the user is being asked to sign in, shown above the sign-in form. */
+  notice?: string;
 }
 
 /**
@@ -25,19 +27,29 @@ interface AuthModalProps {
  * The dialog only mounts while `open`, so its state (tab, fields) starts fresh
  * on every open and the router/nav hooks never run while closed.
  */
-export function AuthModal({ open, onClose, initialMode = "login", asPage = false }: AuthModalProps) {
+export function AuthModal({
+  open,
+  onClose,
+  initialMode = "login",
+  asPage = false,
+  notice,
+}: AuthModalProps) {
   if (!open) return null;
-  return <AuthModalDialog onClose={onClose} initialMode={initialMode} asPage={asPage} />;
+  return (
+    <AuthModalDialog onClose={onClose} initialMode={initialMode} asPage={asPage} notice={notice} />
+  );
 }
 
 function AuthModalDialog({
   onClose,
   initialMode,
   asPage,
+  notice,
 }: {
   onClose: () => void;
   initialMode: AuthMode;
   asPage: boolean;
+  notice?: string;
 }) {
   const Title = asPage ? "h1" : "p";
   const router = useRouter();
@@ -457,6 +469,11 @@ function AuthModalDialog({
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-3 p-4">
+          {notice && isLogin ? (
+            <p role="status" className="text-sm font-semibold text-navy">
+              {notice}
+            </p>
+          ) : null}
           {!isLogin ? (
             <div>
               <label htmlFor="auth-modal-name" className={labelClass}>

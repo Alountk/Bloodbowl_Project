@@ -25,7 +25,7 @@ async function clearSession(): Promise<void> {
 }
 
 /**
- * Signs the user out and returns to the landing.
+ * Signs the user out and loads `destination` (the landing by default).
  *
  * The session cookie is cleared by the server, and the clear is drained and
  * verified. Every part of that is load-bearing:
@@ -52,16 +52,20 @@ async function clearSession(): Promise<void> {
  * server re-decides Landing vs Dashboard with the cookie gone, instead of the
  * Router Cache replaying the signed-in payload.
  */
-export async function logout(): Promise<void> {
-  await clearSession();
-
-  for (let attempt = 0; attempt < MAX_CLEAR_ATTEMPTS; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, SESSION_READ_DRAIN_MS));
+export async function logout(destination = "/"): Promise<void> {
+  try {
     await clearSession();
-    // `broadcast: false`: this read is a private check, it must not ping other
-    // tabs into re-reading the session.
-    if ((await getSession({ broadcast: false })) === null) break;
+
+    for (let attempt = 0; attempt < MAX_CLEAR_ATTEMPTS; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, SESSION_READ_DRAIN_MS));
+      await clearSession();
+      // `broadcast: false`: this read is a private check, it must not ping other
+      // tabs into re-reading the session.
+      if ((await getSession({ broadcast: false })) === null) break;
+    }
+  } catch {
+    // Offline or a failed request: navigate anyway and let the server decide.
   }
 
-  hardNavigate("/");
+  hardNavigate(destination);
 }

@@ -1,7 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AuthModal } from "@/features/auth/AuthModal";
+import { useI18n } from "@/lib/i18n";
 
 /**
  * Fallback sign-in page. The unified nav opens the AuthModal directly; this
@@ -9,6 +11,24 @@ import { AuthModal } from "@/features/auth/AuthModal";
  * the proxy sends authenticated users home). Mounts the same reusable modal.
  */
 export default function SignInPage() {
+  return (
+    <Suspense>
+      <SignIn />
+    </Suspense>
+  );
+}
+
+function SignIn() {
   const router = useRouter();
-  return <AuthModal open asPage initialMode="login" onClose={() => router.push("/")} />;
+  const { t } = useI18n();
+  const passwordChanged = useSearchParams().get("passwordChanged") === "1";
+  return (
+    <AuthModal
+      open
+      asPage
+      initialMode="login"
+      notice={passwordChanged ? t("auth.passwordChanged") : undefined}
+      onClose={() => router.push("/")}
+    />
+  );
 }

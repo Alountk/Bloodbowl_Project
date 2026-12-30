@@ -4,6 +4,7 @@ import SignInPage from "./page";
 
 const signInMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
+const searchMock = vi.hoisted(() => ({ value: "" }));
 
 vi.mock("next-auth/react", () => ({
   signIn: signInMock,
@@ -11,6 +12,7 @@ vi.mock("next-auth/react", () => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock, refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(searchMock.value),
 }));
 
 describe("Login page (AuthModal fallback)", () => {
@@ -35,6 +37,21 @@ describe("Login page (AuthModal fallback)", () => {
     // Event-handler router.push to / (lint-approved) so the session is used
     // from the first render (fixes empty teams/leagues until a manual reload).
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/"));
+  });
+
+  it("says why the user has to sign in again after a password change", () => {
+    searchMock.value = "passwordChanged=1";
+
+    render(<SignInPage />);
+
+    expect(screen.getByRole("status").textContent).toBe("Contraseña actualizada, vuelve a entrar.");
+    searchMock.value = "";
+  });
+
+  it("shows no notice on a plain visit", () => {
+    render(<SignInPage />);
+
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("shows an invalid-credentials error when signIn reports CredentialsSignin", async () => {
