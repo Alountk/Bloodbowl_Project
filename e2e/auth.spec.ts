@@ -223,4 +223,66 @@ test.describe("Auth flow regression (LAN host)", () => {
     await page.goto(`${base}/teams/create`);
     await expect(page.getByLabel("Team name", { exact: true })).toBeVisible();
   });
+
+  // #318: the proxy used to re-sign `authjs.session-token` on EVERY
+  // authenticated response, so an in-flight response arriving after logout's
+  // cookie clear rewrote the cookie and revived the session (the
+  // `migration.spec.ts:117` flake, and a real "Cerrar sesión" no-op). Pin the
+  // fix: no proxied response may carry a non-empty session cookie, while the
+  // refresh channel and the proxy gating stay intact.
+  test("proxied authenticated responses never re-issue the session cookie (#318)", async ({ page, request }) => {
+    await signup(page, uniqueEmail(), "password-123");
+
+    // 1) Authenticated API responses through the proxy: no re-issued session.
+    const sessionReissue = /authjs\.session-token(?:\.\d+)?=ey/;
+    for (const path of ["/api/teams", "/api/leagues"]) {
+      const res = await page.request.get(path);
+      expect(res.status(), path).toBe(200);
+      const reissues = res
+        .headersArray()
+        .filter(
+          (h) => h.name.toLowerCase() === "set-cookie" && sessionReissue.test(h.value),
+        );
+      expect(reissues, `${path} must not re-issue the session cookie`).toEqual([]);
+    }
+
+    // 2) The document GET of `/` (and any prefetch of it) — the exact channel
+    //    the logout race exploited — must not re-issue either. Browser
+    //    `Response.headers()` HIDES cookie headers, so read headersArray()
+    //    per response and await every read before asserting.
+    const navReissues: string[] = [];
+    const headerReads: Promise<void>[] = [];
+    page.on("response", (r) => {
+      if (new URL(r.url()).pathname !== "/") return;
+      headerReads.push(
+        r.headersArray().then((headers) => {
+          const hit = headers.some(
+            (h) => h.name.toLowerCase() === "set-cookie" && sessionReissue.test(h.value),
+          );
+          if (hit) navReissues.push(r.url());
+        }),
+      );
+    });
+    await page.reload();
+    await page.waitForLoadState("load");
+    await Promise.all(headerReads);
+    expect(navReissues).toEqual([]);
+
+    // 3) Refresh channel intact: /api/auth/session (excluded from the matcher)
+    //    still re-signs, so sliding expiry keeps working.
+    const session = await page.request.get("/api/auth/session");
+    expect(session.status()).toBe(200);
+    expect(
+      session
+        .headersArray()
+        .some(
+          (h) => h.name.toLowerCase() === "set-cookie" && sessionReissue.test(h.value),
+        ),
+      "/api/auth/session must keep re-signing (sliding refresh)",
+    ).toBe(true);
+
+    // 4) Gating unchanged: a request without a session still gets 401 JSON.
+    const anon = await request.get("/api/teams");
+    expect(anon.status()).toBe(401);
+  });
 });
