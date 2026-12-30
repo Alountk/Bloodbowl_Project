@@ -172,10 +172,10 @@
 }
 
 /*
- * Modo "Nocturno" (dark). A screen opts in with `data-surface` (match and
- * league screens so far); everywhere else it is the scoreboard palette above,
- * so unconverted pages keep their contrast. Inside a marked element the tokens
- * switch to a dark palette,
+ * Modo "Nocturno" (dark). `data-surface` marks what turns dark: the app shell's
+ * content and the match view. Everything else (nav, landing, public watch page)
+ * keeps the scoreboard palette above. Inside a marked element the tokens switch
+ * to a dark palette,
  * semantic tokens included (their light fills would glare on a dark ground).
  * `navy`/`red` become light tints because the match views use them mostly as
  * TEXT; the few solid fills that carry white text get deep tones below.
@@ -274,6 +274,16 @@
 /* `navy` is a light tint here, unreadable on the gold badge fill. */
 [data-theme="nocturno"] [data-surface] .bg-warning.text-navy { color: #1a1300; }
 [data-theme="nocturno"] [data-surface] .text-slate-900 { color: var(--color-ink); }
+[data-theme="nocturno"] [data-surface] .text-\[\#1a1a1a\] { color: var(--color-ink); }
+[data-theme="nocturno"] [data-surface] .text-\[\#333\] { color: var(--color-slate-strong); }
+[data-theme="nocturno"] [data-surface] :is(.bg-slate-50, .bg-slate-200, .bg-\[\#eaf0f6\], .even\:bg-\[\#e6eef5\]:nth-child(even)) { background-color: var(--color-fill-hover); }
+[data-theme="nocturno"] [data-surface] .hover\:bg-slate-100:hover { background-color: var(--color-fill-hover); }
+[data-theme="nocturno"] [data-surface] .text-\[\#7c2d12\] { color: var(--color-permanent-text); }
+[data-theme="nocturno"] [data-surface] .bg-amber-50 { background-color: var(--color-warning-fill); }
+[data-theme="nocturno"] [data-surface] .text-amber-900 { color: var(--color-warning); }
+[data-theme="nocturno"] [data-surface] .border-amber-300 { border-color: var(--color-warning); }
+[data-theme="nocturno"] [data-surface] .bg-\[\#fee2e2\] { background-color: var(--color-error-fill); }
+[data-theme="nocturno"] [data-surface] .text-\[\#991b1b\] { color: var(--color-red); }
 [data-theme="nocturno"] [data-surface] .text-green-600 { color: var(--color-success-strong); }
 [data-theme="nocturno"] [data-surface] .bg-slate-100 { background-color: var(--color-fill-hover); }
 [data-theme="nocturno"] [data-surface] .bg-\[\#fef9c3\] { background-color: var(--color-warning-fill); }

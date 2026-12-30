@@ -7,9 +7,5 @@ interface LeagueDetailPageProps {
 
 export default function LeagueDetailPage({ params }: LeagueDetailPageProps) {
   const { id } = use(params);
-  return (
-    <div data-surface="league">
-      <LeagueDetail leagueId={id} />
-    </div>
-  );
+  return <LeagueDetail leagueId={id} />;
 }
