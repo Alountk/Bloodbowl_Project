@@ -40,11 +40,16 @@ export async function GET(request: NextRequest) {
 
   const response = new NextResponse(null, { status: 204 });
   for (const cookie of result?.cookies ?? []) {
-    // Auth.js signals a deletion with an empty value. Re-`set` it and Next
-    // drops the `Max-Age`, leaving an empty cookie behind instead of removing
-    // it; `delete` is what actually clears the jar.
+    // Auth.js signals a deletion with an empty value. Next drops a zero
+    // `Max-Age`, so expire it explicitly. The other attributes must travel
+    // with it: a browser ignores a `__Secure-` cookie without `Secure`, which
+    // `cookies.delete` does not send.
     if (cookie.value === "") {
-      response.cookies.delete(cookie.name);
+      response.cookies.set(cookie.name, "", {
+        ...cookie.options,
+        maxAge: undefined,
+        expires: new Date(0),
+      });
     } else {
       response.cookies.set(cookie.name, cookie.value, cookie.options);
     }
