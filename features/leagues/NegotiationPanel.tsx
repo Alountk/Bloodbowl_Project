@@ -216,8 +216,8 @@ function ProposeForm({ onPropose }: { onPropose: (date: string) => void }) {
         if (iso) onPropose(iso);
       }}
     >
-      <div className="flex gap-2">
-        <label className="flex-1 text-xs font-medium text-slate-600">
+      <div className="flex flex-wrap gap-2">
+        <label className="min-w-36 flex-1 text-xs font-medium text-slate-600">
           {t("negotiation.date")}
           <input
             name="date"
@@ -227,7 +227,7 @@ function ProposeForm({ onPropose }: { onPropose: (date: string) => void }) {
             className="mt-1 w-full rounded-sm border border-slate-300 px-2 py-1.5 text-sm text-slate-800"
           />
         </label>
-        <label className="flex-1 text-xs font-medium text-slate-600">
+        <label className="min-w-36 flex-1 text-xs font-medium text-slate-600">
           {t("negotiation.time")}
           <input
             name="time"

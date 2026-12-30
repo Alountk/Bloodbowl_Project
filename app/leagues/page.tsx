@@ -21,5 +21,5 @@ import { useUiFlag } from "@/lib/ui-flag";
  */
 export default function LeaguesPage() {
   const uiV2 = useUiFlag();
-  return <div data-surface="league">{uiV2 ? <LeaguesListViewV2 /> : <LeagueList />}</div>;
+  return uiV2 ? <LeaguesListViewV2 /> : <LeagueList />;
 }

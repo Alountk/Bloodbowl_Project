@@ -373,7 +373,7 @@ describe("ProfilePanel — theme selector (theme-selector)", () => {
       "Tablón americano",
     );
     expect(
-      screen.getByText("Cambia el aspecto: Reglamento vintage o Tablón americano."),
+      screen.getByText("Cambia el aspecto: Reglamento vintage, Tablón americano o Nocturno."),
     ).toBeTruthy();
   });
 

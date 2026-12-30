@@ -47,6 +47,18 @@ describe("AppShell unified nav", () => {
     expect(screen.queryByRole("button", { name: "Menú de usuario" })).toBeNull();
   });
 
+  // The night theme paints only marked surfaces; the nav stays outside.
+  it("marks the page content as a themed surface", () => {
+    render(
+      <AppShell>
+        <div>page content</div>
+      </AppShell>,
+    );
+    const main = screen.getByRole("main");
+    expect(main.getAttribute("data-surface")).toBe("app");
+    expect(main.contains(screen.getByRole("navigation", { name: "Navegación principal" }))).toBe(false);
+  });
+
   it("renders the page content", () => {
     render(
       <AppShell>

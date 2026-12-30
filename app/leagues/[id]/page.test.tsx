@@ -54,8 +54,6 @@ describe("League detail page route", () => {
     await act(async () => {
       renderPage("l1");
     });
-    // The night theme paints only marked surfaces.
-    expect(document.querySelector('[data-surface="league"]')).toBeTruthy();
 
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "North Reikland" })).toBeTruthy(),
