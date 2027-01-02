@@ -30,6 +30,7 @@ export default defineConfig({
         "**/avatar.spec.ts",
         "**/match-report.spec.ts",
         "**/full-league-flow.spec.ts",
+        "**/home-hud.spec.ts",
         "**/roster-table.spec.ts",
         "**/hire-fire.spec.ts",
         "**/match-view.spec.ts",

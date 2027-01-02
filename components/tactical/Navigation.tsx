@@ -6,6 +6,8 @@ export interface NavItem {
   href: string;
   label: string;
   icon: IconName;
+  /** Opens something instead of navigating: the item renders as a button. */
+  onSelect?: () => void;
 }
 
 interface NavProps {
@@ -42,18 +44,29 @@ export function BottomNav({ label, items, active }: NavProps) {
   return (
     <nav aria-label={label} className="border-t border-tac-line bg-tac-panel pb-[env(safe-area-inset-bottom)]">
       <ul className="flex">
-        {items.map((item) => (
-          <li key={item.href} className="min-w-0 flex-auto">
-            <Link
-              href={item.href}
-              aria-current={item.href === active ? "page" : undefined}
-              className={`grid min-h-14 justify-items-center gap-1 border-t-2 px-0.5 py-2 text-[0.625rem] font-semibold uppercase ${FOCUS} ${item.href === active ? "border-tac-cyan bg-tac-cyan/10 text-tac-cyan" : "border-transparent text-tac-muted"}`}
-            >
+        {items.map((item) => {
+          const current = item.href === active;
+          const className = `grid min-h-14 w-full justify-items-center gap-1 border-t-2 px-0.5 py-2 text-[0.625rem] font-semibold uppercase ${FOCUS} ${current ? "border-tac-cyan bg-tac-cyan/10 text-tac-cyan" : "border-transparent text-tac-muted"}`;
+          const content = (
+            <>
               <Icon name={item.icon} />
               <span className="max-w-full truncate">{item.label}</span>
-            </Link>
-          </li>
-        ))}
+            </>
+          );
+          return (
+            <li key={item.href} className="min-w-0 flex-auto">
+              {item.onSelect ? (
+                <button type="button" onClick={item.onSelect} className={className}>
+                  {content}
+                </button>
+              ) : (
+                <Link href={item.href} aria-current={current ? "page" : undefined} className={className}>
+                  {content}
+                </Link>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );
