@@ -33,16 +33,16 @@ describe("isShareLinkActive", () => {
 describe("ensureShareToken", () => {
   function buildDeps(existing: string | null) {
     const findUnique = vi.fn().mockResolvedValue({ shareToken: existing });
-    const update = vi.fn().mockResolvedValue({ id: "f1" });
+    const update = vi.fn().mockResolvedValue({ count: 1 });
     const randomBytes = vi.fn((n: number) => Buffer.alloc(n, 0xab));
-    return { prisma: { fixture: { findUnique, update } }, randomBytes };
+    return { prisma: { fixture: { findUnique, updateMany: update } }, randomBytes };
   }
 
   it("returns the existing token without regenerating or writing", async () => {
     const deps = buildDeps("existing-token");
     await expect(ensureShareToken("f1", deps)).resolves.toBe("existing-token");
     expect(deps.randomBytes).not.toHaveBeenCalled();
-    expect(deps.prisma.fixture.update).not.toHaveBeenCalled();
+    expect(deps.prisma.fixture.updateMany).not.toHaveBeenCalled();
   });
 
   it("mints a 192-bit URL-safe token and persists it when absent", async () => {
@@ -54,10 +54,19 @@ describe("ensureShareToken", () => {
     expect(token).toHaveLength(32);
     expect(token).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(token).not.toContain("=");
-    expect(deps.prisma.fixture.update).toHaveBeenCalledWith({
-      where: { id: "f1" },
+    expect(deps.prisma.fixture.updateMany).toHaveBeenCalledWith({
+      where: { id: "f1", shareToken: null },
       data: { shareToken: token },
     });
+  });
+
+  it("returns the stored token when another request minted first", async () => {
+    const deps = buildDeps(null);
+    deps.prisma.fixture.updateMany.mockResolvedValue({ count: 0 });
+    deps.prisma.fixture.findUnique
+      .mockResolvedValueOnce({ shareToken: null })
+      .mockResolvedValueOnce({ shareToken: "winner" });
+    await expect(ensureShareToken("f1", deps)).resolves.toBe("winner");
   });
 
   it("is idempotent across a second call once a token exists", async () => {
@@ -68,7 +77,7 @@ describe("ensureShareToken", () => {
     const second = await ensureShareToken("f1", deps);
 
     expect(second).toBe(first);
-    expect(deps.prisma.fixture.update).toHaveBeenCalledTimes(1);
+    expect(deps.prisma.fixture.updateMany).toHaveBeenCalledTimes(1);
   });
 });
 

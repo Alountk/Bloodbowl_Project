@@ -49,7 +49,10 @@ export interface EnsureShareTokenDeps {
         where: { id: string };
         select: { shareToken: true };
       }): Promise<{ shareToken: string | null } | null>;
-      update(args: { where: { id: string }; data: { shareToken: string } }): Promise<unknown>;
+      updateMany(args: {
+        where: { id: string; shareToken: null };
+        data: { shareToken: string };
+      }): Promise<{ count: number }>;
     };
   };
   /** Defaults to `node:crypto.randomBytes` at the call site; injectable for tests. */
@@ -76,11 +79,17 @@ export async function ensureShareToken(
   if (existing?.shareToken) return existing.shareToken;
 
   const token = deps.randomBytes(SHARE_TOKEN_BYTES).toString("base64url");
-  await deps.prisma.fixture.update({
-    where: { id: fixtureId },
+  // Only fill an empty column: two first readers must end with the same link.
+  const { count } = await deps.prisma.fixture.updateMany({
+    where: { id: fixtureId, shareToken: null },
     data: { shareToken: token },
   });
-  return token;
+  if (count > 0) return token;
+  const stored = await deps.prisma.fixture.findUnique({
+    where: { id: fixtureId },
+    select: { shareToken: true },
+  });
+  return stored?.shareToken ?? token;
 }
 
 /** The public team identity served to a guest (no owner/roster/coaching). */
