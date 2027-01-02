@@ -43,11 +43,11 @@ export function BottomNav({ label, items, active }: NavProps) {
     <nav aria-label={label} className="border-t border-tac-line bg-tac-panel pb-[env(safe-area-inset-bottom)]">
       <ul className="flex">
         {items.map((item) => (
-          <li key={item.href} className="min-w-0 flex-1">
+          <li key={item.href} className="min-w-0 flex-auto">
             <Link
               href={item.href}
               aria-current={item.href === active ? "page" : undefined}
-              className={`grid min-h-14 justify-items-center gap-1 border-t-2 px-1 py-2 text-[0.625rem] font-semibold uppercase ${FOCUS} ${item.href === active ? "border-tac-cyan bg-tac-cyan/10 text-tac-cyan" : "border-transparent text-tac-muted"}`}
+              className={`grid min-h-14 justify-items-center gap-1 border-t-2 px-0.5 py-2 text-[0.625rem] font-semibold uppercase ${FOCUS} ${item.href === active ? "border-tac-cyan bg-tac-cyan/10 text-tac-cyan" : "border-transparent text-tac-muted"}`}
             >
               <Icon name={item.icon} />
               <span className="max-w-full truncate">{item.label}</span>
