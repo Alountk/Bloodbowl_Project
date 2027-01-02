@@ -25,8 +25,8 @@ import { useTheme } from "./index";
  * PATCH keeps the current theme and surfaces a small inline error.
  *
  * Developer/admin sessions (can(role, "ui.refresh"), UIR-6/issue #331) also
- * get a second "Vista" group (UiFlagToggle below) that flips the `bb-ui` flag
- * between `next` (V2) and absent (legacy): a cookie-only write plus
+ * get a second "Vista" group (UiFlagToggle below) that sets the `bb-ui` cookie
+ * to `next` (V2), `hud` (redesigned home) or removes it (legacy): a cookie-only write plus
  * `router.refresh()` to re-seed the server UiFlagProvider. The flag is NOT a
  * security boundary — the gate only keeps the control out of the way of
  * regular users.

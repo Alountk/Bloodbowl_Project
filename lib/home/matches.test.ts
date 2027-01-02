@@ -23,6 +23,8 @@ describe("matchState", () => {
     ["live", { liveStatus: "live", proposal: theirs }],
     ["report", { played: true, liveStatus: "finished", proposal: theirs }],
     ["pickDate", { liveStatus: "pending" }],
+    ["report", { liveStatus: "finished" }],
+    ["report", { liveStatus: "finished", scheduledAt: mine.date }],
   ] as const)("is %s for %o", (expected, over) => {
     expect(matchState(fixture({ id: "f", ...over }), "me")).toBe(expected);
   });
@@ -50,6 +52,15 @@ describe("selectHomeMatches", () => {
       fixture({ id: "quiet", round: 4 }),
     ];
     expect(ids(rows)).toEqual(["live", "asked", "next"]);
+  });
+
+  it("lists a finished match awaiting its report without hiding the next one", () => {
+    const rows = [
+      fixture({ id: "unreported", round: 1, liveStatus: "finished" }),
+      fixture({ id: "next", round: 2 }),
+      fixture({ id: "reported", round: 3, played: true }),
+    ];
+    expect(ids(rows)).toEqual(["next", "unreported", "reported"]);
   });
 
   it("orders the same state by date", () => {
