@@ -8,6 +8,17 @@ vi.mock("@/auth", () => ({ auth: () => authMock() }));
 const isAuthEnabledMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth-mode", () => ({ isAuthEnabled: () => isAuthEnabledMock() }));
 
+const cookieMock = vi.hoisted(() => vi.fn<() => string | undefined>(() => undefined));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: () => {
+      const value = cookieMock();
+      return value === undefined ? undefined : { value };
+    },
+  }),
+}));
+vi.mock("@/features/home-hud/HomeHud", () => ({ HomeHud: () => <div data-testid="hud" /> }));
+
 vi.mock("@/features/landing/Landing", () => ({
   Landing: () => <div data-testid="landing" />,
 }));
@@ -68,5 +79,16 @@ describe("Home page", () => {
     render(await Page());
 
     expect(screen.getByTestId("dashboard").getAttribute("data-user-name")).toBe("c@x.io");
+  });
+
+  it("renders the redesigned home for a session that chose the hud view", async () => {
+    isAuthEnabledMock.mockReturnValue(true);
+    authMock.mockResolvedValue({ user: { name: "vex" } });
+    cookieMock.mockReturnValue("hud");
+
+    render(await Page());
+
+    expect(screen.getByTestId("hud")).toBeTruthy();
+    expect(screen.queryByTestId("dashboard")).toBeNull();
   });
 });

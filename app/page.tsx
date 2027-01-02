@@ -2,6 +2,10 @@ import { auth } from "@/auth";
 import { isAuthEnabled } from "@/lib/auth-mode";
 import { HomeDashboard } from "@/features/dashboard/HomeDashboard";
 import { Landing } from "@/features/landing/Landing";
+import { HomeHud } from "@/features/home-hud/HomeHud";
+import { cookies } from "next/headers";
+import { UI_FLAG_COOKIE } from "@/lib/ui-flag/flag";
+import { resolveUiView } from "@/lib/ui-flag/view";
 
 /**
  * Home route. In auth mode the page is the public Landing for anonymous
@@ -18,6 +22,10 @@ export default async function HomePage() {
       return <Landing />;
     }
     const user = session.user;
+    // Redesign preview: chosen per browser with the "Vista" switch.
+    if (resolveUiView((await cookies()).get(UI_FLAG_COOKIE)?.value) === "hud") {
+      return <HomeHud />;
+    }
     return <HomeDashboard authenticated userName={user.name ?? user.email ?? null} />;
   }
 

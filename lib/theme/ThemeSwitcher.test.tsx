@@ -228,3 +228,17 @@ describe("ThemeSwitcher view toggle (UIR-6, issue #331)", () => {
     );
   });
 });
+
+describe("ThemeSwitcher tactical view", () => {
+  it("offers Táctica to developers and stores it in the view cookie", () => {
+    sessionMock.mockReturnValue({ data: { user: { id: "u1", name: "dev", role: "developer" } }, status: "authenticated" });
+    renderSwitcher("vintage");
+
+    fireEvent.click(screen.getByRole("button", { name: "Táctica" }));
+
+    expect(document.cookie).toContain("bb-ui=hud");
+    expect(screen.getByRole("button", { name: "Táctica" }).getAttribute("aria-pressed")).toBe("true");
+    expect(routerRefreshMock).toHaveBeenCalled();
+    document.cookie = "bb-ui=; path=/; max-age=0";
+  });
+});
