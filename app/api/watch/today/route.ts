@@ -21,8 +21,9 @@ export interface PublicMatch {
 }
 
 /**
- * The viewer sends its local midnight; anything far from now is ignored, so the
- * window can never be walked to list other days.
+ * The viewer sends its local midnight. The server cannot know its timezone, so
+ * any instant of the last 25 hours is accepted: the listing never reaches further
+ * than a day either side of now.
  */
 function dayStart(from: string | null, now: number): Date {
   const asked = from ? Date.parse(from) : Number.NaN;
@@ -60,7 +61,8 @@ export async function GET(req: Request) {
         : {}),
     },
     orderBy: { scheduledAt: "asc" },
-    take: 50,
+    // Generous: the live-first sort happens after the read, so the cap must not bite first.
+    take: 200,
     select: {
       id: true,
       round: true,

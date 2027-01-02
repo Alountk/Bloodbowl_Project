@@ -97,6 +97,11 @@ describe("GET /api/watch/today", () => {
     expect(matches.map((m: { fixtureId: string }) => m.fixtureId)).toEqual(["f1"]);
   });
 
+  it("does not let the cap drop a live match with a late date", async () => {
+    await get();
+    expect(prismaMock.fixture.findMany.mock.calls.at(-1)![0].take).toBe(200);
+  });
+
   it("puts live matches first and mints a missing watch token", async () => {
     prismaMock.fixture.findMany.mockResolvedValue([
       row("later"),

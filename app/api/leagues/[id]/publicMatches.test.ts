@@ -29,6 +29,13 @@ describe("PATCH /api/leagues/[id] publicMatches", () => {
     expect(prismaMock.league.update).toHaveBeenCalledWith({ where: { id: "l1" }, data: { publicMatches: true } });
   });
 
+  it("lets a leagues.manage holder change another user's league", async () => {
+    authMock.mockResolvedValue({ user: { id: "admin" } });
+    permissionMock.mockResolvedValue({ ok: true });
+    expect((await patch({ publicMatches: false })).status).toBe(200);
+    expect(prismaMock.league.update).toHaveBeenCalledWith({ where: { id: "l1" }, data: { publicMatches: false } });
+  });
+
   it.each([
     ["no session", 401, () => authMock.mockResolvedValue(null)],
     ["another user", 404, () => authMock.mockResolvedValue({ user: { id: "other" } })],

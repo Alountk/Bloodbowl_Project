@@ -70,6 +70,22 @@ describe("HomeHud", () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   });
 
+  it("still sends an action on another match while one is in flight", async () => {
+    api.acceptFixtureProposal.mockReturnValue(new Promise<void>(() => {}));
+    serve({
+      matches: [
+        match({ state: "confirm", proposalId: "p1" }),
+        match({ fixtureId: "f2", state: "confirm", proposalId: "p2" }),
+      ],
+      leagues: [],
+    });
+    render(<HomeHud />);
+    const [first, second] = await screen.findAllByRole("button", { name: "Confirmar día y hora" });
+    fireEvent.click(first);
+    fireEvent.click(second);
+    expect(api.acceptFixtureProposal).toHaveBeenCalledTimes(2);
+  });
+
   it("proposes the chosen date as an ISO timestamp", async () => {
     serve({ matches: [match({})], leagues: [] });
     render(<HomeHud />);
