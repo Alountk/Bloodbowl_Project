@@ -21,12 +21,14 @@ export interface PublicMatch {
 }
 
 /**
- * The viewer sends its local midnight; anything far from now is ignored, so the
- * window can never be walked to list other days.
+ * The viewer sends its local midnight. The server cannot know its timezone, so
+ * any instant of the last 25 hours is accepted: the listing never reaches further
+ * than a day either side of now.
  */
 function dayStart(from: string | null, now: number): Date {
   const asked = from ? Date.parse(from) : Number.NaN;
-  if (Math.abs(asked - now) <= 36 * HOUR) return new Date(asked);
+  // A local midnight is always in the past, at most a 25-hour day ago.
+  if (asked <= now && now - asked <= 25 * HOUR) return new Date(asked);
   return new Date(new Date(now).setUTCHours(0, 0, 0, 0));
 }
 
@@ -59,7 +61,8 @@ export async function GET(req: Request) {
         : {}),
     },
     orderBy: { scheduledAt: "asc" },
-    take: 50,
+    // Generous: the live-first sort happens after the read, so the cap must not bite first.
+    take: 200,
     select: {
       id: true,
       round: true,
@@ -68,12 +71,18 @@ export async function GET(req: Request) {
       league: { select: { name: true } },
       homeTeam: { select: { name: true } },
       awayTeam: { select: { name: true } },
-      liveMatch: { select: { status: true, homeScore: true, awayScore: true, half: true, turnNumber: true } },
+      liveMatch: { select: { status: true, startedAt: true, homeScore: true, awayScore: true, half: true, turnNumber: true } },
     },
   });
 
+  // Still "live" past the sweep's bound means abandoned: do not advertise it.
+  const current = rows.filter(
+    ({ liveMatch }) =>
+      liveMatch?.status !== "live" || (liveMatch.startedAt?.getTime() ?? 0) >= now - STALE_LIVE,
+  );
+
   const matches: PublicMatch[] = await Promise.all(
-    rows.map(async (row) => {
+    current.map(async (row) => {
       const live = row.liveMatch?.status === "live" ? row.liveMatch : null;
       return {
         fixtureId: row.id,

@@ -3,6 +3,7 @@ import { isAuthEnabled } from "@/lib/auth-mode";
 import { HomeDashboard } from "@/features/dashboard/HomeDashboard";
 import { Landing } from "@/features/landing/Landing";
 import { HomeHud } from "@/features/home-hud/HomeHud";
+import { PublicHome } from "@/features/home-hud/PublicHome";
 import { cookies } from "next/headers";
 import { UI_FLAG_COOKIE } from "@/lib/ui-flag/flag";
 import { resolveUiView } from "@/lib/ui-flag/view";
@@ -18,12 +19,13 @@ export default async function HomePage() {
 
   if (authEnabled) {
     const session = await auth();
+    // Redesign preview: chosen per browser with the "Vista" switch.
+    const hud = resolveUiView((await cookies()).get(UI_FLAG_COOKIE)?.value) === "hud";
     if (!session?.user) {
-      return <Landing />;
+      return hud ? <PublicHome /> : <Landing />;
     }
     const user = session.user;
-    // Redesign preview: chosen per browser with the "Vista" switch.
-    if (resolveUiView((await cookies()).get(UI_FLAG_COOKIE)?.value) === "hud") {
+    if (hud) {
       return <HomeHud />;
     }
     return <HomeDashboard authenticated userName={user.name ?? user.email ?? null} />;

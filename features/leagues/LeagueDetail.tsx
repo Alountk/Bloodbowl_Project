@@ -10,6 +10,7 @@ import { CreateLeagueTeamModal } from "./CreateLeagueTeamModal";
 import { StandingsTable } from "./StandingsTable";
 import { useLeagueDetail } from "./useLeagueDetail";
 import { MatchCard } from "./MatchCard";
+import { PublicMatchesToggle } from "./PublicMatchesToggle";
 import { NegotiationPanel } from "./NegotiationPanel";
 import { ForfeitModal } from "./ForfeitModal";
 import { ResetLiveMatchModal } from "./ResetLiveMatchModal";
@@ -242,6 +243,10 @@ export function LeagueDetail({ leagueId }: LeagueDetailProps) {
             {t("leagues.finishedBadge")}
           </span>
         </div>
+      ) : null}
+
+      {canManageLeague && !finished ? (
+        <PublicMatchesToggle leagueId={leagueId} initial={league.publicMatches === true} />
       ) : null}
 
       {started || finished ? (

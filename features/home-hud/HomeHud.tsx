@@ -14,7 +14,8 @@ import { formatMatchDate } from "@/features/leagues/MatchCard";
 import { formatRulebookCost } from "@/features/teams/format";
 import type { HomeLeague, HomeMatch, HomePayload } from "@/app/api/me/home/route";
 import { HudShell } from "./HudShell";
-import { RELEASE_NOTES } from "./releaseNotes";
+import { OpenMatches } from "./OpenMatches";
+import { ReleaseNews } from "./ReleaseNews";
 
 const COLUMNS = ["pos", "team", "played", "won", "drawn", "lost", "points", "tdFor", "tdAgainst", "tdDiff"] as const;
 
@@ -22,14 +23,14 @@ const HEADING = "font-tac-display text-tac-headline font-bold uppercase";
 
 /** The redesigned home screen for a signed-in coach. */
 export function HomeHud() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [data, setData] = useState<HomePayload | null>(null);
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const [leagueIndex, setLeagueIndex] = useState<number | null>(null);
   const [dating, setDating] = useState<HomeMatch | null>(null);
   const [actionFailed, setActionFailed] = useState(false);
-  const sending = useRef(false);
+  const sending = useRef(new Set<string>());
 
   useEffect(() => {
     let cancelled = false;
@@ -54,17 +55,17 @@ export function HomeHud() {
   const reload = useCallback(() => setVersion((value) => value + 1), []);
 
   /** Runs a date action, then reloads so the card shows the new state either way. */
-  const act = async (action: () => Promise<unknown>) => {
+  const act = async (fixtureId: string, action: () => Promise<unknown>) => {
     // A second tap while the first is in flight would be rejected and read as a failure.
-    if (sending.current) return;
-    sending.current = true;
+    if (sending.current.has(fixtureId)) return;
+    sending.current.add(fixtureId);
     setActionFailed(false);
     try {
       await action();
     } catch {
       setActionFailed(true);
     }
-    sending.current = false;
+    sending.current.delete(fixtureId);
     reload();
   };
 
@@ -93,7 +94,7 @@ export function HomeHud() {
                     match={match}
                     onDate={() => setDating(match)}
                     onConfirm={() =>
-                      void act(() => acceptFixtureProposal(match.leagueId, match.fixtureId, match.proposalId!))
+                      void act(match.fixtureId, () => acceptFixtureProposal(match.leagueId, match.fixtureId, match.proposalId!))
                     }
                   />
                 ))}
@@ -111,23 +112,8 @@ export function HomeHud() {
           />
         )}
 
-        <section aria-labelledby="hud-news" className="grid gap-3">
-          <h2 id="hud-news" className={HEADING}>
-            {t("hud.news.title")}
-          </h2>
-          <Panel>
-            <ul className="grid gap-3">
-              {RELEASE_NOTES.map((note) => (
-                <li key={note.date} className="text-sm">
-                  <time dateTime={note.date} className="mr-3 text-tac-label font-semibold text-tac-cyan">
-                    {note.date}
-                  </time>
-                  {note.text[locale]}
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        </section>
+        <OpenMatches />
+        <ReleaseNews />
       </div>
 
       <DateDialog
@@ -135,7 +121,7 @@ export function HomeHud() {
         onClose={() => setDating(null)}
         onSend={(match, date) => {
           setDating(null);
-          void act(() => proposeFixtureDate(match.leagueId, match.fixtureId, date));
+          void act(match.fixtureId, () => proposeFixtureDate(match.leagueId, match.fixtureId, date));
         }}
       />
     </HudShell>

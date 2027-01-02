@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const authMock = vi.hoisted(() => vi.fn());
 const prismaMock = vi.hoisted(() => ({
-  fixture: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+  fixture: { findMany: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
 }));
 vi.mock("@/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
@@ -72,7 +72,7 @@ describe("GET /api/watch/today", () => {
     ]);
   });
 
-  it.each(["2020-01-01T00:00:00.000Z", "nonsense", undefined])(
+  it.each(["2020-01-01T00:00:00.000Z", "2027-01-04T08:00:00.000Z", "2027-01-01T08:00:00.000Z", "nonsense", undefined])(
     "falls back to the current UTC day for from=%s",
     async (from) => {
       await get(from);
@@ -86,20 +86,37 @@ describe("GET /api/watch/today", () => {
     expect(where().AND).toEqual([{ homeTeam: { userId: { not: "me" } } }, { awayTeam: { userId: { not: "me" } } }]);
   });
 
+  it("leaves out a match abandoned while live", async () => {
+    prismaMock.fixture.findMany.mockResolvedValue([
+      row("stale", {
+        liveMatch: { status: "live", startedAt: new Date("2027-01-02T09:00:00Z"), homeScore: 0, awayScore: 0, half: 1, turnNumber: 1 },
+      }),
+      row("f1"),
+    ]);
+    const { matches } = await (await get()).json();
+    expect(matches.map((m: { fixtureId: string }) => m.fixtureId)).toEqual(["f1"]);
+  });
+
+  it("does not let the cap drop a live match with a late date", async () => {
+    await get();
+    expect(prismaMock.fixture.findMany.mock.calls.at(-1)![0].take).toBe(200);
+  });
+
   it("puts live matches first and mints a missing watch token", async () => {
     prismaMock.fixture.findMany.mockResolvedValue([
       row("later"),
       row("live", {
         shareToken: null,
         scheduledAt: null,
-        liveMatch: { status: "live", homeScore: 1, awayScore: 0, half: 2, turnNumber: 3 },
+        liveMatch: { status: "live", startedAt: new Date("2027-01-02T19:00:00Z"), homeScore: 1, awayScore: 0, half: 2, turnNumber: 3 },
       }),
     ]);
     prismaMock.fixture.findUnique.mockResolvedValue({ shareToken: null });
+    prismaMock.fixture.updateMany.mockResolvedValue({ count: 1 });
     const { matches } = await (await get()).json();
     expect(matches.map((m: { fixtureId: string }) => m.fixtureId)).toEqual(["live", "later"]);
     expect(matches[0].live).toEqual({ homeScore: 1, awayScore: 0, half: 2, turnNumber: 3 });
     expect(matches[0].watchToken).toEqual(expect.any(String));
-    expect(prismaMock.fixture.update).toHaveBeenCalledTimes(1);
+    expect(prismaMock.fixture.updateMany).toHaveBeenCalledTimes(1);
   });
 });

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const authMock = vi.hoisted(() => vi.fn());
 const requirePermissionMock = vi.hoisted(() => vi.fn());
 const prismaMock = vi.hoisted(() => ({
-  fixture: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+  fixture: { findFirst: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
 }));
 
 vi.mock("@/auth", () => ({ auth: authMock }));
@@ -40,7 +40,7 @@ describe("POST /api/leagues/[id]/fixtures/[fixtureId]/share", () => {
     vi.clearAllMocks();
     requirePermissionMock.mockResolvedValue({ ok: false, status: 403, error: "Forbidden" });
     prismaMock.fixture.findUnique.mockResolvedValue({ shareToken: null });
-    prismaMock.fixture.update.mockResolvedValue({ id: "f1" });
+    prismaMock.fixture.updateMany.mockResolvedValue({ count: 1 });
   });
 
   it("returns 401 when unauthenticated and never reads the fixture", async () => {
@@ -55,7 +55,7 @@ describe("POST /api/leagues/[id]/fixtures/[fixtureId]/share", () => {
     prismaMock.fixture.findFirst.mockResolvedValue(null);
     const res = await share();
     expect(res.status).toBe(404);
-    expect(prismaMock.fixture.update).not.toHaveBeenCalled();
+    expect(prismaMock.fixture.updateMany).not.toHaveBeenCalled();
   });
 
   it("mints a stable URL-safe token for the home team owner", async () => {
@@ -67,8 +67,8 @@ describe("POST /api/leagues/[id]/fixtures/[fixtureId]/share", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { token: string };
     expect(body.token).toMatch(/^[A-Za-z0-9_-]{32}$/);
-    expect(prismaMock.fixture.update).toHaveBeenCalledWith({
-      where: { id: "f1" },
+    expect(prismaMock.fixture.updateMany).toHaveBeenCalledWith({
+      where: { id: "f1", shareToken: null },
       data: { shareToken: body.token },
     });
   });
@@ -80,7 +80,7 @@ describe("POST /api/leagues/[id]/fixtures/[fixtureId]/share", () => {
     const res = await share();
 
     expect(res.status).toBe(200);
-    expect(prismaMock.fixture.update).toHaveBeenCalledTimes(1);
+    expect(prismaMock.fixture.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it("mints for the league owner", async () => {
@@ -115,7 +115,7 @@ describe("POST /api/leagues/[id]/fixtures/[fixtureId]/share", () => {
     const res = await share();
 
     expect(res.status).toBe(403);
-    expect(prismaMock.fixture.update).not.toHaveBeenCalled();
+    expect(prismaMock.fixture.updateMany).not.toHaveBeenCalled();
   });
 
   it("returns 404 for a foreign non-member and mints nothing", async () => {
@@ -130,7 +130,7 @@ describe("POST /api/leagues/[id]/fixtures/[fixtureId]/share", () => {
     const res = await share();
 
     expect(res.status).toBe(404);
-    expect(prismaMock.fixture.update).not.toHaveBeenCalled();
+    expect(prismaMock.fixture.updateMany).not.toHaveBeenCalled();
   });
 
   it("returns the existing token idempotently without a new write", async () => {
@@ -142,6 +142,6 @@ describe("POST /api/leagues/[id]/fixtures/[fixtureId]/share", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ token: "existing-token" });
-    expect(prismaMock.fixture.update).not.toHaveBeenCalled();
+    expect(prismaMock.fixture.updateMany).not.toHaveBeenCalled();
   });
 });

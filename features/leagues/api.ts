@@ -164,6 +164,8 @@ export interface LeagueMemberTeam {
 
 /** A league detail response: the league plus its member teams and fixtures. */
 export interface LeagueDetail extends League {
+  /** The owner's opt-in to list today's matches to anyone. */
+  publicMatches?: boolean;
   teams: LeagueMemberTeam[];
   /** Round-robin fixtures when started; [] while open. */
   fixtures: FixtureDraft[];
@@ -311,6 +313,16 @@ export async function proposeFixtureDate(
     },
   );
   return readJson<ScheduleProposal>(res);
+}
+
+/** Turns the league's public listing of matches on or off (owner only). */
+export async function setPublicMatches(leagueId: string, publicMatches: boolean): Promise<void> {
+  const res = await fetch(`/api/leagues/${encodeURIComponent(leagueId)}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ publicMatches }),
+  });
+  await readJson(res);
 }
 
 /**
