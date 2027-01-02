@@ -148,8 +148,15 @@ async function shot(page: Page, name: string) {
   }
 }
 
+/** A datetime-local value late today, so the match is listed as today's. */
+function lateToday() {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T23:59`;
+}
+
 test("two coaches agree a date from the redesigned home", async ({ browser }) => {
-  const { admin, rival, teamAName, close } = await buildTwoMemberStartedLeague(browser, "hud");
+  const { admin, rival, leagueId, teamAName, teamBName, close } = await buildTwoMemberStartedLeague(browser, "hud");
   try {
     await openHud(admin);
     await expect(admin.getByText(teamAName).first()).toBeVisible();
@@ -157,7 +164,7 @@ test("two coaches agree a date from the redesigned home", async ({ browser }) =>
     await shot(admin, "1-pick-date");
 
     await admin.getByRole("button", { name: "Escoger día y hora" }).click();
-    await admin.getByLabel("Día y hora del partido").fill("2030-05-10T18:00");
+    await admin.getByLabel("Día y hora del partido").fill(lateToday());
     await admin.getByRole("button", { name: "Enviar propuesta" }).click();
     await expect(admin.getByRole("button", { name: "Esperando al rival" })).toBeDisabled();
 
@@ -169,6 +176,30 @@ test("two coaches agree a date from the redesigned home", async ({ browser }) =>
     await expect(rival.getByText("Novedades")).toBeVisible();
     const overflow = await rival.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+
+    // The owner opts in; a visitor without a session then sees team names only.
+    await admin.goto(`/leagues/${leagueId}`);
+    const toggle = admin.getByRole("checkbox", { name: "Partidos públicos" });
+    await expect(toggle).not.toBeChecked();
+    const saved = admin.waitForResponse((response) => response.request().method() === "PATCH");
+    await toggle.check();
+    expect((await saved).status()).toBe(200);
+    await admin.reload();
+    await expect(toggle).toBeChecked();
+
+    const context = await browser.newContext({ locale: "es-ES" });
+    await context.addCookies([{ name: "bb-ui", value: "hud", url: "http://localhost:3000" }]);
+    const visitor = await context.newPage();
+    await visitor.goto("/");
+    const open = visitor.getByRole("region", { name: "Partidos abiertos de hoy" });
+    const match = open.getByRole("listitem").filter({ hasText: teamAName });
+    await expect(match).toContainText(teamBName);
+    await expect(visitor.getByText("Entrenador E2E")).toHaveCount(0);
+    await shot(visitor, "4-visitor");
+    await match.getByRole("link", { name: "Ver encuentro" }).click();
+    await expect(visitor).toHaveURL(/\/watch\/.+/);
+    await expect(visitor.getByText(teamAName).first()).toBeVisible();
+    await context.close();
   } finally {
     await close();
   }

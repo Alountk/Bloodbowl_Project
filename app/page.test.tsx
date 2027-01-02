@@ -19,6 +19,8 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("@/features/home-hud/HomeHud", () => ({ HomeHud: () => <div data-testid="hud" /> }));
 
+vi.mock("@/features/home-hud/PublicHome", () => ({ PublicHome: () => <div data-testid="public-hud" /> }));
+
 vi.mock("@/features/landing/Landing", () => ({
   Landing: () => <div data-testid="landing" />,
 }));
@@ -90,5 +92,16 @@ describe("Home page", () => {
 
     expect(screen.getByTestId("hud")).toBeTruthy();
     expect(screen.queryByTestId("dashboard")).toBeNull();
+  });
+
+  it("shows a visitor who chose the hud view the public redesigned home", async () => {
+    isAuthEnabledMock.mockReturnValue(true);
+    authMock.mockResolvedValue(null);
+    cookieMock.mockReturnValue("hud");
+
+    render(await Page());
+
+    expect(screen.getByTestId("public-hud")).toBeTruthy();
+    expect(screen.queryByTestId("landing")).toBeNull();
   });
 });

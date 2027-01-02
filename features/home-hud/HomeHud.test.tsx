@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { HomeMatch, HomePayload } from "@/app/api/me/home/route";
+vi.mock("./OpenMatches", () => ({ OpenMatches: () => null }));
+
 import { HomeHud } from "./HomeHud";
 
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: null }), getSession: vi.fn() }));

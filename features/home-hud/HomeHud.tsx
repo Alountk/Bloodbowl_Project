@@ -14,7 +14,8 @@ import { formatMatchDate } from "@/features/leagues/MatchCard";
 import { formatRulebookCost } from "@/features/teams/format";
 import type { HomeLeague, HomeMatch, HomePayload } from "@/app/api/me/home/route";
 import { HudShell } from "./HudShell";
-import { RELEASE_NOTES } from "./releaseNotes";
+import { OpenMatches } from "./OpenMatches";
+import { ReleaseNews } from "./ReleaseNews";
 
 const COLUMNS = ["pos", "team", "played", "won", "drawn", "lost", "points", "tdFor", "tdAgainst", "tdDiff"] as const;
 
@@ -22,7 +23,7 @@ const HEADING = "font-tac-display text-tac-headline font-bold uppercase";
 
 /** The redesigned home screen for a signed-in coach. */
 export function HomeHud() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [data, setData] = useState<HomePayload | null>(null);
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
@@ -111,23 +112,8 @@ export function HomeHud() {
           />
         )}
 
-        <section aria-labelledby="hud-news" className="grid gap-3">
-          <h2 id="hud-news" className={HEADING}>
-            {t("hud.news.title")}
-          </h2>
-          <Panel>
-            <ul className="grid gap-3">
-              {RELEASE_NOTES.map((note) => (
-                <li key={note.date} className="text-sm">
-                  <time dateTime={note.date} className="mr-3 text-tac-label font-semibold text-tac-cyan">
-                    {note.date}
-                  </time>
-                  {note.text[locale]}
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        </section>
+        <OpenMatches />
+        <ReleaseNews />
       </div>
 
       <DateDialog

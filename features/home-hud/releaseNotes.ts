@@ -3,6 +3,13 @@ import type { Locale } from "@/lib/i18n/dictionaries";
 /** What changed, newest first. Add an entry when a release changes something a coach can see. */
 export const RELEASE_NOTES: { date: string; text: Record<Locale, string> }[] = [
   {
+    date: "2027-01-02",
+    text: {
+      es: "Las ligas pueden publicar sus partidos del día.",
+      en: "Leagues can publish their matches of the day.",
+    },
+  },
+  {
     date: "2026-12-30",
     text: {
       es: "El tema Nocturno llega a ligas, equipos, partidos y perfil.",
