@@ -89,6 +89,8 @@ model League {
   /// run clockless (no ticking, no grace pause).
   turnClockEnabled Boolean @default(true)
   turnClockSeconds Int    @default(240)
+  /// The owner's opt-in: today's matches are listed to anyone, signed in or not.
+  publicMatches Boolean @default(false)
   /// RAU-52: the ruleset this league plays under (picked at creation). Null for
   /// legacy leagues created before rulesets existed → today's default behavior.
   rulesetId String?

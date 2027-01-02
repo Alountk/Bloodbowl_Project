@@ -240,6 +240,33 @@ export async function GET(
 }
 
 /**
+ * PATCH /api/leagues/[id] `{ publicMatches }` — the league's only editable
+ * setting. Same authority as DELETE: the owner or a `leagues.manage` holder;
+ * anyone else gets the 404 a missing league gets.
+ */
+export async function PATCH(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const league = await prisma.league.findFirst({ where: { id }, select: { id: true, ownerId: true } });
+  if (!league || (league.ownerId !== userId && !(await requirePermission("leagues.manage")).ok)) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  const body = (await req.json().catch(() => null)) as { publicMatches?: unknown } | null;
+  if (typeof body?.publicMatches !== "boolean") {
+    return NextResponse.json({ error: "publicMatches must be a boolean" }, { status: 400 });
+  }
+  await prisma.league.update({ where: { id }, data: { publicMatches: body.publicMatches } });
+  return NextResponse.json({ publicMatches: body.publicMatches });
+}
+
+/**
  * DELETE /api/leagues/[id]
  * Deletes an OPEN league, clearing each member team's `leagueId` (SetNull)
  * BEFORE the league row is removed so teams survive. The league owner or a

@@ -1,0 +1,1 @@
+ALTER TABLE "League" ADD COLUMN "publicMatches" BOOLEAN NOT NULL DEFAULT false;
