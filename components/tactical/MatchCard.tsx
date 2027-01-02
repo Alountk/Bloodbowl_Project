@@ -76,7 +76,9 @@ export function MatchCard({
         </span>
         <SideName side={away} align="text-right" />
       </div>
-      {detail && <p className="text-sm font-semibold text-tac-gold">{detail}</p>}
+      {detail && (
+        <p className={`text-sm font-semibold ${state === "teams" ? "text-tac-cyan-soft" : "text-tac-gold"}`}>{detail}</p>
+      )}
       <div className="mt-auto grid gap-2">
         {href ? (
           <Link href={href} className={buttonClass(variant)}>

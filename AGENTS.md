@@ -14,7 +14,7 @@ Stack: Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind 
    The e2e suites assert exact labels/regions/aria — do not break them; update tests only when the behavior intentionally changes.
 3. **Business rules live server-side** — never trust frontend-only validation. Enforce in API routes: minimum 11 players, league guards, user scoping (`findFirst` by owner → 404, no existence leak), 401/403/404/409 semantics.
 4. **SDD for substantial changes** — follow the Spec-Driven Development flow documented in `CONTRIBUTING.md`: artifacts in `openspec/changes/<change>/`, specs consolidated in `openspec/specs/`. Deliver large changes as stacked PRs (slices < 400 lines). Check `openspec/specs/` for existing requirements before changing behavior.
-5. **Design system is "rulebook light"** — tokens: `#12225a` (navy), `#d11938` (red), `#f8fafc` (background), white square panels. Do not introduce new color/shadow variants.
+5. **Two design systems during the redesign** — screens not yet redesigned keep "rulebook light" (`#12225a` navy, `#d11938` red, `#f8fafc` background, white square panels). Redesigned screens use Tactical Broadcast HUD: `tac-*` tokens and the components in `components/tactical/` (square corners, copy passed as props). Do not mix both on one screen and do not introduce values outside the tokens.
 6. **Localization** — reply to the user in their language. Generated technical artifacts (code, comments, specs, docs) default to English. UI copy follows the reader's language: put every string in both dictionaries (`lib/i18n/dictionaries.ts`) and render it with `t()`. Match and acta screens still hardcode Spanish.
 
 ## Workflow
