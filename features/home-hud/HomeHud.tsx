@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/tactical/Button";
 import { Dialog, EmptyState, ErrorNotice, Skeleton } from "@/components/tactical/Feedback";
 import { TextField } from "@/components/tactical/FormControls";
@@ -29,6 +29,7 @@ export function HomeHud() {
   const [leagueIndex, setLeagueIndex] = useState<number | null>(null);
   const [dating, setDating] = useState<HomeMatch | null>(null);
   const [actionFailed, setActionFailed] = useState(false);
+  const sending = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,12 +55,16 @@ export function HomeHud() {
 
   /** Runs a date action, then reloads so the card shows the new state either way. */
   const act = async (action: () => Promise<unknown>) => {
+    // A second tap while the first is in flight would be rejected and read as a failure.
+    if (sending.current) return;
+    sending.current = true;
     setActionFailed(false);
     try {
       await action();
     } catch {
       setActionFailed(true);
     }
+    sending.current = false;
     reload();
   };
 

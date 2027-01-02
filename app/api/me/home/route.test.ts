@@ -117,4 +117,22 @@ describe("GET /api/me/home", () => {
     expect(league.team).toMatchObject({ id: "t1", casualties: 1 });
     expect(league.team!.ready).toEqual([{ id: "a", name: "Ready", pe: 99 }]);
   });
+
+  it("computes team value and spendable treasury from the roster and staff", async () => {
+    prismaMock.team.findMany.mockResolvedValue([
+      {
+        id: "t1",
+        name: "Team t1",
+        leagueId: "l1",
+        raceId: "human",
+        roster: [{ id: "a", name: "One", positionalKey: "lineman" }],
+        coaching: { rerolls: 0, dedicatedFans: 1, assistantCoaches: 1, cheerleaders: 0, apothecary: false },
+        treasury: 20_000,
+        startingTreasury: 1_000_000,
+        players: [],
+      },
+    ]);
+    const [league] = (await get()).leagues;
+    expect(league.team).toMatchObject({ value: 60_000, treasury: 960_000 });
+  });
 });

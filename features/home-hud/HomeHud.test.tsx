@@ -55,6 +55,19 @@ describe("HomeHud", () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   });
 
+  it("sends one request for a double click on confirm", async () => {
+    let finish = () => {};
+    api.acceptFixtureProposal.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    serve({ matches: [match({ state: "confirm", proposalId: "p1" })], leagues: [] });
+    render(<HomeHud />);
+    const button = await screen.findByRole("button", { name: "Confirmar día y hora" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(api.acceptFixtureProposal).toHaveBeenCalledTimes(1);
+    finish();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  });
+
   it("proposes the chosen date as an ISO timestamp", async () => {
     serve({ matches: [match({})], leagues: [] });
     render(<HomeHud />);
