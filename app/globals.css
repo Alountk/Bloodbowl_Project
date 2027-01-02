@@ -134,6 +134,65 @@
   --color-error-border: #fecaca;
 }
 
+/*
+ * Tactical Broadcast HUD (redesign). Additive: every name is prefixed `tac-`,
+ * so screens still on the rulebook tokens are unaffected. The fonts are only
+ * downloaded by pages that use them. Reference: stories/tactical-tokens.stories.tsx.
+ */
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/barlow-condensed-600.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/barlow-condensed-700.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/inter.ttf") format("truetype");
+}
+
+@theme {
+  --font-tac-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-tac-body: "Inter", system-ui, sans-serif;
+
+  --color-tac-void: #0a0e17;
+  --color-tac-surface: #0f131d;
+  --color-tac-panel: #171c25;
+  --color-tac-raised: #262a34;
+  --color-tac-bright: #353944;
+  --color-tac-text: #dfe2f0;
+  --color-tac-muted: #bac9cc;
+  --color-tac-faint: #849396;
+  --color-tac-line: #3b494c;
+
+  --color-tac-cyan: #00e5ff;
+  --color-tac-cyan-soft: #c3f5ff;
+  --color-tac-on-cyan: #00363d;
+  --color-tac-crimson: #df0042;
+  --color-tac-rose: #ffb3b6;
+  --color-tac-gold: #fec931;
+  --color-tac-error: #ffb4ab;
+
+  --text-tac-display: 2.25rem;
+  --text-tac-display--line-height: 2.5rem;
+  --text-tac-headline: 1.5rem;
+  --text-tac-headline--line-height: 1.75rem;
+  --text-tac-title: 1.125rem;
+  --text-tac-title--line-height: 1.375rem;
+  --text-tac-label: 0.75rem;
+  --text-tac-label--line-height: 1rem;
+}
+
 @layer utilities {
   .no-scrollbar {
     -ms-overflow-style: none;
